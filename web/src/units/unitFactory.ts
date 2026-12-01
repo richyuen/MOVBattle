@@ -18,6 +18,7 @@ import { attachProps, buildPerchedCrow, RAPTOR_MOUNT } from "./propBuilder";
 import { dressRaptorBody, dressRaptorSpots, dressRaptorTeeth } from "./raptorBody";
 import { isVehicleUnit, buildVehicleBody, dressCannonCrew, wheelbarrowCrew, type WheelbarrowCrew } from "./vehicleBuilder";
 import { RuntimeUnit } from "./runtimeUnit";
+import { activeDesign, applyDesign } from "./redesign/kit";
 import { getMaterialFactory } from "./materialFactory";
 import { mechanicHair } from "./evilDress";
 import { getLinkedActorPreset } from "./linkedActorPresets";
@@ -420,7 +421,9 @@ export class UnitFactory {
   ): RuntimeUnit {
     const ragdoll = getRagdollProfile(definition.ragdollProfileId);
     const crowdPhysics = getCrowdPhysicsProfile(definition.crowdPhysicsProfileId);
-    const visual = options.visualOverride ?? getUnitVisual(definition.id);
+    const design = activeDesign(definition.id);
+    const ownVisual = options.visualOverride ?? getUnitVisual(definition.id);
+    const visual = design?.proportions ? { ...ownVisual, proportions: design.proportions as UnitVisualConfig["proportions"] } : ownVisual;
     const linkedPreset = getLinkedActorPreset(definition.id);
     const materialPreset = visual.materialPreset ?? "default";
 
@@ -563,7 +566,7 @@ export class UnitFactory {
     // [S] 486 flared team skirt with black waist, gold hem and bordered gold front (goodDress)
     if (definition.id === "good.celestial_aegis" && !shouldUseVehicleBody) propMeshes.push(...aegisSkirt(this._scene, body, teamColor));
     // [S] 488 her field bubble and six orbs stand round her from spawn (goodMagic; the battle finds and runs them)
-    if (definition.id === "good.celestial_aegis" && !shouldUseVehicleBody) { aegisField(body.root); aegisOrbits(body.root, teamColor); }
+    if (definition.id === "good.celestial_aegis" && !shouldUseVehicleBody && !design) { aegisField(body.root); aegisOrbits(body.root, teamColor); }
     if (definition.id === "good.radiant_glaive" && !shouldUseVehicleBody) propMeshes.push(...radiantHelmet(this._scene, body, teamColor));
     // [S] 486 gold-trimmed team vest over baggy white uneven sleeves (goodDress)
     if (definition.id === "good.radiant_glaive" && !shouldUseVehicleBody) propMeshes.push(...radiantVest(this._scene, body, teamColor));
@@ -1580,6 +1583,8 @@ export class UnitFactory {
     if (visual.posePreset === "crew" && !shouldUseVehicleBody) dressCannonCrew(this._scene, body, bodyColor, false);
     // [S] 513 (a.1): the Jester's whole outfit in the hood's team cloth, the tunic skirt included (secretDress jesterTunic)
     if (definition.id === "secret.jester" && !shouldUseVehicleBody) jesterTunic(this._scene, body, teamColor, propMeshes);
+
+    if (design) propMeshes.push(...applyDesign(design, this._scene, body, definition.id, team, teamColor, visual.proportions.scale ?? 1));
 
     body.root.position = position.clone();
     // Face the border: red (team 0) faces right (+X), blue (team 1) faces left (-X)
