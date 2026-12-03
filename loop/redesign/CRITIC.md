@@ -91,9 +91,10 @@ judge covers them until they are.
 
 ## Rules learned in the pilot (December 2026)
 - Three judges is a small panel: one vote decides a 2-1. When a unit flips between rounds on a 2-1, rerun that test with three more judges before acting on it.
-- "Better" and "role reads" are different questions: the pilot's yo-yo Glaive won "better" 3-0 and failed the role guess (1/3 on separate sheets; her yo-yo read as a bomb or a hand mirror). Both gates must pass.
+- "Better" and "role reads" are different questions: the pilot's yo-yo Glaive won "better" 3-0 and failed the role guess (1/3 on separate sheets; her yo-yo read as a bomb or a hand mirror). Both gates must pass. Round 5 gave her a big toothed steel pinwheel with spares on her back: role 3/3, cut-outs 3/3, better than round 4 3-0.
+- In a pairs sheet, only the changed units count. Unchanged units shown as filler come out as coin flips (round 5: four of five "failed"), and a unit whose idle pose varies between render runs (the Chronomancer's staff angle) can lose to itself 1-2 with margin 3. Never act on a pairs result for a unit whose code did not change.
 - Judges on one shared sheet answer alike: the first role run gave every unit 3/3 or 0/3, and failed the Squire 0/3; on separate sheets he passed 2/3. Always one sheet per judge.
-- Calibration on the pilot: role guess passes 9/10 of the finished wood units against 5/10 of the game's current versions (shared-sheet run); cut-outs 10/10.
+- Calibration on the pilot: role guess passes 9/10 of the round-4 wood units (10/10, all 3/3, after the round-5 Glaive) against 5/10 of the game's current versions (shared-sheet run); cut-outs 10/10.
 - Before a judge's note goes to a designer, check it against the designer brief's forbidden list. Notes such as "give the knight a closed helmet and a sword" or "bigger rider with raised lances" pull a design back toward the old look.
 - Designers work clean-room: they never see `reference/`, the loop's cards, or renders made without `?art=`. Judges here never need them either.
 - Judges grade the pre-loop and current builds the same way every time (the pilot's control pairs went 15/15): the panel is not voting at random, but that is all the control shows.

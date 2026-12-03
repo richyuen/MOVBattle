@@ -402,9 +402,21 @@ function friar(ctx: DesignContext): void {
   w.finish();
 }
 
-// ---- the yo-yo girl: a bladed yo-yo that always comes back ---------------------------------------------------------------
+// ---- the blade girl: a steel pinwheel she throws, spares on her back ---------------------------------------------------------------
 
-function yoyoGirl(ctx: DesignContext, variant: "yoyo" | "wheel"): void {
+/** The outline of a throwing blade: n hooked teeth swept round a solid middle, seen face on */
+function pinwheel(R: number, n: number, per = 7): Pt[] {
+  const out: Pt[] = [];
+  // each tooth climbs slowly from the root to a hooked point, then drops straight back to the next root
+  for (let j = 0; j < n; j++) for (let q = 0; q < per; q++) {
+    const f = 0.8 * q / (per - 1), t = Math.pow(f / 0.8, 1.6);
+    const rr = R * (0.5 + 0.5 * t), a = ((j + f) / n) * Math.PI * 2 + 0.35 * t;
+    out.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+  }
+  return out;
+}
+
+function yoyoGirl(ctx: DesignContext): void {
   const w = new Workshop(ctx), { body: b, m } = ctx, u = w.u;
   const top = m.shoulderY;
   // an enamel bodice over a wide turned skirt, petticoat showing
@@ -449,31 +461,24 @@ function yoyoGirl(ctx: DesignContext, variant: "yoyo" | "wheel"): void {
   for (const x of [-1, 1]) w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.095 * hu, 0.028 * hu, 0.022 * hu, e * 0.7, rx));
   w.put(b.neck, w.ink, stroke(head, F([[-0.04, 0.07], [0.0, 0.05], [0.045, 0.072]]), leaf(0.016 * hu), e, rx, 10));
 
-  // the blade wheel: two enamel halves on a brass axle, a toothed steel rim between them, all spinning one way
-  const R = 0.31 * u;
-  const teeth: Pt[] = Array.from({ length: 64 }, (_, j): Pt => { const a = (j / 64) * Math.PI * 2, f = ((a * 10) / (Math.PI * 2)) % 1, rr = R * (0.66 + 0.34 * f * f * f); return [Math.cos(a) * rr, Math.sin(a) * rr]; });
-  const half = new Profile([[0.012, 0.17], [0.03, 0.195], [0.06, 0.2], [0.1, 0.165], [0.12, 0.1], [0.125, 0.05], [0.13, 0]], u);
-  const wheel = (joint: TransformNode, M: Matrix) => {
-    w.put(joint, w.pewter, plate(teeth, 0.022 * u, 0.008 * u), M);
-    for (const sz of [1, -1]) {
-      const HM = Matrix.RotationX(sz * Math.PI / 2).multiply(M);
-      w.put(joint, w.team, turn(half, 22, 2), HM);
-      for (const ph of [0, Math.PI]) w.put(joint, w.ivory, stroke(half, Array.from({ length: 7 }, (_, q): Pt => [(ph + (q / 6) * 1.6 * Math.PI) * 0.15 * u, (0.03 + (q / 6) * 0.075) * u]), k(0.026 * u), 0.008 * u, 0.15 * u, 22), HM);
-      w.put(joint, w.brass, turn(new Profile([[0.12, 0.05], [0.13, 0.06], [0.145, 0.045], [0.15, 0]], u), 12, 1), HM);
-    }
+  // the throwing blade: a flat steel pinwheel of hooked teeth, all swept one way, bright honed edges round a darker
+  // ground face and a small enamel hub
+  const steel: Stain = { mat: ctx.mat("metal", new Color3(0.9, 0.94, 1), { metallic: 0.3, roughness: 0.16, emissive: new Color3(0.14, 0.15, 0.17) }), grain: 0 };
+  const ground: Stain = { mat: ctx.mat("metal", new Color3(0.38, 0.43, 0.52), { metallic: 0.4, roughness: 0.3 }), grain: 0 };
+  const R = 0.42 * u;
+  const blade = (joint: TransformNode, M: Matrix, r = R, per = 7, seg = 18) => {
+    w.put(joint, steel, plate(pinwheel(r, 5, per), 0.022 * r / R * u, 0.008 * u), M);
+    w.put(joint, ground, plate(pinwheel(r * 0.74, 5, per).map(([x, y]): Pt => { const a = 0.06; return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; }), 0.034 * r / R * u, 0.008 * u), M);
+    const hub = new Profile([[0.0, 0.3], [0.04, 0.32], [0.09, 0.26], [0.12, 0.12], [0.125, 0]], r);
+    for (const sz of [1, -1]) w.put(joint, w.team, turn(hub, seg, 2), Matrix.RotationX(sz * Math.PI / 2).multiply(M));
+    for (const sz of [1, -1]) w.put(joint, w.brass, ballGeo(0.09 * r, 6), at(0, 0, sz * 0.12 * r).multiply(M));
   };
-  if (variant === "yoyo") {
-    // right hand: the string looped on a finger, the yo-yo hanging big below
-    const drop = 0.3 * u;
-    w.put(b.rightHand, w.ivory, tube([new Vector3(0, 0, 0.02 * u), new Vector3(0.01 * u, -drop * 0.5, 0.03 * u), new Vector3(0, -drop + R * 0.2, 0)], k(0.01 * u), 5, 6));
-    wheel(b.rightHand, Matrix.Translation(0, -drop, 0));
-    // a spare on her hip
-    wheel(b.hip, Matrix.Scaling(0.5, 0.5, 0.5).multiply(Matrix.RotationY(Math.PI / 2)).multiply(Matrix.Translation(sides(ctx)[0].sx * 0.38 * u, -0.12 * u, 0)));
-  } else {
-    // a great saw wheel on her back, one more held up ready to throw
-    wheel(b.torso, Matrix.Scaling(1.6, 1.6, 1.6).multiply(Matrix.Translation(0, top + 0.05 * u, -0.25 * u)));
-    wheel(b.rightHand, Matrix.Scaling(0.8, 0.8, 0.8).multiply(Matrix.RotationY(Math.PI / 2)).multiply(Matrix.Translation(0, 0, 0.16 * u)));
-  }
+  // right hand: one blade pinched between two teeth, tilted ready to throw
+  blade(b.rightHand, at(0, -R * 0.45, 0.02 * u, 0.9));
+  // spares stacked on a peg high on her back, peeking over the off shoulder like ammunition
+  const px = sides(ctx)[0].sx * 0.13 * u, py = top * 0.95;
+  for (let j = 0; j < 3; j++) blade(b.torso, at(0, 0, 0, 0, 0, j * 0.4).multiply(Matrix.Translation(px, py, -0.2 * u - j * 0.04 * u)), R * 0.52, 4, 10);
+  w.put(b.torso, w.walnut, tube(line(new Vector3(px, py, -0.1 * u), new Vector3(px, py, -0.32 * u)), k(0.022 * u), 8));
   w.finish();
 }
 
@@ -581,7 +586,7 @@ const style: ArtStyle = {
     "dynasty.samurai": { build: duelist },
     "good.celestial_aegis": { proportions: { legLength: 0.9 }, build: guardian },
     "good.devout_gauntlet": { proportions: { scale: 1.1, legLength: 0.72, bulk: 1.25 }, build: friar },
-    "good.radiant_glaive": { proportions: { bulk: 1.15 }, build: (c) => yoyoGirl(c, "yoyo") },
+    "good.radiant_glaive": { proportions: { bulk: 1.15 }, build: yoyoGirl },
     "good.righteous_paladin": { build: lighthouse },
   },
 };
