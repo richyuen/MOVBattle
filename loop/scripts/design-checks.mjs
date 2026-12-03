@@ -61,16 +61,44 @@ await page.evaluate(() => {
     return { lo, hi };
   };
   H.budget = (u) => { const ms = H.meshes(u); return { meshes: ms.length, tris: Math.round(ms.reduce((s, m) => s + (m.getTotalIndices() || m.getTotalVertices()) / 3, 0)) }; };
-  // detached: union meshes whose world boxes touch (inflated by pad); every group but the largest is reported
+  // A style may merge every part on one joint into one mesh, so a floating ring can hide inside its hat's box. Split each mesh into its
+  // connected pieces (triangles sharing a vertex position) first, cached per mesh in local space; then box each piece in world space.
+  const pieceCache = new Map();
+  const piecesOf = (m) => {
+    if (pieceCache.has(m.uniqueId)) return pieceCache.get(m.uniqueId);
+    const p = m.getVerticesData("position"), idx = m.getIndices(); const n = p.length / 3;
+    const parent = new Int32Array(n).map((_, i) => i); const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+    const weld = new Map();
+    for (let i = 0; i < n; i++) { const k = `${Math.round(p[i * 3] * 2000)},${Math.round(p[i * 3 + 1] * 2000)},${Math.round(p[i * 3 + 2] * 2000)}`; const w = weld.get(k); if (w === undefined) weld.set(k, i); else join(i, w); }
+    if (idx) for (let t = 0; t < idx.length; t += 3) { join(idx[t], idx[t + 1]); join(idx[t], idx[t + 2]); }
+    const groups = new Map(); for (let i = 0; i < n; i++) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+    const pieces = [...groups.values()].map((vs) => Float32Array.from(vs.flatMap((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])));
+    pieceCache.set(m.uniqueId, pieces);
+    return pieces;
+  };
+  // detached: union pieces whose world boxes touch (inflated by pad); every group but the largest is reported
   H.detached = (u) => {
-    const ms = H.meshes(u); const boxes = ms.map((m) => { m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox; return [b.minimumWorld, b.maximumWorld]; });
-    const height = H.bounds(ms).hi[1]; const pad = Math.max(0.01, height * 0.012);
-    const parent = ms.map((_, i) => i); const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-    const touch = (a, b) => a[0].x - pad <= b[1].x && b[0].x - pad <= a[1].x && a[0].y - pad <= b[1].y && b[0].y - pad <= a[1].y && a[0].z - pad <= b[1].z && b[0].z - pad <= a[1].z;
-    for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) if (touch(boxes[i], boxes[j])) parent[find(i)] = find(j);
-    const groups = {}; ms.forEach((m, i) => (groups[find(i)] ??= []).push(`${m.parent?.name ?? "?"}/${m.name}`));
+    const ms = H.meshes(u); const boxes = [], names = [];
+    for (const m of ms) {
+      const w = m.computeWorldMatrix(true).m;
+      for (const v of piecesOf(m)) {
+        const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        for (let i = 0; i < v.length; i += 3) {
+          const x = v[i], y = v[i + 1], z = v[i + 2];
+          const q = [x * w[0] + y * w[4] + z * w[8] + w[12], x * w[1] + y * w[5] + z * w[9] + w[13], x * w[2] + y * w[6] + z * w[10] + w[14]];
+          for (let c = 0; c < 3; c++) { if (q[c] < lo[c]) lo[c] = q[c]; if (q[c] > hi[c]) hi[c] = q[c]; }
+        }
+        boxes.push([lo, hi]); names.push(`${m.parent?.name ?? "?"}/${m.name}`);
+      }
+    }
+    const height = H.bounds(ms).hi[1]; const pad = Math.max(0.008, height * 0.006);
+    const parent = boxes.map((_, i) => i); const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    const touch = (a, b) => a[0][0] - pad <= b[1][0] && b[0][0] - pad <= a[1][0] && a[0][1] - pad <= b[1][1] && b[0][1] - pad <= a[1][1] && a[0][2] - pad <= b[1][2] && b[0][2] - pad <= a[1][2];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (touch(boxes[i], boxes[j])) parent[find(i)] = find(j);
+    const groups = {}; boxes.forEach((_, i) => (groups[find(i)] ??= []).push(names[i]));
     const list = Object.values(groups).sort((a, b) => b.length - a.length);
-    return list.slice(1);
+    return list.slice(1).map((g) => [...new Set(g)].map((nm) => `${nm}${g.filter((x) => x === nm).length > 1 ? ` x${g.filter((x) => x === nm).length}` : ""}`));
   };
   H.shoot = async (u, alpha) => {
     const scene = u.body.root.getScene(), engine = scene.getEngine(), cam = scene.activeCamera;

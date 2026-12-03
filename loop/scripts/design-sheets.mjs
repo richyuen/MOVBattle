@@ -2,12 +2,14 @@
 // beside the sheet folder and never inside it, so a judge given the folder cannot read it.
 //
 //   node loop/scripts/design-sheets.mjs roles   --shots <dir> --units a,b,... --out <dir> [--seed n]
-//        roles.png: numbered front views (no names); roles.md: the lettered role list for the prompt (the units' roles plus two decoys)
+//        roles-k.png: numbered front views (no names); roles-k.md: that sheet's lettered role list (the units' roles plus two decoys)
 //   node loop/scripts/design-sheets.mjs cutouts --shots <dir> --checks <dir> --units a,b,... --out <dir> [--seed n]
-//        cutouts.png: numbered black cut-outs (from design-checks.mjs); figures.png: the same units in colour, lettered, in another order
-//   node loop/scripts/design-sheets.mjs pairs   --a <dir> --b <dir> --units a,b,... --out <dir> [--seed n] [--sheets 3]
-//        pairs-1..N.png: each unit's front view from --a (the candidate) beside --b (the version it must beat), sides and order shuffled per sheet
+//        cutouts-k.png: numbered black cut-outs (from design-checks.mjs); figures-k.png: the same units in colour, lettered, in another order
+//   node loop/scripts/design-sheets.mjs pairs   --a <dir> --b <dir> --units a,b,... --out <dir> [--seed n]
+//        pairs-k.png: each unit's front view from --a (the candidate) beside --b (the version it must beat), sides and order shuffled
 //
+// Every mode writes one sheet per judge (--sheets, default 3), each shuffled on its own, so the judges do not answer the same page.
+// Give judge k sheet k and score the replies in that order.
 // --shots, --a and --b are design-shots.mjs folders (front_<id>.png). Roles come from loop/redesign/roles.json.
 import fs from "node:fs";
 import path from "node:path";
@@ -35,28 +37,39 @@ const chromePath = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined });
 const draw = async (name, html, w) => { const p = await browser.newPage({ viewport: { width: w, height: 800 } }); await p.setContent(`<body style="margin:10px;background:#fff">${html}</body>`); await p.waitForTimeout(400); await p.screenshot({ path: path.join(out, name), fullPage: true }); await p.close(); };
 const key = { mode, seed: args.seed ?? null };
+const sheets = Number(args.sheets ?? 3);
 
 if (mode === "roles") {
   const roles = JSON.parse(fs.readFileSync(path.join(here, "../redesign/roles.json"), "utf8"));
   const missing = ids.filter((id) => !roles.units[id]);
   if (missing.length) { console.error(`no role in roles.json for ${missing.join(", ")}`); process.exit(2); }
-  const figs = shuffle(ids);
-  const decoys = shuffle(roles.decoys).slice(0, 2);
-  const list = shuffle([...ids.map((id) => ({ id, text: roles.units[id] })), ...decoys.map((text) => ({ id: null, text }))]);
-  key.figures = Object.fromEntries(figs.map((id, i) => [i + 1, id]));
-  key.roles = Object.fromEntries(list.map((r, i) => [letter(i), r.id ?? "decoy"]));
-  key.answers = Object.fromEntries(figs.map((id, i) => [i + 1, letter(list.findIndex((r) => r.id === id))]));
-  await draw("roles.png", grid(figs.map((id, i) => cell(String(i + 1), need(path.join(args.shots, `front_${id}.png`)))), 5), 1300);
-  fs.writeFileSync(path.join(out, "roles.md"), list.map((r, i) => `${letter(i)}. ${r.text}`).join("\n") + "\n");
+  key.sheets = [];
+  for (let k = 1; k <= sheets; k++) {
+    const figs = shuffle(ids);
+    const decoys = shuffle(roles.decoys).slice(0, 2);
+    const list = shuffle([...ids.map((id) => ({ id, text: roles.units[id] })), ...decoys.map((text) => ({ id: null, text }))]);
+    key.sheets.push({
+      figures: Object.fromEntries(figs.map((id, i) => [i + 1, id])),
+      roles: Object.fromEntries(list.map((r, i) => [letter(i), r.id ?? "decoy"])),
+      answers: Object.fromEntries(figs.map((id, i) => [i + 1, letter(list.findIndex((r) => r.id === id))])),
+    });
+    await draw(`roles-${k}.png`, grid(figs.map((id, i) => cell(String(i + 1), need(path.join(args.shots, `front_${id}.png`)))), 5), 1300);
+    fs.writeFileSync(path.join(out, `roles-${k}.md`), list.map((r, i) => `${letter(i)}. ${r.text}`).join("\n") + "\n");
+  }
 } else if (mode === "cutouts") {
-  const cuts = shuffle(ids), figs = shuffle(ids);
-  key.cutouts = Object.fromEntries(cuts.map((id, i) => [i + 1, id]));
-  key.figures = Object.fromEntries(figs.map((id, i) => [letter(i), id]));
-  key.answers = Object.fromEntries(cuts.map((id, i) => [i + 1, letter(figs.indexOf(id))]));
-  await draw("cutouts.png", grid(cuts.map((id, i) => cell(String(i + 1), need(path.join(args.checks, `cut_${id}.png`)), "contain")), 5), 1300);
-  await draw("figures.png", grid(figs.map((id, i) => cell(letter(i), need(path.join(args.shots, `front_${id}.png`)))), 5), 1300);
+  key.sheets = [];
+  for (let k = 1; k <= sheets; k++) {
+    const cuts = shuffle(ids), figs = shuffle(ids);
+    key.sheets.push({
+      cutouts: Object.fromEntries(cuts.map((id, i) => [i + 1, id])),
+      figures: Object.fromEntries(figs.map((id, i) => [letter(i), id])),
+      answers: Object.fromEntries(cuts.map((id, i) => [i + 1, letter(figs.indexOf(id))])),
+    });
+    await draw(`cutouts-${k}.png`, grid(cuts.map((id, i) => cell(String(i + 1), need(path.join(args.checks, `cut_${id}.png`)), "contain")), 5), 1300);
+    await draw(`figures-${k}.png`, grid(figs.map((id, i) => cell(letter(i), need(path.join(args.shots, `front_${id}.png`)))), 5), 1300);
+  }
 } else {
-  for (let sheet = 1; sheet <= Number(args.sheets ?? 3); sheet++) {
+  for (let sheet = 1; sheet <= sheets; sheet++) {
     const order = shuffle(ids);
     key[`pairs${sheet}`] = {};
     const html = order.map((id, i) => {

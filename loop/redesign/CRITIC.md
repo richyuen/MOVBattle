@@ -1,7 +1,8 @@
 # Redesign critic (no reference images)
 
 How a redesigned unit is judged. Nothing here uses `reference/`, the wiki, or any image of another game: every test runs on our own renders.
-The TABS-fidelity loop (v11, `loop/CRITIC.md`) is a different loop and keeps its own brief.
+The TABS-fidelity loop (v11, `loop/CRITIC.md`) is a different loop and keeps its own brief. This brief is not yet wired into `loop/ITERATE.md`:
+it is the critic for a future redesign phase, and was calibrated on the pilot's ten units (branch `redesign-pilot`).
 
 A unit is judged in four layers. The first two are pass gates, the third decides whether a change is kept, the fourth is advice.
 
@@ -25,6 +26,8 @@ node loop/scripts/design-sheets.mjs cutouts --shots output/redesign/<run>/shots 
 node loop/scripts/design-sheets.mjs pairs   --a output/redesign/<run>/shots --b output/redesign/<previous run>/shots --units <ids> --out output/redesign/<run>/pairs
 node loop/scripts/design-score.mjs output/redesign/<run>/roles-key.json <reply1.json> <reply2.json> <reply3.json>
 ```
+Every sheet mode writes one sheet per judge (`roles-1..3`, `cutouts-1..3` with `figures-1..3`, `pairs-1..3`), each shuffled on its own: judge k
+gets sheet k, and the replies are scored in that order. One shared sheet made the pilot's three role judges answer identically, so "2 of 3" was one vote.
 Save each judge's JSON reply as a file and score it; never score by eye. Keys sit beside the sheet folders: never give a judge a path to a key.
 Keep each round's `shots` folder: it is the next round's `--b`.
 
@@ -32,8 +35,8 @@ Keep each round's `shots` folder: it is the next round's `--b`.
 | Gate | Rule | Why |
 |---|---|---|
 | budget | at most 12,000 triangles and 60 meshes (a unit over 2.6 m tall: 36,000 and 120) | frame rate with big armies |
-| team | at least 15% of the figure's pixels are team colour, front and back | red and blue must be told apart in a crowd; the pilot units judges called a "beige blob" measured 12% |
-| detached | no group of the unit's own meshes that touches nothing else, idle or mid-fight | floating parts; effects the game adds during a fight are left out |
+| team | at least 15% of the figure's pixels are team colour, front and back | a floor, not a target: of the three round-2 units a judge called a "beige blob" in battle (Squire 12%, Gauntlet 19%, Glaive 23%) it catches only the Squire; the finished set sits at 17-68% |
+| detached | no connected piece of the unit's own geometry that touches nothing else, idle or mid-fight | floating parts. Meshes are split into connected pieces first (a style may merge a joint's parts into one mesh); effects the game adds during a fight are left out. It caught the round-2 Gauntlet's floating ball but not a ring around a hat or shields hovering just beside the arms (their boxes touch): the craft judge still looks for those |
 | silhouette | warning only: two units whose 15 m cut-outs overlap 70% or more at similar height | in the pilot it ranked the right pair closest but never fired; the cut-out test below is the real check |
 
 Team colour is measured by drawing the unit red and then blue with the same seed and pose, and counting the pixels that change. `poseMismatch` in
@@ -42,17 +45,17 @@ Team colour is measured by drawing the unit red and then blue with the same seed
 ## Layer 2: blind tests with right answers
 Three fresh judges per test (an `Explore` agent each, no other context). Each judge reads only the sheet images named in its prompt.
 
-**Role guess** (`roles.png`, `roles.md`): numbered front views with no names, and a lettered list of plain-words roles from
+**Role guess** (`roles-k.png`, `roles-k.md`): numbered front views with no names, and a lettered list of plain-words roles from
 `loop/redesign/roles.json` plus two decoys. A unit passes when at least 2 of 3 judges pick its role. Add a unit's role to `roles.json` before
 judging it: what it does in a fight, in plain words, never what it looks like or what another game calls it.
-Prompt: "You are playtesting a comic battle game. Read only this image with the Read tool, nothing else: `<roles.png>`. It shows N numbered units.
+Prompt: "You are playtesting a comic battle game. Read only this image with the Read tool, nothing else: `<roles-k.png>`. It shows N numbered units.
 Without any names, guess each unit's role from how it looks. Roles (some are decoys that match no unit; a letter may be used more than once if
-you think so): `<roles.md>`. Reply ONLY with JSON: {"1": {"role": "X", "sure": "high/medium/low", "cue": "what told you, few words"}, ...}"
+you think so): `<the text of roles-k.md>`. Reply ONLY with JSON: {"1": {"role": "X", "sure": "high/medium/low", "cue": "what told you, few words"}, ...}"
 
-**Cut-out match** (`cutouts.png`, `figures.png`): numbered black cut-outs, each scaled to the same height, and the same units in colour, lettered,
+**Cut-out match** (`cutouts-k.png`, `figures-k.png`): numbered black cut-outs, each scaled to the same height, and the same units in colour, lettered,
 in another order. A unit passes when at least 2 of 3 judges match it.
 Prompt: "You are testing whether a game's units can be recognised by silhouette alone. Read only these two images with the Read tool, nothing else:
-`<cutouts.png>` (N numbered black silhouettes, each scaled to the same height, possibly mirrored) and `<figures.png>` (the same N units in colour,
+`<cutouts-k.png>` (N numbered black silhouettes, each scaled to the same height, possibly mirrored) and `<figures-k.png>` (the same N units in colour,
 lettered, in a different order). Match each silhouette number to the letter of its unit. Each letter belongs to exactly one silhouette.
 Reply ONLY with JSON: {"1": {"letter": "X", "sure": "high/medium/low"}, ...}"
 
@@ -72,11 +75,25 @@ Score it with the replies in sheet order (reply 1 judged `pairs-1.png`).
 ## Layer 4: craft checklist (advice)
 One judge reads the run's `shots` folder (front, back, line-ups, battle) and `checks/silhouettes.png`, and per unit names: anything broken
 (clipping, floating, unfinished), whether it fits the style of the rest, and its charm from 1 to 5 against the anchors in `loop/redesign/anchors/`
-(the hourglass Chronomancer is a 5, the Arbiter a 4, the Squire a 3). Its notes go to the designer as suggestions, never as gates.
+(the hourglass Chronomancer is a 5, the Arbiter a 4, the Squire a 3). Its notes go to the designer as suggestions, never as gates, and only after
+the forbidden-list check below.
+Prompt: "You are a strict technical art reviewer for a comic physics battle game (crowds of small figures, two teams red and blue, seen mostly from
+10-20 m). Read with the Read tool every image in `<shots folder>` (front_<id>.png and back_<id>.png per unit, lineup_red.png, lineup_blue.png,
+battle.png), `<checks folder>/silhouettes.png`, and the three anchors in `loop/redesign/anchors/` (charm 5, 4 and 3). Read nothing else. Roles:
+`<one line per unit from roles.json>`. For each unit name: (a) anything broken: floating, detached, clipping or unfinished, with where; (b) whether
+it fits the style of the others; (c) charm from 1 to 5 against the anchors; (d) the one change that would help it most. Then the three most
+important fixes overall. Reply ONLY with JSON: {"units": {"<id>": {"broken": "none or description", "fits": "yes/no + why", "charm": 3,
+"change": "..."}, ...}, "topFixes": ["...", "...", "..."]}"
+
+## Not built yet
+Odd-one-out (does a faction hang together), team-at-distance by a judge, and real clipping detection (parts passing through the body). The craft
+judge covers them until they are.
 
 ## Rules learned in the pilot (December 2026)
 - Three judges is a small panel: one vote decides a 2-1. When a unit flips between rounds on a 2-1, rerun that test with three more judges before acting on it.
-- "Better" and "role reads" are different questions: the pilot's yo-yo Glaive won "better" 3-0 and failed the role guess 0-3 (her yo-yo read as a bomb). Both gates must pass.
+- "Better" and "role reads" are different questions: the pilot's yo-yo Glaive won "better" 3-0 and failed the role guess (1/3 on separate sheets; her yo-yo read as a bomb or a hand mirror). Both gates must pass.
+- Judges on one shared sheet answer alike: the first role run gave every unit 3/3 or 0/3, and failed the Squire 0/3; on separate sheets he passed 2/3. Always one sheet per judge.
+- Calibration on the pilot: role guess passes 9/10 of the finished wood units against 5/10 of the game's current versions (shared-sheet run); cut-outs 10/10.
 - Before a judge's note goes to a designer, check it against the designer brief's forbidden list. Notes such as "give the knight a closed helmet and a sword" or "bigger rider with raised lances" pull a design back toward the old look.
 - Designers work clean-room: they never see `reference/`, the loop's cards, or renders made without `?art=`. Judges here never need them either.
 - Judges grade the pre-loop and current builds the same way every time (the pilot's control pairs went 15/15): the panel is not voting at random, but that is all the control shows.
