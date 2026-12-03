@@ -29,8 +29,9 @@ A unit is `D` when a, b and c pass and its kept version won d. Its item file is 
 - N = Iteration in STATE + 1. If no batch is left: write the reason into `STOP` and end the turn.
 
 ## 2. Batch start (when the batch has `q` units)
-For each `q` unit write its role and its old look, from the game's data only (Grep the id in `web/src/data/unitDefinitions.ts`,
-`combatProfiles.ts` and `web/src/units/unitVisuals.ts`; read only those entries):
+For each `q` unit write its role and its old look, from the game's data only: its line in `web/src/data/rosterManifest.ts` (cost,
+archetype, `weaponHint`, `hatHint`, `shieldHint`, `specialHint`, `projectileHint`, abilities; Grep the unit's slug), and if that is not
+enough the entries a Grep of the slug finds in `combatProfiles.ts` and `web/src/units/unitVisuals.ts`:
 - Role: one line in `loop/redesign/roles.json` saying what it does in a fight, in plain words (cost tier, range, weapon kind, special move);
   never what it looks like or a name from another game. Roles of one batch must differ from each other. Rewrite the file's `decoys` for the
   batch: at least four roles that match no unit of it (the sheets draw two of them).

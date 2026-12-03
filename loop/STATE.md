@@ -5,7 +5,7 @@ Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissan
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
 
 ## Scoreboard
-medieval: bard .... q | squire ++++ D | archer .... q | healer .... q | knight ++++ D | catapult .... q | king .... q
+medieval: bard .... o | squire ++++ D | archer .... o | healer .... o | knight ++++ D | catapult .... o | king .... o
 dynasty: samurai ++++ D | firework_archer .... q | monk .... q | ninja .... q | dragon .... q | hwacha .... q | monkey_king .... q
 tribal: clubber .... q | protector .... q | spear_thrower .... q | stoner .... q | bone_mage .... q | chieftain .... q | mammoth .... q
 farmer: halfling .... q | farmer .... q | hay_baler .... q | potion_seller .... q | harvester .... q | wheelbarrow .... q | scarecrow .... q

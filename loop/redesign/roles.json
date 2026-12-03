@@ -10,14 +10,18 @@
   "good.righteous_paladin": "an elite armoured warrior with a big hammer and a shield",
   "good.divine_arbiter": "a fragile caster who strikes enemies with light from far away",
   "good.chronomancer": "the army's legendary wizard, who bends time",
-  "good.sacred_elephant": "a colossal ridden beast that tramples the enemy"
+  "good.sacred_elephant": "a colossal ridden beast that tramples the enemy",
+  "medieval.bard": "the cheapest unit: a weak musician who wanders into the fight and barely hurts anyone",
+  "medieval.archer": "a fragile archer who shoots arrows from the back line",
+  "medieval.healer": "a fragile support who heals wounded allies and never attacks",
+  "medieval.catapult": "a siege engine that hurls heavy stones from far away",
+  "medieval.king": "the faction leader: a strong, costly warrior with a huge two-handed sword"
  },
  "decoys": [
-  "an archer who shoots from the back line",
-  "a healer who mends wounded allies",
-  "a bomber who throws explosives",
   "a cavalry rider on a horse",
-  "a siege engine that hurls rocks",
-  "a spy who sneaks behind the lines"
+  "a spy who sneaks behind the lines",
+  "a bomber who throws explosives",
+  "a gunner who fires a musket",
+  "a wizard who throws fireballs"
  ]
 }
