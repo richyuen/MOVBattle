@@ -29,7 +29,7 @@ function arbiter(ctx: DesignContext): void {
   const drop = m.hipY - 0.05 * u;
   // a long gown turned like a pepper mill, enamel to the floor
   const robe = new Profile([[-drop, 0.21 * u], [-drop + 0.025 * u, 0.24 * u], [-drop + 0.09 * u, 0.235 * u], [-drop + 0.13 * u, 0.205 * u], [-drop * 0.55, 0.19 * u], [-drop * 0.25, 0.17 * u], [0, 0.15 * u], [0.06 * u, 0.13 * u]]);
-  w.put(b.hip, w.team, turn(robe, 26, 3));
+  w.put(b.hip, w.team, turn(robe, 22, 3));
   w.put(b.hip, w.walnut, coat(robe, k(-drop + 0.004 * u), (a) => -drop + (0.1 + 0.012 * Math.sin(a * 3 + 1) + 0.006 * Math.sin(a * 8)) * u, 0.01 * u, 28, 2));
   // the gown's front opening: a walnut panel with brass buttons down it
   const panel: Pt[] = [[0, 0], [0, -drop * 0.5], [0, -drop + 0.1 * u]];
@@ -86,7 +86,7 @@ function arbiter(ctx: DesignContext): void {
   for (const [y, r] of [[0.205, 0.04], [0.14, 0.043], [0.075, 0.045], [0.01, 0.046]] as const) {
     for (let j = 0; j <= 8; j++) {
       const a = (62 + (j * 236) / 8) * DEG, q = head.r(y * hu) + r * 0.55 * hu;
-      w.ball(b.neck, w.ivory, r * hu, Math.sin(a) * q, y * hu, Math.cos(a) * q - 0.01 * hu, 10);
+      w.ball(b.neck, w.ivory, r * hu, Math.sin(a) * q, y * hu, Math.cos(a) * q - 0.01 * hu, 8);
     }
   }
   // the queue at the back with a black bow
@@ -94,13 +94,20 @@ function arbiter(ctx: DesignContext): void {
   for (const x of [-1, 1]) w.put(b.neck, w.ink, plate(roundRect(0.07 * hu, 0.045 * hu, 0.018 * hu, 2), 0.02 * hu, 0.007 * hu), at(x * 0.035 * hu, -0.02 * hu, -0.18 * hu, 0, x * 0.4, x * 0.3));
 
   // on his back, on a post above his wig: the scales, tipped against the accused
-  const T = b.torso, pz = -0.27 * u;
+  const T = b.torso, pz = -0.4 * u;
   const post = new Profile([[0.05, 0.03], [0.1, 0.038], [0.14, 0.028], [0.9, 0.022], [1.02, 0.026], [1.06, 0.04], [1.1, 0.026], [1.16, 0.03]], u);
   w.put(T, w.walnut, turn(post, 10, 2), at(0, 0, pz));
-  w.put(T, w.brass, turn(new Profile([[1.16, 0.04], [1.19, 0.045], [1.23, 0.02], [1.26, 0]], u), 12, 2), at(0, 0, pz));
+  // the lamp of truth on top: a lit globe in a brass cage, to call the light down by
+  const lit: Stain = { mat: ctx.mat("wood", new Color3(1, 0.85, 0.45), { roughness: 0.2, emissive: new Color3(1, 0.78, 0.36) }), grain: 0 };
+  w.put(T, w.brass, turn(new Profile([[1.14, 0.03], [1.17, 0.06], [1.2, 0.065], [1.22, 0.05]], u), 14, 2), at(0, 0, pz));
+  w.put(T, lit, turn(new Profile([[1.2, 0.05], [1.25, 0.1], [1.32, 0.115], [1.39, 0.095], [1.44, 0.04], [1.45, 0]], u), 16, 3), at(0, 0, pz));
+  for (let j = 0; j < 4; j++) { const a = (j / 4) * Math.PI * 2 + Math.PI / 4; w.put(T, w.brass, tube([1.21, 1.27, 1.33, 1.39, 1.44].map((y) => { const r = new Profile([[1.2, 0.06], [1.32, 0.125], [1.44, 0.05]], u).r(y * u) + 0.006 * u; return new Vector3(Math.sin(a) * r, y * u, pz + Math.cos(a) * r); }), k(0.009 * u), 5)); }
+  w.put(T, w.brass, turn(new Profile([[1.43, 0.05], [1.46, 0.055], [1.5, 0.025], [1.55, 0.03], [1.58, 0]], u), 12, 2), at(0, 0, pz));
+  // two walnut brackets hold the post off his back, clear of the wig
+  for (const y of [0.1, 0.27]) w.put(T, w.walnut, tube(line(new Vector3(0, y * u, -chest.r(y * u) + 0.02 * u), new Vector3(0, y * u, pz)), k(0.022 * u), 8));
   // a leather saddle strapping the post on
   w.put(T, w.leather, coat(chest, (a) => (0.24 + 0.012 * Math.sin(a)) * u, (a) => (0.29 + 0.012 * Math.sin(a)) * u, 0.014 * u, 22, 1));
-  w.put(T, w.brass, plate(roundRect(0.1 * u, 0.14 * u, 0.03 * u, 2), 0.04 * u, 0.012 * u), at(0, 0.26 * u, pz + 0.07 * u));
+  w.put(T, w.brass, plate(roundRect(0.1 * u, 0.14 * u, 0.03 * u, 2), 0.04 * u, 0.012 * u), at(0, 0.27 * u, -chest.r(0.27 * u) - 0.01 * u));
   const tilt = -0.2, by = 1.12;
   const beam = (x: number) => new Vector3(x * Math.cos(tilt) * u, (by + x * Math.sin(tilt)) * u, pz);
   w.put(T, w.brass, tube([beam(-0.4), beam(-0.15), beam(0), beam(0.15), beam(0.4)], (t) => (0.014 + 0.01 * Math.sin(t * Math.PI)) * u, 8));
@@ -138,19 +145,19 @@ function chronomancer(ctx: DesignContext): void {
   w.put(b.hip, w.maple, blob(robe, -0.15 * u, -drop * 0.4, 0.035 * u, 0.025 * u, 0.012 * u, 0.25 * u, 0.25, 4));
 
   const chest = new Profile([[-0.06, 0.16], [0, 0.18], [0.15, 0.2], [0.3, 0.21], [0.4, 0.19], [0.46, 0.1], [0.5, 0.06]], u);
-  w.put(b.torso, w.team, turn(chest, 24, 3));
+  w.put(b.torso, w.team, turn(chest, 20, 3));
   w.put(b.torso, w.brass, coat(chest, k(-0.03 * u), k(0.02 * u), 0.012 * u, 24, 1));
   // the mantle: a turned walnut bowl over the shoulders, brass-rimmed
   const mantle = new Profile([[m.shoulderY - 0.17 * u, 0.29 * u], [m.shoulderY - 0.15 * u, 0.305 * u], [m.shoulderY - 0.11 * u, 0.3 * u], [m.shoulderY - 0.02 * u, 0.24 * u], [m.shoulderY + 0.06 * u, 0.15 * u], [m.shoulderY + 0.09 * u, 0.1 * u]]);
-  w.put(b.torso, w.walnut, turn(mantle, 24, 3));
+  w.put(b.torso, w.walnut, turn(mantle, 20, 3));
   w.put(b.torso, w.brass, coat(mantle, k(m.shoulderY - 0.17 * u), k(m.shoulderY - 0.14 * u), 0.008 * u, 28, 1));
   // the winding key in his back
   const kz = -chest.r(0.28 * u);
-  w.put(b.torso, w.brass, tube(line(new Vector3(0, 0.28 * u, kz + 0.04 * u), new Vector3(0, 0.28 * u, kz - 0.2 * u)), k(0.028 * u), 10));
-  w.put(b.torso, w.brass, turn(new Profile([[0, 0.05], [0.03, 0.045], [0.045, 0]], u), 12, 1), at(0, 0.28 * u, kz - 0.005 * u, -Math.PI / 2));
+  w.put(b.torso, w.brass, tube(line(new Vector3(0, 0.26 * u, kz + 0.04 * u), new Vector3(0, 0.26 * u, kz - 0.34 * u)), k(0.028 * u), 10));
+  w.put(b.torso, w.brass, turn(new Profile([[0, 0.05], [0.03, 0.045], [0.045, 0]], u), 12, 1), at(0, 0.26 * u, kz - 0.005 * u, -Math.PI / 2));
   // its bow: two solid brass wings standing upright, enamel let into both faces
-  const kc = kz - 0.24 * u, ky = 0.28 * u;
-  const wing = (f: number): Pt[] => Array.from({ length: 24 }, (_, q): Pt => { const a = (q / 24) * Math.PI * 2, r = (0.07 + 0.22 * Math.abs(Math.sin(a)) ** 0.7) * f; return [Math.cos(a) * r * 0.62 * u, Math.sin(a) * r * u]; });
+  const kc = kz - 0.36 * u, ky = 0.26 * u;
+  const wing = (f: number): Pt[] => Array.from({ length: 24 }, (_, q): Pt => { const a = (q / 24) * Math.PI * 2, r = (0.07 + 0.2 * Math.abs(Math.sin(a)) ** 0.7) * f; return [Math.cos(a) * r * 0.62 * u, Math.sin(a) * r * u]; });
   const kM = at(0, ky, kc, 0, Math.PI / 2, 0);
   w.put(b.torso, w.brass, plate(wing(1), 0.06 * u, 0.022 * u), kM);
   for (const z of [1, -1]) w.put(b.torso, w.team, plate(wing(0.68), 0.02 * u, 0.008 * u), at(0, 0, z * 0.026 * u).multiply(kM));
@@ -189,9 +196,11 @@ function chronomancer(ctx: DesignContext): void {
   w.put(b.neck, w.rouge, blob(head, 0, 0.115 * hu, 0.026 * hu, 0.024 * hu, e * 1.6, rx));
   // the beard: a long fluted spindle
   // the beard: a stack of turned puffs, tied off with a brass bead
-  const beard = new Profile([[-0.56, 0], [-0.52, 0.05], [-0.46, 0.08], [-0.4, 0.075], [-0.34, 0.11], [-0.26, 0.14], [-0.2, 0.13], [-0.12, 0.17], [-0.03, 0.18], [0.06, 0.16], [0.11, 0.08]], hu);
+  const beard = new Profile([[-0.47, 0], [-0.44, 0.06], [-0.4, 0.085], [-0.34, 0.11], [-0.26, 0.14], [-0.2, 0.13], [-0.12, 0.17], [-0.03, 0.18], [0.06, 0.16], [0.11, 0.08]], hu);
   const beardM = at(0, -0.02 * hu, 0.13 * hu, -0.42, 0, 0, 1, 1, 0.5);
   w.put(b.neck, w.ivory, turn(beard, 16, 3), beardM);
+  // the tip parts in two and curls up
+  for (const x of [-1, 1]) w.put(b.neck, w.ivory, tube([[0, -0.36], [0.04, -0.45], [0.08, -0.5], [0.12, -0.49], [0.13, -0.44], [0.1, -0.42]].map(([px, py]) => new Vector3(x * px * hu, py * hu, 0)), (t) => (0.045 - 0.028 * t) * hu, 6, 12), beardM);
   w.put(b.neck, w.brass, coat(beard, k(-0.44 * hu), k(-0.41 * hu), 0.008 * hu, 14, 1), beardM);
 
   // hat: an hourglass, mid-pour
@@ -206,24 +215,24 @@ function chronomancer(ctx: DesignContext): void {
   const sandTop = new Profile([[0.34, 0], [0.36, 0.08], [0.4, 0.13], [0.44, 0.135]], hu);
   w.put(b.neck, w.brass, turn(sandTop, 18, 2), H);
   w.put(b.neck, w.brass, tube(line(new Vector3(0, 0.2 * hu, 0), new Vector3(0, 0.35 * hu, 0)), k(0.007 * hu), 5), H);
-  w.put(b.neck, glassM, turn(glass, 18, 2), H);
+  w.put(b.neck, glassM, turn(glass, 16, 2), H);
   for (const a of [0.5, 2.6, 4.7]) w.put(b.neck, w.walnut, turn(new Profile([[0.06, 0.018], [0.1, 0.022], [0.15, 0.016], [0.29, 0.02], [0.32, 0.028], [0.35, 0.02], [0.47, 0.016], [0.52, 0.022]], hu), 8, 2), at(Math.sin(a) * 0.175 * hu, 0, Math.cos(a) * 0.175 * hu).multiply(H));
   w.ball(b.neck, w.brass, 0.035 * hu, 0, 0, 0, 10);
   w.put(b.neck, w.brass, turn(new Profile([[0.585, 0.03], [0.61, 0.035], [0.64, 0]], hu), 12, 2), H);
 
   // right hand: a long staff with a pendulum swinging from its crook
   const S = held(0, 0, 0);
-  const staff = new Profile([[-0.85, 0], [-0.82, 0.026], [-0.78, 0.03], [-0.74, 0.024], [-0.3, 0.026], [-0.12, 0.034], [-0.08, 0.045], [-0.05, 0.03], [0.1, 0.03], [0.5, 0.026], [0.9, 0.028], [1.0, 0.04], [1.03, 0.028], [1.12, 0.03]], u);
+  const staff = new Profile([[-0.85, 0], [-0.82, 0.026], [-0.78, 0.03], [-0.74, 0.024], [-0.3, 0.026], [-0.12, 0.034], [-0.08, 0.045], [-0.05, 0.03], [0.1, 0.03], [0.5, 0.026], [0.9, 0.028], [1.3, 0.028], [1.4, 0.04], [1.43, 0.028], [1.52, 0.03]], u);
   w.put(b.rightHand, w.oak, turn(staff, 10, 2), S);
-  w.put(b.rightHand, w.brass, coat(staff, k(0.96 * u), k(1.06 * u), 0.008 * u, 10, 2), S);
-  const crook = [[0, 1.1, 0], [0, 1.22, 0.02], [0, 1.3, 0.1], [0, 1.28, 0.2], [0, 1.2, 0.24]].map(([x, y, z]) => Vector3.TransformCoordinates(new Vector3(x * u, y * u, z * u), S));
+  w.put(b.rightHand, w.brass, coat(staff, k(1.36 * u), k(1.46 * u), 0.008 * u, 10, 2), S);
+  const crook = [[0, 1.5, 0], [0, 1.62, 0.02], [0, 1.7, 0.1], [0, 1.68, 0.2], [0, 1.6, 0.24]].map(([x, y, z]) => Vector3.TransformCoordinates(new Vector3(x * u, y * u, z * u), S));
   w.put(b.rightHand, w.oak, tube(crook, (t) => (0.03 - t * 0.008) * u, 8, 14));
-  const hook = Vector3.TransformCoordinates(new Vector3(0, 1.2 * u, 0.24 * u), S);
-  const bobC = Vector3.TransformCoordinates(new Vector3(0, 0.62 * u, 0.24 * u), S);
+  const hook = Vector3.TransformCoordinates(new Vector3(0, 1.6 * u, 0.24 * u), S);
+  const bobC = Vector3.TransformCoordinates(new Vector3(0, 1.17 * u, 0.24 * u), S);
   w.put(b.rightHand, w.brass, tube(line(hook, bobC), k(0.01 * u), 6));
   const bob = new Profile([[-0.04, 0.08], [-0.03, 0.15], [0, 0.165], [0.03, 0.15], [0.04, 0.08]], u);
-  w.put(b.rightHand, w.brass, turn(bob, 16, 2), at(0, 0.6 * u, 0.24 * u, 0, 0, Math.PI / 2).multiply(S));
-  w.put(b.rightHand, w.team, coat(bob, k(-0.034 * u), k(0.034 * u), 0.004 * u, 16, 2), at(0, 0.6 * u, 0.24 * u, 0, 0, Math.PI / 2).multiply(S));
+  w.put(b.rightHand, w.brass, turn(bob, 14, 2), at(0, 1.15 * u, 0.24 * u, 0, 0, Math.PI / 2).multiply(S));
+  w.put(b.rightHand, w.team, coat(bob, k(-0.034 * u), k(0.034 * u), 0.004 * u, 16, 2), at(0, 1.15 * u, 0.24 * u, 0, 0, Math.PI / 2).multiply(S));
   w.finish();
 }
 
@@ -233,9 +242,11 @@ function elephant(ctx: DesignContext): void {
   const w = new Workshop(ctx), b = ctx.body;
   // this rig is built in its own units: hip 1.4 above the ground, front legs at z +0.55, back at -0.55
   const T = b.torso, N = b.neck;
+  // a warm buttery cream, so the hide never goes grey in shadow
+  const cream: Stain = { mat: ctx.mat("wood", new Color3(1, 0.66, 0.34), { roughness: 0.32, emissive: new Color3(0.14, 0.085, 0.035) }), grain: 0.12 };
   const hide = new Profile([[-1.02, 0], [-0.95, 0.32], [-0.75, 0.54], [-0.4, 0.64], [0.1, 0.66], [0.55, 0.6], [0.85, 0.48], [0.98, 0.25], [1.0, 0]]);
   const bodyM = at(0, -0.02, -0.02, Math.PI / 2, 0, 0, 0.88, 1, 0.92);
-  w.put(T, w.ivory, turn(hide, 30, 3), bodyM);
+  w.put(T, cream, turn(hide, 30, 3), bodyM);
   // chips knocked out of the paint
   for (const [x, y, sx, sy, sd] of [[0.5, 0.4, 0.04, 0.028, 2], [-0.6, -0.2, 0.03, 0.045, 5], [2.2, 0.55, 0.045, 0.03, 3]]) w.put(T, w.maple, blob(hide, x, y, sx, sy, 0.008, 0.6, 0.25, sd), bodyM);
   // a leather girth holding the rook on
@@ -260,36 +271,42 @@ function elephant(ctx: DesignContext): void {
   w.put(T, w.brass, tube(line(new Vector3(0.62, RY + 0.22, -0.1), new Vector3(0.66, RY + 0.12, -0.1)), k(0.018), 6));
   w.ball(T, w.brass, 0.035, 0.68, RY + 0.08, -0.1, 8);
 
-  // the rider, up to his chest in the tower
-  const ry = RY + 0.42, rz = -0.08;
-  const rid = new Profile([[0, 0.12], [0.1, 0.13], [0.2, 0.11], [0.24, 0.06]]);
-  w.put(T, w.maple, turn(rid, 16, 2), at(0, ry, rz));
-  w.put(T, w.ivory, coat(rid, k(0.0), k(0.12), 0.008, 16, 2), at(0, ry, rz));
+  // the rider, standing tall out of the tower; built at his own size, then set on top
+  const R = 1.7, rz = -0.08;
+  const RM = Matrix.Scaling(R, R, R).multiply(Matrix.Translation(0, RY + 0.36, rz));
+  const P = (x: number, y: number, z: number) => Vector3.TransformCoordinates(new Vector3(x, y, z), RM);
+  const rid = new Profile([[0, 0.1], [0.06, 0.115], [0.16, 0.12], [0.24, 0.1], [0.28, 0.05]]);
+  w.put(T, w.maple, turn(rid, 16, 2), RM);
+  w.put(T, w.team, coat(rid, k(0.0), (a) => 0.17 + 0.012 * Math.sin(a * 4), 0.008, 18, 3), RM);
+  w.put(T, w.brass, coat(rid, k(0.05), k(0.075), 0.014, 16, 1), RM);
   const rh = new Profile([[0, 0.05], [0.04, 0.1], [0.1, 0.115], [0.17, 0.095], [0.23, 0]]);
-  const rhM = at(0, ry + 0.22, rz);
+  const rhM = at(0, 0.26, 0).multiply(RM);
   w.put(T, w.maple, turn(rh, 18, 3), rhM);
   const hrx = 0.115;
-  for (const x of [-1, 1]) w.put(T, w.ink, stroke(rh, [[x * 0.022, 0.12], [x * 0.04, 0.128], [x * 0.058, 0.12]], leaf(0.012), 0.005, hrx, 6), rhM);
-  w.put(T, w.ink, stroke(rh, [[-0.035, 0.065], [0, 0.052], [0.035, 0.065]], leaf(0.012), 0.005, hrx, 8), rhM);
-  w.put(T, w.rouge, blob(rh, 0, 0.09, 0.014, 0.014, 0.009, hrx), rhM);
-  // a turned bell for a helmet
+  for (const x of [-1, 1]) w.put(T, w.ink, stroke(rh, [[x * 0.02, 0.118], [x * 0.04, 0.112], [x * 0.06, 0.122]], leaf(0.014), 0.005, hrx, 6), rhM);
+  w.put(T, w.ink, stroke(rh, [[-0.035, 0.06], [0, 0.048], [0.035, 0.06]], leaf(0.014), 0.005, hrx, 8), rhM);
+  w.put(T, w.rouge, blob(rh, 0, 0.085, 0.014, 0.014, 0.009, hrx), rhM);
+  for (const x of [-1, 1]) w.put(T, w.rouge, blob(rh, x * 0.07, 0.08, 0.016, 0.012, 0.004, hrx), rhM);
+  // a turned bell for a helmet, with a finial
   const bell = new Profile([[0.0, 0.13], [0.02, 0.135], [0.04, 0.12], [0.1, 0.1], [0.16, 0.06], [0.18, 0.02], [0.2, 0]]);
-  w.put(T, w.brass, turn(bell, 18, 2), at(0, ry + 0.33, rz - 0.01, -0.15));
-  w.ball(T, w.brass, 0.03, 0, ry + 0.55, rz - 0.04, 8);
+  w.put(T, w.brass, turn(bell, 18, 2), at(0, 0.37, -0.01, -0.15).multiply(RM));
+  w.ball(T, w.brass, 0.03 * R, P(0, 0.59, -0.04).x, P(0, 0.59, -0.04).y, P(0, 0.59, -0.04).z, 8);
   // arms: one winds the reel, one has the harpoon up
-  const sh = (x: number) => new Vector3(x * 0.12, ry + 0.17, rz);
-  w.put(T, w.maple, tube([sh(1), new Vector3(0.24, ry + 0.2, rz - 0.02), new Vector3(0.3, ry + 0.38, rz - 0.02)], k(0.034), 8, 8));
-  w.put(T, w.maple, tube([sh(-1), new Vector3(-0.2, ry + 0.05, rz + 0.12), new Vector3(-0.1, ry + 0.02, rz + 0.25)], k(0.034), 8, 8));
-  w.ball(T, w.maple, 0.045, 0.3, ry + 0.38, rz - 0.02, 10);
-  w.ball(T, w.maple, 0.045, -0.1, ry + 0.02, rz + 0.25, 10);
-  // the harpoon: shaft, brass barb and a line back to the reel
-  const hp0 = new Vector3(0.3, ry + 0.38, rz - 0.02);
-  const dir = new Vector3(0, 0.45, 1).normalize();
-  const hpA = hp0.subtract(dir.scale(0.45)), hpB = hp0.add(dir.scale(0.75));
-  w.put(T, w.oak, tube(line(hpA, hpB), k(0.022), 8));
-  const barbM = Matrix.RotationX(Math.atan2(dir.z, dir.y)).multiply(Matrix.Translation(hpB.x, hpB.y, hpB.z));
-  w.put(T, w.brass, turn(new Profile([[-0.03, 0.03], [0.0, 0.1], [0.05, 0.04], [0.24, 0]]), 4, 2), barbM);
-  w.put(T, w.ivory, tube([hpA, new Vector3(0.5, RY + 0.4, -0.35), new Vector3(0.56, RY + 0.25, -0.12)], k(0.008), 4, 10));
+  w.put(T, w.maple, tube([new Vector3(0.11, 0.21, 0), new Vector3(0.22, 0.26, -0.02), new Vector3(0.27, 0.42, -0.02)], k(0.034), 8, 8), RM);
+  w.put(T, w.maple, tube([new Vector3(-0.11, 0.21, 0), new Vector3(-0.2, 0.1, 0.08), new Vector3(-0.12, 0.06, 0.2)], k(0.034), 8, 8), RM);
+  for (const v of [P(0.27, 0.42, -0.02), P(-0.12, 0.06, 0.2)]) w.ball(T, w.maple, 0.045 * R, v.x, v.y, v.z, 10);
+  for (const x of [-1, 1]) w.ball(T, w.walnut, 0.05 * R, P(x * 0.11, 0.21, 0).x, P(x * 0.11, 0.21, 0).y, P(x * 0.11, 0.21, 0).z, 10);
+  // the harpoon: shaft, brass barb, a team pennant, and a line back to the reel
+  const hp0 = new Vector3(0.27, 0.42, -0.02);
+  const dir = new Vector3(0, 0.55, 1).normalize();
+  const hpA = hp0.subtract(dir.scale(0.4)), hpB = hp0.add(dir.scale(0.62));
+  w.put(T, w.oak, tube(line(hpA, hpB), k(0.018), 8), RM);
+  const barbM = Matrix.RotationX(Math.atan2(dir.z, dir.y)).multiply(Matrix.Translation(hpB.x, hpB.y, hpB.z)).multiply(RM);
+  w.put(T, w.brass, turn(new Profile([[-0.03, 0.025], [0.0, 0.075], [0.04, 0.03], [0.17, 0]]), 4, 2), barbM);
+  const pen = hpB.subtract(dir.scale(0.1));
+  const flag: Pt[] = [[0, 0], [0, -0.11], [0.2, -0.07], [0.12, -0.04], [0.2, -0.0]];
+  w.put(T, w.team, plate(flag, 0.012, 0.004), Matrix.RotationY(Math.PI / 2).multiply(Matrix.RotationX(-Math.atan2(dir.y, dir.z))).multiply(Matrix.Translation(pen.x + 0.02, pen.y, pen.z)).multiply(RM));
+  w.put(T, w.ivory, tube([P(hpA.x, hpA.y, hpA.z), new Vector3(0.52, RY + 0.4, -0.35), new Vector3(0.56, RY + 0.25, -0.12)], k(0.01), 4, 10));
   // spare harpoons slung low along the left flank, points forward
   w.put(T, w.walnut, turn(new Profile([[0, 0.07], [0.3, 0.08], [0.32, 0.09]]), 12, 1), at(-0.66, 0.02, -0.5, Math.PI / 2));
   w.put(T, w.leather, tube(line(new Vector3(-0.6, 0.12, -0.35), new Vector3(-0.66, 0.02, -0.35)), k(0.03), 6));
@@ -303,14 +320,14 @@ function elephant(ctx: DesignContext): void {
   w.put(T, w.team, turn(new Profile([[-0.14, 0.03], [-0.1, 0.06], [-0.02, 0.05], [0, 0.03]]), 10, 2), at(0, -0.25, -1.04));
   // the tail is pegged into a turned, enamelled boss on the rump
   const rump = new Profile([[0, 0.24], [0.03, 0.26], [0.06, 0.25], [0.09, 0.2], [0.11, 0.1], [0.12, 0]]);
-  const rumpM = at(0, 0.12, -0.94, -Math.PI / 2 - 0.15);
+  const rumpM = at(0, 0.14, -1.0, -Math.PI / 2 - 0.15);
   w.put(T, w.brass, turn(rump, 24, 2), rumpM);
   w.put(T, w.team, coat(rump, k(0.06), k(0.12), 0.006, 24, 3), rumpM);
 
   // head
   const hd = new Profile([[-0.44, 0], [-0.38, 0.24], [-0.2, 0.4], [0.05, 0.44], [0.25, 0.4], [0.4, 0.25], [0.46, 0]]);
   const hdM = at(0, 0.02, 0.32, -0.3, 0, 0, 0.9, 1, 0.95);
-  w.put(N, w.ivory, turn(hd, 26, 3), hdM);
+  w.put(N, cream, turn(hd, 26, 3), hdM);
   const hrx2 = 0.44;
   for (const x of [-1, 1]) {
     w.put(N, w.ink, stroke(hd, [[x * 0.13, 0.27], [x * 0.2, 0.24], [x * 0.27, 0.26]], leaf(0.035), 0.008, hrx2, 10), hdM);
@@ -327,7 +344,7 @@ function elephant(ctx: DesignContext): void {
     const ear = earPts.map(([px, py]): Pt => [x * px, py]);
     const inner = earPts.map(([px, py]): Pt => [x * (0.3 + (px - 0.3) * 0.78), -0.08 + (py + 0.08) * 0.8]);
     const E = Matrix.RotationY(x * 0.75).multiply(Matrix.Translation(x * 0.3, 0.06, 0.12));
-    w.put(N, w.ivory, plate(ear, 0.07, 0.03), E);
+    w.put(N, cream, plate(ear, 0.07, 0.03), E);
     for (const z of [1, -1]) w.put(N, w.team, plate(inner, 0.03, 0.012), at(0, 0, z * 0.032).multiply(E));
   }
   // the trunk: beads on a cord, curled up at the tip
@@ -347,10 +364,10 @@ function elephant(ctx: DesignContext): void {
   // legs: turned columns with brass anklets and nail beads
   for (const s of sides(ctx)) {
     for (const [hp, kn] of [[s.sh, s.el], [s.hp, s.kn]] as const) {
-      w.limb(hp, 0.45, 0.22, 0.2, w.ivory, w.walnut, 0.22);
+      w.limb(hp, 0.45, 0.22, 0.2, cream, w.walnut, 0.22);
       const lo = new Profile([[-0.6, 0.26], [-0.57, 0.28], [-0.5, 0.27], [-0.44, 0.22], [-0.36, 0.19], [-0.2, 0.18], [-0.08, 0.19], [0.02, 0.17]]);
       w.peg(kn, w.walnut, 0.21);
-      w.put(kn, w.ivory, turn(lo, 18, 2));
+      w.put(kn, cream, turn(lo, 18, 2));
       w.put(kn, w.brass, coat(lo, k(-0.47), k(-0.41), 0.014, 18, 1));
       w.put(kn, w.team, coat(lo, (a) => -0.34 + 0.015 * Math.sin(a * 3), k(-0.16), 0.01, 18, 3));
       w.put(kn, w.oak, coat(lo, k(-0.6), k(-0.55), 0.01, 18, 1));

@@ -16,7 +16,6 @@ function heavy(ctx: DesignContext): void {
   // paint knocked off the belly
   w.put(b.torso, w.maple, blob(cask, 0.15 * u, 0.1 * u, 0.05 * u, 0.028 * u, 0.018 * u, 0.31 * u, 0.22, 2));
   w.put(b.torso, w.maple, blob(cask, -0.2 * u, 0.26 * u, 0.026 * u, 0.04 * u, 0.018 * u, 0.31 * u, 0.25, 5));
-  w.put(b.torso, w.maple, blob(cask, -0.82 * u, 0.2 * u, 0.06 * u, 0.04 * u, 0.018 * u, 0.31 * u, 0.2, 3));
   // the bung
   w.put(b.torso, w.walnut, turn(new Profile([[0, 0.04], [0.03, 0.045], [0.05, 0.03], [0.055, 0]], u), 12, 2), at(0, 0.2 * u, cask.r(0.2 * u) + 0.005 * u, Math.PI / 2));
   w.put(b.hip, w.walnut, turn(new Profile([[-0.16, 0], [-0.1, 0.14], [0, 0.19], [0.06, 0.18]], u), 18, 2));
@@ -60,10 +59,11 @@ function heavy(ctx: DesignContext): void {
 
   // right hand: the cooper's mallet
   const haft = new Profile([[-0.2, 0], [-0.185, 0.04], [-0.15, 0.045], [-0.12, 0.03], [0.1, 0.032], [0.2, 0.04], [0.45, 0.03], [0.6, 0.036], [0.76, 0.036], [0.785, 0.02]], u);
-  w.put(b.rightHand, w.maple, turn(haft, 12, 2), held(0, 0));
-  w.put(b.rightHand, w.leather, coat(haft, k(-0.1 * u), k(0.12 * u), 0.008 * u, 10, 3), held(0, 0));
+  const out = held(0, 0).multiply(Matrix.RotationX(0.75)).multiply(Matrix.RotationY(-0.35));
+  w.put(b.rightHand, w.maple, turn(haft, 12, 2), out);
+  w.put(b.rightHand, w.leather, coat(haft, k(-0.1 * u), k(0.12 * u), 0.008 * u, 10, 3), out);
   const drum = new Profile([[-0.25, 0.115], [-0.235, 0.13], [-0.14, 0.142], [0, 0.15], [0.14, 0.142], [0.235, 0.13], [0.25, 0.115]], u);
-  const drumM = at(0, 0.62 * u, 0, Math.PI / 2).multiply(Matrix.Scaling(0.9, 0.9, 0.9)).multiply(held(0, 0));
+  const drumM = at(0, 0.62 * u, 0, Math.PI / 2).multiply(Matrix.Scaling(0.95, 0.95, 0.95)).multiply(out);
   w.put(b.rightHand, w.oak, turn(drum, 18, 2), drumM);
   for (const y of [-0.17, 0.17]) w.put(b.rightHand, w.brass, coat(drum, k((y - 0.022) * u), k((y + 0.022) * u), 0.012 * u, 18, 1), drumM);
   w.put(b.rightHand, w.team, coat(drum, k(-0.1 * u), k(0.1 * u), 0.008 * u, 18, 3), drumM);
@@ -100,9 +100,9 @@ function junior(ctx: DesignContext): void {
   w.put(b.torso, w.walnut, turn(yoke, 12, 2), at(0, top, 0, 0, 0, Math.PI / 2));
   // a thread reel for a pack
   const reel = new Profile([[-0.15, 0.085], [-0.14, 0.095], [-0.12, 0.09], [-0.105, 0.05], [0.105, 0.05], [0.12, 0.09], [0.14, 0.095], [0.15, 0.085]], u);
-  const reelM = at(0, 0.23 * u, -0.215 * u, 0, 0, Math.PI / 2);
-  w.put(b.torso, w.oak, turn(reel, 16, 1), reelM);
-  w.put(b.torso, w.team, turn(new Profile(Array.from({ length: 13 }, (_, j): Pt => [-0.102 + j * 0.017, 0.074 + (j % 2) * 0.008]), u), 16, 1), reelM);
+  const reelM = Matrix.Scaling(1.35, 1.35, 1.35).multiply(at(0, 0.22 * u, -0.25 * u, 0, 0, Math.PI / 2));
+  w.put(b.torso, w.team, turn(reel, 16, 1), reelM);
+  w.put(b.torso, w.ivory, turn(new Profile(Array.from({ length: 13 }, (_, j): Pt => [-0.102 + j * 0.017, 0.074 + (j % 2) * 0.008]), u), 16, 1), reelM);
   for (const x of [-0.085, 0.085]) w.put(b.torso, w.leather, tube([new Vector3(x * u, 0.23 * u, -0.17 * u), new Vector3(x * 1.2 * u, 0.36 * u, -0.09 * u), new Vector3(x * 1.15 * u, 0.375 * u, 0.01 * u), new Vector3(x * 1.1 * u, 0.28 * u, 0.115 * u), new Vector3(x * 1.3 * u, 0.1 * u, 0.15 * u)], k(0.016 * u), 6, 12));
 
   for (const s of sides(ctx)) {
@@ -128,11 +128,11 @@ function junior(ctx: DesignContext): void {
   w.put(b.neck, w.ink, stroke(head, F([[-0.06, 0.062], [-0.01, 0.046], [0.055, 0.07]]), leaf(0.02 * hu), e, rx, 10));
   w.put(b.neck, w.rouge, blob(head, 0.022 * hu, 0.036 * hu, 0.018 * hu, 0.022 * hu, e * 1.5, rx));
   // an egg cup, upside down and a size too large
-  const cup = new Profile([[0, 0.2], [0.015, 0.212], [0.05, 0.208], [0.11, 0.18], [0.16, 0.11], [0.18, 0.05], [0.21, 0.038], [0.24, 0.05], [0.262, 0.1], [0.275, 0.125], [0.29, 0.122]], hu);
+  const cup = new Profile([[0, 0.2], [0.015, 0.212], [0.05, 0.208], [0.11, 0.18], [0.15, 0.125], [0.17, 0.095], [0.185, 0.1], [0.2, 0.155], [0.215, 0.165], [0.232, 0.15], [0.24, 0]], hu);
   const cupM = Matrix.Scaling(0.88, 0.88, 0.88).multiply(at(-0.01 * hu, 0.215 * hu, -0.06 * hu, -0.5, 0, 0.16));
-  w.put(b.neck, w.oak, turn(cup, 24, 2), cupM);
-  w.put(b.neck, w.team, coat(cup, k(0.055 * hu), k(0.115 * hu), 0.009 * hu, 24, 4), cupM);
-  w.put(b.neck, w.ivory, turn(new Profile([[0.278, 0.128], [0.29, 0.134], [0.302, 0.128]], hu), 20, 2), cupM);
+  w.put(b.neck, w.team, turn(cup, 24, 2), cupM);
+  w.put(b.neck, w.ivory, coat(cup, k(0), k(0.025 * hu), 0.008 * hu, 24, 2), cupM);
+  w.put(b.neck, w.ivory, coat(cup, k(0.2 * hu), k(0.218 * hu), 0.006 * hu, 22, 1), cupM);
 
   // right hand: a nursery sword, far too long, silvered with the tip rubbed bare
   const bladePts: Pt[] = [[0.065, 0.1], [0.07, 0.3], [0.072, 0.5], [0.066, 0.66], [0.045, 0.76], [0.0, 0.83], [-0.045, 0.76], [-0.066, 0.66], [-0.072, 0.5], [-0.07, 0.3], [-0.065, 0.1]];
@@ -167,9 +167,6 @@ function duelist(ctx: DesignContext): void {
   w.put(b.hip, w.ink, turn(new Profile([[-0.1, 0], [-0.07, 0.1], [0, 0.145], [0.04, 0.14]], u), 18, 2));
   // sash
   w.put(b.hip, w.leather, coat(new Profile([[-0.02, 0.15], [0.05, 0.15]], u), k(-0.02 * u), k(0.04 * u), 0.012 * u, 20, 2));
-  // the pull cord of the spinning top
-  w.put(b.hip, w.ivory, tube([[-0.02, 0.02, -0.16], [-0.04, -0.08, -0.22], [0.03, -0.18, -0.2], [-0.03, -0.28, -0.23], [0, -0.34, -0.22]].map(([x, yy, z]) => new Vector3(x * u, yy * u, z * u)), k(0.013 * u), 6, 14));
-  w.put(b.hip, w.brass, tube(Array.from({ length: 13 }, (_, j) => new Vector3(Math.sin((j * Math.PI) / 6) * 0.045 * u, (-0.385 + Math.cos((j * Math.PI) / 6) * 0.045) * u, -0.22 * u)), k(0.013 * u), 6));
   // scabbard on the off hip
   const sc = lr[0].sx;
   w.put(b.hip, w.ink, tube([new Vector3(sc * 0.17 * u, 0.05 * u, 0.16 * u), new Vector3(sc * 0.19 * u, 0, -0.1 * u), new Vector3(sc * 0.2 * u, -0.1 * u, -0.38 * u), new Vector3(sc * 0.2 * u, -0.18 * u, -0.58 * u)], (t) => (0.03 - t * 0.006) * u, 10, 12));
@@ -217,10 +214,10 @@ function duelist(ctx: DesignContext): void {
   w.put(b.neck, w.ivory, coat(top, k(0.128 * hu), k(0.172 * hu), 0.008 * hu, 28, 2), topM);
   w.put(b.neck, w.team, coat(top, k(0.182 * hu), k(0.222 * hu), 0.008 * hu, 24, 2), topM);
   w.put(b.neck, w.brass, coat(top, k(0.262 * hu), k(0.372 * hu), 0.004 * hu, 12, 3), topM);
-  // whirl marks: three loose arcs riding round the rim
-  for (let j = 0; j < 3; j++) {
-    const a0 = (j * 120 + 20) * DEG, rr = 0.36 * hu, yy = (0.135 + (j - 1) * 0.03) * hu;
-    w.put(b.neck, w.ivory, tube(Array.from({ length: 9 }, (_, q) => { const a = a0 + (q / 8) * 80 * DEG; return new Vector3(Math.sin(a) * rr, yy + q * 0.002 * hu, Math.cos(a) * rr); }), (t) => 0.011 * hu * Math.sin(Math.PI * (0.15 + 0.85 * t)), 5), topM);
+  // whirl marks painted on as two spirals round the belly
+  for (const ph of [0, Math.PI]) {
+    const rxw = 0.2 * hu;
+    w.put(b.neck, w.ivory, stroke(top, Array.from({ length: 7 }, (_, q): Pt => [(ph + (q / 6) * 1.7 * Math.PI) * rxw, (0.045 + (q / 6) * 0.07) * hu]), k(0.024 * hu), 0.013 * hu, rxw, 26), topM);
   }
 
   // right hand: one long curved slat
@@ -316,14 +313,13 @@ function guardian(ctx: DesignContext): void {
   for (const sx of [-1, 1]) w.put(b.torso, w.team, plate(lobe, 0.04 * u, 0.014 * u), at(0, bowY, bowZ, 0, sx > 0 ? 0 : Math.PI, sx * 0.15));
   w.ball(b.torso, w.team, 0.045 * u, 0, bowY, bowZ, 10);
   for (const sx of [-1, 1]) w.put(b.torso, w.team, tube([new Vector3(0, bowY, bowZ), new Vector3(sx * 0.05 * u, bowY - 0.1 * u, bowZ - 0.01 * u), new Vector3(sx * 0.08 * u, bowY - 0.2 * u, bowZ + 0.01 * u)], (t) => (0.03 - t * 0.012) * u, 6, 8));
-  // her two shutters, hung like shields on the shell's edge
-  const shield: Pt[] = [[0, -0.27], [0.08, -0.22], [0.145, -0.1], [0.165, 0.04], [0.165, 0.2], [0.08, 0.225], [0, 0.235], [-0.08, 0.225], [-0.165, 0.2], [-0.165, 0.04], [-0.145, -0.1], [-0.08, -0.22]].map(([x, y]): Pt => [x * u, y * u]);
-  for (const sx of [-1, 1]) {
-    const M = Matrix.Translation(sx * 0.17 * u, 0, 0).multiply(Matrix.RotationY(sx * 0.35)).multiply(Matrix.Translation(sx * 0.41 * u, 0.24 * u, sz));
-    w.put(b.torso, w.ivory, plate(shield, 0.05 * u, 0.018 * u), M);
-    for (const z of [1, -1]) w.put(b.torso, w.team, plate(shield.map(([x, y]): Pt => [x * 0.78, y * 0.8]), 0.02 * u, 0.008 * u), at(0, 0, z * 0.024 * u).multiply(M));
-    w.put(b.torso, w.brass, turn(new Profile([[-0.06, 0], [-0.03, 0.05], [0.03, 0.05], [0.06, 0]], u), 12, 2), at(0, 0.01 * u, 0, Math.PI / 2).multiply(M));
-    for (const y of [0.13, 0.3]) w.put(b.torso, w.brass, tube(line(new Vector3(sx * 0.415 * u, (y - 0.035) * u, sz), new Vector3(sx * 0.415 * u, (y + 0.035) * u, sz)), k(0.034 * u), 10));
+  // a shield in each hand
+  const shield: Pt[] = [[0, -0.27], [0.08, -0.22], [0.145, -0.1], [0.165, 0.04], [0.165, 0.2], [0.08, 0.225], [0, 0.235], [-0.08, 0.225], [-0.165, 0.2], [-0.165, 0.04], [-0.145, -0.1], [-0.08, -0.22]].map(([x, y]): Pt => [x * u * 0.85, y * u * 0.85]);
+  for (const s of sides(ctx)) {
+    const M = Matrix.RotationX(Math.PI / 2 + 0.2).multiply(Matrix.Translation(s.sx * 0.03 * u, -m.foreArm - 0.06 * u, 0));
+    w.put(s.el, w.ivory, plate(shield, 0.05 * u, 0.018 * u), M);
+    for (const z of [1, -1]) w.put(s.el, w.team, plate(shield.map(([x, y]): Pt => [x * 0.78, y * 0.8]), 0.02 * u, 0.008 * u), at(0, 0, z * 0.024 * u).multiply(M));
+    w.put(s.el, w.brass, turn(new Profile([[-0.06, 0], [-0.03, 0.05], [0.03, 0.05], [0.06, 0]], u), 12, 2), at(0, 0.01 * u, 0, Math.PI / 2).multiply(M));
   }
   w.finish();
 }
@@ -344,8 +340,11 @@ function ringer(ctx: DesignContext): void {
   w.put(b.torso, w.ivory, tube([new Vector3(0.05 * u, 0.06 * u, knotZ), new Vector3(0.07 * u, -0.05 * u, knotZ + 0.04 * u), new Vector3(0.06 * u, -0.17 * u, knotZ + 0.06 * u)], (t) => (0.016 - t * 0.004) * u, 6, 8));
   w.ball(b.torso, w.ivory, 0.02 * u, 0.06 * u, -0.17 * u, knotZ + 0.06 * u, 8);
   w.put(b.hip, w.walnut, turn(new Profile([[-0.1, 0], [-0.06, 0.09], [0.02, 0.11], [0.05, 0.1]], u), 16, 2));
-  const yoke = new Profile([[-m.shoulderX, 0.04 * u], [0, 0.034 * u], [m.shoulderX, 0.04 * u]]);
-  w.put(b.torso, w.oak, turn(yoke, 12, 2), at(0, m.shoulderY, 0, 0, 0, Math.PI / 2));
+  // an enamel mantle over the shoulders and a hood bunched behind the head
+  const mantle = new Profile([[m.shoulderY - 0.13 * u, m.shoulderX + 0.035 * u], [m.shoulderY - 0.1 * u, m.shoulderX + 0.06 * u], [m.shoulderY, m.shoulderX + 0.03 * u], [m.shoulderY + 0.04 * u, m.shoulderX * 0.7], [m.torso - 0.01 * u, 0.1 * u], [m.torso + 0.02 * u, 0.085 * u]]);
+  w.put(b.torso, w.team, turn(mantle, 24, 2));
+  w.put(b.torso, w.ivory, coat(mantle, k(m.shoulderY - 0.13 * u), k(m.shoulderY - 0.105 * u), 0.008 * u, 24, 1));
+  w.put(b.torso, w.team, ballGeo(0.15 * u, 14), at(0, m.torso + 0.03 * u, -0.13 * u, 0, 0, 0, 1.15, 0.85, 0.75));
   // a little bell-cote on his back, rope dangling
   const cote = new Profile([[-0.06, 0], [-0.05, 0.05], [0.02, 0.06], [0.05, 0.04], [0.07, 0]], u);
   w.put(b.torso, w.brass, turn(new Profile([[0, 0.055], [0.01, 0.06], [0.05, 0.045], [0.08, 0.03], [0.095, 0]], u), 12, 2), at(0, 0.18 * u, -0.25 * u, Math.PI));
@@ -359,13 +358,14 @@ function ringer(ctx: DesignContext): void {
     w.limb(s.kn, m.shin - 0.04 * u, 0.054 * u, 0.046 * u, w.maple, w.walnut, 0.056 * u);
     w.clog(s.kn, 0.07 * u, 0.12 * u, 0.085 * u, w.leather, w.walnut);
   }
-  w.fist(b.rightHand, 0.058 * u, sides(ctx)[1].sx, w.maple);
-  // the left hand is all gauntlet: a great padded knob with a brass knuckle band
-  const mitt = new Profile([[-0.11, 0], [-0.08, 0.085], [0, 0.11], [0.07, 0.095], [0.1, 0.07], [0.13, 0.055], [0.16, 0.06]], u);
-  w.put(b.leftHand, w.leather, turn(mitt, 16, 2), at(0, 0.02 * u, 0));
-  w.put(b.leftHand, w.brass, coat(mitt, k(-0.035 * u), k(0.0), 0.012 * u, 16, 2), at(0, 0.02 * u, 0));
-  w.put(b.leftHand, w.team, turn(new Profile([[0.06, 0.07], [0.1, 0.1], [0.17, 0.12], [0.18, 0.1]], u), 16, 2), at(0, 0.02 * u, 0));
-  for (let j = 0; j < 4; j++) w.ball(b.leftHand, w.brass, 0.022 * u, (-0.06 + j * 0.04) * u, -0.03 * u, 0.1 * u, 8);
+  // both hands are all gauntlet: great padded knobs with brass knuckles and enamel cuffs
+  const mitt = new Profile([[-0.11, 0], [-0.08, 0.085], [0, 0.11], [0.07, 0.095], [0.1, 0.07], [0.13, 0.055], [0.16, 0.06]], u * 1.35);
+  for (const s of sides(ctx)) {
+    w.put(s.ha, w.leather, turn(mitt, 16, 2), at(0, 0.03 * u, 0));
+    w.put(s.ha, w.brass, coat(mitt, k(-0.05 * u), k(0.0), 0.014 * u, 16, 2), at(0, 0.03 * u, 0));
+    w.put(s.ha, w.team, turn(new Profile([[0.07, 0.085], [0.12, 0.13], [0.22, 0.155], [0.235, 0.13]], u), 16, 2), at(0, 0.03 * u, 0));
+    for (let j = 0; j < 4; j++) w.ball(s.ha, w.brass, 0.028 * u, (-0.075 + j * 0.05) * u, -0.03 * u, 0.135 * u, 8);
+  }
 
   // head: a polished bead with a tonsure, all eagerness
   const hu = u * 1.18;
@@ -385,15 +385,13 @@ function ringer(ctx: DesignContext): void {
   w.put(b.neck, w.ink, blob(head, 0, 0.06 * hu, 0.03 * hu, 0.032 * hu, e, rx));
   w.put(b.neck, w.rouge, blob(head, 0, 0.045 * hu, 0.018 * hu, 0.012 * hu, e * 1.4, rx));
 
-  // right hand: a hand-bell on a long handle, mouth first
-  const haft = new Profile([[-0.16, 0], [-0.14, 0.04], [-0.11, 0.028], [0.2, 0.03], [0.24, 0.045], [0.27, 0.03], [0.32, 0.034]], u);
+  // right hand: a cudgel capped with a brass bell
   const bel = held(0, 0).multiply(Matrix.RotationY(0.45));
-  w.put(b.rightHand, w.walnut, turn(haft, 12, 2), bel);
-  const ring = new Profile([[0.3, 0], [0.32, 0.065], [0.38, 0.095], [0.48, 0.135], [0.55, 0.185], [0.575, 0.2], [0.585, 0.17]], u);
-  w.put(b.rightHand, w.brass, turn(ring, 18, 2), bel);
-  w.put(b.rightHand, w.team, coat(ring, k(0.43 * u), k(0.48 * u), 0.008 * u, 18, 2), bel);
-  w.put(b.rightHand, w.ink, turn(new Profile([[0.58, 0.165], [0.584, 0]], u), 16, 1), bel);
-  w.put(b.rightHand, w.walnut, ballGeo(0.05 * u, 10), at(0, 0, 0.6 * u).multiply(bel));
+  const club = new Profile([[-0.2, 0], [-0.18, 0.045], [-0.14, 0.035], [0.1, 0.04], [0.3, 0.065], [0.45, 0.09], [0.5, 0.095]], u);
+  w.put(b.rightHand, w.oak, turn(club, 12, 2), bel);
+  w.put(b.rightHand, w.team, coat(club, k(0.2 * u), k(0.28 * u), 0.008 * u, 12, 2), bel);
+  const cap = new Profile([[0.44, 0.115], [0.47, 0.135], [0.5, 0.12], [0.56, 0.11], [0.64, 0.085], [0.69, 0.05], [0.71, 0]], u);
+  w.put(b.rightHand, w.brass, turn(cap, 16, 2), bel);
   w.finish();
 }
 
@@ -402,25 +400,33 @@ function ringer(ctx: DesignContext): void {
 function lamplighter(ctx: DesignContext): void {
   const w = new Workshop(ctx), { body: b, m } = ctx, u = w.u;
   // a candlestick body: turned stem, a drip-tray collar, a short tiered skirt
-  const stem = new Profile([[-0.1, 0.13], [-0.05, 0.135], [0.06, 0.115], [0.2, 0.12], [0.3, 0.135], [0.36, 0.1], [0.4, 0.06]], u);
+  const stem = new Profile([[-0.1, 0.15], [-0.05, 0.155], [0.06, 0.135], [0.2, 0.145], [0.3, 0.16], [0.36, 0.12], [0.4, 0.07]], u);
   w.put(b.torso, w.maple, turn(stem, 22, 3));
   w.put(b.torso, w.team, coat(stem, k(-0.09 * u), (a) => (0.3 + 0.012 * Math.sin(a * 4)) * u, 0.011 * u, 24, 6));
-  w.put(b.torso, w.brass, turn(new Profile([[0.29, 0.13], [0.31, 0.2], [0.33, 0.215], [0.345, 0.17], [0.36, 0.1]], u), 22, 1));
-  for (let j = 0; j < 7; j++) { const a = (j / 7) * Math.PI * 2 + 0.3; w.put(b.torso, w.ivory, turn(new Profile([[-0.035 - 0.02 * (j % 3), 0], [-0.025, 0.02], [0, 0.026], [0.012, 0.02]], u), 8, 2), at(Math.sin(a) * 0.19 * u, 0.33 * u, Math.cos(a) * 0.19 * u)); }
+  w.put(b.torso, w.brass, turn(new Profile([[0.29, 0.15], [0.31, 0.225], [0.33, 0.24], [0.345, 0.19], [0.36, 0.12]], u), 22, 1));
+  for (let j = 0; j < 7; j++) { const a = (j / 7) * Math.PI * 2 + 0.3; w.put(b.torso, w.ivory, turn(new Profile([[-0.035 - 0.02 * (j % 3), 0], [-0.025, 0.02], [0, 0.026], [0.012, 0.02]], u), 8, 2), at(Math.sin(a) * 0.215 * u, 0.33 * u, Math.cos(a) * 0.215 * u)); }
   const skirt = new Profile([[-0.27, 0.2], [-0.25, 0.215], [-0.2, 0.19], [-0.14, 0.15], [-0.12, 0.17], [-0.1, 0.175], [-0.05, 0.14], [0.0, 0.12]], u);
   w.put(b.hip, w.ivory, turn(skirt, 22, 2));
   w.put(b.hip, w.team, coat(skirt, k(-0.27 * u), k(-0.2 * u), 0.008 * u, 24, 2));
   const yoke = new Profile([[-m.shoulderX, 0.035 * u], [0, 0.045 * u], [m.shoulderX, 0.035 * u]]);
   w.put(b.torso, w.walnut, turn(yoke, 12, 2), at(0, m.shoulderY, 0, 0, 0, Math.PI / 2));
-  // spare quoits stacked on a peg on her back
-  w.put(b.torso, w.walnut, turn(new Profile([[-0.02, 0.022], [0.2, 0.018], [0.22, 0.03], [0.25, 0]], u), 10, 2), at(0, 0.12 * u, -0.27 * u, Math.PI / 2));
-  w.put(b.torso, w.walnut, tube(line(new Vector3(0, 0.12 * u, -0.1 * u), new Vector3(0, 0.12 * u, -0.27 * u)), k(0.02 * u), 6));
-  [w.team, w.ivory, w.team].forEach((st, j) => w.put(b.torso, st, tube(Array.from({ length: 17 }, (_, q) => { const a = (q / 16) * Math.PI * 2; return new Vector3(Math.sin(a) * 0.125 * u, 0.12 * u + Math.cos(a) * 0.125 * u, (-0.29 - j * 0.05) * u); }), k(0.03 * u), 8)));
+  // an enamel cape from the drip tray to the knees
+  const capeO: Pt[] = [[-0.17, 0], [0.17, 0], [0.24, -0.5], [0.27, -0.78], [0.13, -0.73], [0, -0.79], [-0.13, -0.73], [-0.27, -0.78], [-0.24, -0.5]].map(([x, y]): Pt => [x * u, y * u]);
+  const capeM = at(0, 0, 0, -0.14).multiply(Matrix.Translation(0, 0.33 * u, -0.17 * u));
+  w.put(b.torso, w.team, plate(capeO, 0.026 * u, 0.01 * u, (x) => (x * x) / (0.5 * u)), Matrix.RotationY(Math.PI).multiply(capeM));
+  w.put(b.torso, w.ivory, plate(capeO.map(([x, y]): Pt => [x * 1.06, y * 1.03 + 0.01 * u]), 0.014 * u, 0.006 * u, (x) => (x * x) / (0.5 * u)), Matrix.RotationY(Math.PI).multiply(at(0, 0, 0.012 * u)).multiply(capeM));
+  // a spare wheel strapped flat on the cape
+  const spare: Pt[] = Array.from({ length: 48 }, (_, j): Pt => { const a = (j / 48) * Math.PI * 2, f = ((a * 8) / (Math.PI * 2)) % 1, rr = 0.23 * u * (0.74 + 0.26 * f * f); return [Math.cos(a) * rr, Math.sin(a) * rr]; });
+  const spM = at(0, -0.33 * u, 0.09 * u).multiply(Matrix.RotationY(Math.PI)).multiply(capeM);
+  w.put(b.torso, w.pewter, plate(spare, 0.02 * u, 0.007 * u), spM);
+  w.put(b.torso, w.ivory, plate(Array.from({ length: 16 }, (_, j): Pt => { const a = (j / 16) * Math.PI * 2, rr = (j % 2 ? 0.07 : 0.13) * u; return [Math.cos(a) * rr, Math.sin(a) * rr]; }), 0.012 * u, 0.004 * u), at(0, 0, 0.012 * u).multiply(spM));
+  for (const x of [-0.06, 0.06]) w.put(b.torso, w.leather, plate(roundRect(0.03 * u, 0.4 * u, 0.01 * u, 1), 0.012 * u, 0.004 * u), at(x * u, 0, -0.012 * u).multiply(spM));
   for (const s of sides(ctx)) {
     w.limb(s.sh, m.upperArm, 0.046 * u, 0.04 * u, w.maple, w.walnut, 0.055 * u);
     const fa = w.limb(s.el, m.foreArm, 0.042 * u, 0.036 * u, w.maple, w.walnut, 0.045 * u);
     w.put(s.el, w.team, coat(fa, k(-m.foreArm * 0.82), k(-m.foreArm * 0.6), 0.01 * u, 12, 2));
     w.fist(s.ha, 0.052 * u, s.sx, w.maple);
+    w.put(s.sh, w.team, turn(new Profile([[-0.03, 0.09], [0.0, 0.1], [0.04, 0.085], [0.07, 0.04], [0.085, 0]], u), 16, 2), at(s.sx * 0.01 * u, 0, 0, 0, 0, -s.sx * 0.3));
     w.limb(s.hp, m.thigh, 0.056 * u, 0.046 * u, w.maple, w.walnut, 0.06 * u);
     w.limb(s.kn, m.shin - 0.04 * u, 0.048 * u, 0.04 * u, w.maple, w.walnut, 0.05 * u);
     w.clog(s.kn, 0.06 * u, 0.12 * u, 0.07 * u, w.oak, w.walnut);
@@ -440,8 +446,9 @@ function lamplighter(ctx: DesignContext): void {
   }
   w.put(b.neck, w.rouge, stroke(head, F([[-0.022, 0.06], [0.0, 0.052], [0.026, 0.064]]), leaf(0.014 * hu), e, rx, 8));
   const wick = at(0, 0.3 * hu, -0.01 * hu);
-  w.put(b.neck, w.brass, turn(new Profile([[0, 0.06], [0.015, 0.13], [0.03, 0.13], [0.04, 0.06], [0.05, 0.05]], hu), 18, 1), wick);
-  w.put(b.neck, w.brass, tube(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI * 1.6 - 0.3; return new Vector3(0.13 * hu + Math.sin(a) * 0.05 * hu, 0.02 * hu + Math.cos(a) * 0.05 * hu, 0); }), k(0.012 * hu), 6), wick);
+  w.put(b.neck, w.team, turn(new Profile([[0, 0.06], [0.012, 0.17], [0.03, 0.18], [0.042, 0.06], [0.05, 0.05]], hu), 22, 1), wick);
+  w.put(b.neck, w.brass, coat(new Profile([[0, 0.06], [0.012, 0.17], [0.03, 0.18], [0.042, 0.06], [0.05, 0.05]], hu), k(0.014 * hu), k(0.03 * hu), 0.006 * hu, 22, 1), wick);
+  w.put(b.neck, w.brass, tube(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI * 1.6 - 0.3; return new Vector3(0.18 * hu + Math.sin(a) * 0.05 * hu, 0.02 * hu + Math.cos(a) * 0.05 * hu, 0); }), k(0.012 * hu), 6), wick);
   w.put(b.neck, w.ivory, blob(head, 0.09 * hu, 0.27 * hu, 0.014 * hu, 0.05 * hu, 0.01 * hu, rx), at(0, 0, 0));
   w.put(b.neck, w.ivory, turn(new Profile([[0.04, 0.045], [0.14, 0.045], [0.15, 0]], hu), 12, 1), wick);
   w.put(b.neck, w.flame, turn(new Profile([[0.15, 0], [0.18, 0.04], [0.22, 0.045], [0.27, 0.03], [0.33, 0]], hu), 12, 3), wick);
@@ -455,6 +462,19 @@ function lamplighter(ctx: DesignContext): void {
   for (let j = 0; j <= 10; j++) { const t = j / 10; blade.push([(0.02 + 0.13 * Math.sin(t * Math.PI) ** 0.8) * u, (0.96 + 0.42 * t) * u]); }
   for (let j = 10; j >= 0; j--) { const t = j / 10; blade.push([(-0.02 + 0.03 * Math.sin(t * Math.PI)) * u, (0.96 + 0.42 * t) * u]); }
   w.put(b.rightHand, w.pewter, plate(blade, 0.024 * u, 0.008 * u), held(0, 0, 90 * DEG));
+
+  // left hand: the throwing wheel, big and bright, its hooked teeth all running one way
+  const R = 0.27 * u;
+  const wheel: Pt[] = Array.from({ length: 64 }, (_, j): Pt => { const a = (j / 64) * Math.PI * 2, f = ((a * 8) / (Math.PI * 2)) % 1, rr = R * (0.74 + 0.26 * f * f); return [Math.cos(a) * rr, Math.sin(a) * rr]; });
+  const lsx = sides(ctx)[0].sx;
+  const WM = Matrix.RotationX(Math.PI / 2 + 0.1).multiply(Matrix.Translation(lsx * 0.04 * u, -m.foreArm - 0.12 * u, 0.02 * u));
+  w.put(b.leftElbow, w.pewter, plate(wheel, 0.024 * u, 0.009 * u), WM);
+  const disc = (rr: number): Pt[] => Array.from({ length: 24 }, (_, j): Pt => { const a = (j / 24) * Math.PI * 2; return [Math.cos(a) * rr, Math.sin(a) * rr]; });
+  for (const z of [1, -1]) {
+    w.put(b.leftElbow, w.team, plate(disc(R * 0.66), 0.012 * u, 0.005 * u), at(0, 0, z * 0.014 * u).multiply(WM));
+    w.put(b.leftElbow, w.ivory, plate(Array.from({ length: 16 }, (_, j): Pt => { const a = (j / 16) * Math.PI * 2, rr = (j % 2 ? 0.07 : 0.13) * u; return [Math.cos(a) * rr, Math.sin(a) * rr]; }), 0.012 * u, 0.004 * u), at(0, 0, z * 0.02 * u).multiply(WM));
+  }
+  w.put(b.leftElbow, w.brass, turn(new Profile([[-0.05, 0], [-0.04, 0.045], [0.04, 0.045], [0.05, 0]], u), 14, 2), at(0, 0, 0, Math.PI / 2).multiply(WM));
   w.finish();
 }
 
@@ -465,8 +485,8 @@ function lighthouse(ctx: DesignContext): void {
   // a striped tower: enamel and ivory bands, a painted door on the back, a gallery round the neck
   const top = m.torso;
   const tower = new Profile([[-0.17, 0.25], [-0.15, 0.265], [0, 0.255], [top * 0.5, 0.23], [top * 0.85, 0.21], [top, 0.18], [top + 0.02 * u, 0.16]], u, 1);
-  w.put(b.torso, w.oak, turn(tower, 24, 3));
-  const band = (y0: number, y1: number) => coat(tower, k(y0), k(y1), 0.012 * u, 26, 3);
+  w.put(b.torso, w.oak, turn(tower, 20, 3));
+  const band = (y0: number, y1: number) => coat(tower, k(y0), k(y1), 0.012 * u, 22, 3);
   w.put(b.torso, w.team, band(-0.13 * u, top * 0.22));
   w.put(b.torso, w.ivory, band(top * 0.22, top * 0.48));
   w.put(b.torso, w.team, band(top * 0.48, top * 0.82));
@@ -475,13 +495,18 @@ function lighthouse(ctx: DesignContext): void {
   const door: Pt[] = [[-0.07, -0.08], [0.07, -0.08], [0.07, 0.08], [0.05, 0.13], [0, 0.15], [-0.05, 0.13], [-0.07, 0.08]];
   w.put(b.torso, w.ink, facing(grid([0, 0.5, 1].map((q) => door.map(([x, y]) => onSurface(tower, cb + x * q * u, (top * 0.3 + y * q * u), 0.02 * u, rxT))), true), (x, _y, z) => [x, 0, z]));
   w.ball(b.torso, w.brass, 0.018 * u, 0.04 * u, top * 0.3, -tower.r(top * 0.3) - 0.025 * u, 8);
-  // a slit window on the chest
-  w.put(b.torso, w.ink, stroke(tower, [[0, top * 0.6], [0, top * 0.7]], k(0.035 * u), 0.016 * u, rxT, 4));
+  // a breastplate bowed round the tower, ivory-edged and riveted
+  const by = top * 0.56, bz = tower.r(by);
+  const breast: Pt[] = [[-0.17, 0.17], [0.17, 0.17], [0.2, 0.05], [0.17, -0.1], [0.1, -0.17], [0, -0.19], [-0.1, -0.17], [-0.17, -0.1], [-0.2, 0.05]].map(([x, y]): Pt => [x * u, y * u]);
+  const bow = (x: number) => -(x * x) / (2 * 0.24 * u);
+  w.put(b.torso, w.ivory, plate(breast, 0.03 * u, 0.012 * u, bow), at(0, by, bz + 0.004 * u));
+  w.put(b.torso, w.team, plate(breast.map(([x, y]): Pt => [x * 0.86, y * 0.86]), 0.03 * u, 0.012 * u, bow), at(0, by, bz + 0.018 * u));
+  for (const [x, y] of [[-0.13, 0.12], [0.13, 0.12], [-0.12, -0.08], [0.12, -0.08]]) w.ball(b.torso, w.brass, 0.018 * u, x * u, by + y * u, bz + 0.03 * u + bow(x * u), 6);
   w.put(b.hip, w.walnut, turn(new Profile([[-0.16, 0], [-0.1, 0.16], [0, 0.2], [0.06, 0.19]], u), 18, 2));
   // gallery: floor, balusters and rail
   const gy = top - 0.01 * u, gr = 0.25 * u;
   w.put(b.torso, w.walnut, turn(new Profile([[gy - 0.02 * u, 0.15 * u], [gy, gr + 0.02 * u], [gy + 0.02 * u, gr + 0.02 * u], [gy + 0.03 * u, 0.15 * u]]), 24, 1));
-  for (let j = 0; j < 12; j++) { const a = (j / 12) * Math.PI * 2; w.put(b.torso, w.walnut, turn(new Profile([[0, 0.012], [0.02, 0.018], [0.05, 0.01], [0.08, 0.012]], u), 6, 1), at(Math.sin(a) * gr, gy + 0.02 * u, Math.cos(a) * gr)); }
+  for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2; w.put(b.torso, w.walnut, turn(new Profile([[0, 0.012], [0.02, 0.018], [0.05, 0.01], [0.08, 0.012]], u), 6, 1), at(Math.sin(a) * gr, gy + 0.02 * u, Math.cos(a) * gr)); }
   w.put(b.torso, w.brass, tube(Array.from({ length: 25 }, (_, j) => { const a = (j / 24) * Math.PI * 2; return new Vector3(Math.sin(a) * gr, gy + 0.11 * u, Math.cos(a) * gr); }), k(0.014 * u), 6));
   const yoke = new Profile([[-m.shoulderX, 0.06 * u], [-m.shoulderX * 0.7, 0.075 * u], [0, 0.06 * u], [m.shoulderX * 0.7, 0.075 * u], [m.shoulderX, 0.06 * u]]);
   w.put(b.torso, w.walnut, turn(yoke, 14, 2), at(0, m.shoulderY - 0.05 * u, 0, 0, 0, Math.PI / 2));
@@ -515,33 +540,36 @@ function lighthouse(ctx: DesignContext): void {
   const lamp = new Profile([[0.2, 0.15], [0.205, 0.17], [0.22, 0.17], [0.23, 0.155], [0.33, 0.155], [0.34, 0.175], [0.355, 0.18], [0.37, 0.165], [0.43, 0.13], [0.48, 0.07], [0.5, 0.04], [0.52, 0]], hu);
   w.put(b.neck, w.walnut, turn(lamp, 24, 2));
   w.put(b.neck, w.flame, coat(lamp, k(0.232 * hu), k(0.33 * hu), 0.002 * hu, 24, 2));
-  for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2 + Math.PI / 8; w.put(b.neck, w.brass, tube(line(new Vector3(Math.sin(a) * 0.16 * hu, 0.23 * hu, Math.cos(a) * 0.16 * hu), new Vector3(Math.sin(a) * 0.16 * hu, 0.335 * hu, Math.cos(a) * 0.16 * hu)), k(0.008 * hu), 4)); }
-  w.put(b.neck, w.team, coat(lamp, k(0.37 * hu), k(0.49 * hu), 0.008 * hu, 24, 3));
+  for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2 + Math.PI / 6; w.put(b.neck, w.brass, tube(line(new Vector3(Math.sin(a) * 0.16 * hu, 0.23 * hu, Math.cos(a) * 0.16 * hu), new Vector3(Math.sin(a) * 0.16 * hu, 0.335 * hu, Math.cos(a) * 0.16 * hu)), k(0.008 * hu), 4)); }
+  w.put(b.neck, w.team, coat(lamp, k(0.37 * hu), k(0.49 * hu), 0.008 * hu, 20, 2));
   w.ball(b.neck, w.brass, 0.04 * hu, 0, 0.55 * hu, 0, 10);
   w.put(b.neck, w.brass, plate([[0, 0], [0.12, 0.02], [0.14, 0.05], [0.12, 0.07], [0.0, 0.045]].map(([x, y]): Pt => [x * hu, y * hu]), 0.01 * hu, 0.003 * hu), at(0, 0.57 * hu, 0, 0, Math.PI / 2));
 
   // right hand: a capstan hammer, its spokes sticking out like a wheel
   const haft = new Profile([[-0.2, 0], [-0.18, 0.045], [-0.15, 0.05], [-0.12, 0.034], [0.75, 0.036], [0.85, 0.042], [0.93, 0.036], [0.95, 0]], u);
-  w.put(b.rightHand, w.maple, turn(haft, 12, 2), held(0, 0).multiply(Matrix.RotationY(-0.5)));
-  w.put(b.rightHand, w.leather, coat(haft, k(-0.1 * u), k(0.12 * u), 0.008 * u, 10, 3), held(0, 0).multiply(Matrix.RotationY(-0.5)));
+  w.put(b.rightHand, w.maple, turn(haft, 12, 2), held(0, 0).multiply(Matrix.RotationX(0.75)).multiply(Matrix.RotationY(-0.75)));
+  w.put(b.rightHand, w.leather, coat(haft, k(-0.1 * u), k(0.12 * u), 0.008 * u, 10, 3), held(0, 0).multiply(Matrix.RotationX(0.75)).multiply(Matrix.RotationY(-0.75)));
   const drum = new Profile([[-0.22, 0.13], [-0.2, 0.15], [-0.12, 0.12], [-0.08, 0.13], [0.08, 0.13], [0.12, 0.12], [0.2, 0.15], [0.22, 0.13]], u);
-  const swing = Matrix.RotationY(-0.5);
+  const swing = Matrix.RotationX(0.75).multiply(Matrix.RotationY(-0.3));
   const drumM = at(0, 0.86 * u, 0, Math.PI / 2).multiply(Matrix.Scaling(0.85, 0.85, 0.85)).multiply(held(0, 0)).multiply(swing);
-  w.put(b.rightHand, w.oak, turn(drum, 18, 2), drumM);
-  w.put(b.rightHand, w.team, coat(drum, k(-0.08 * u), k(0.08 * u), 0.008 * u, 18, 2), drumM);
+  w.put(b.rightHand, w.oak, turn(drum, 14, 2), drumM);
+  w.put(b.rightHand, w.team, coat(drum, k(-0.08 * u), k(0.08 * u), 0.008 * u, 14, 2), drumM);
   for (const y of [-0.21, 0.21]) w.put(b.rightHand, w.brass, turn(new Profile([[0, 0.12], [0.012, 0.13], [0.024, 0.11]], u), 18, 1), at(0, y * u - (y < 0 ? 0.024 * u : 0), 0).multiply(drumM));
   const spoke = new Profile([[0.12, 0.024], [0.22, 0.02], [0.24, 0.032], [0.27, 0.032], [0.29, 0]], u);
   for (let j = 0; j < 4; j++) w.put(b.rightHand, w.walnut, turn(spoke, 8, 1), at(0, 0, 0, 0, 0, Math.PI / 4 + (j * Math.PI) / 2).multiply(drumM));
 
-  // left arm: a life-ring for a shield
-  const M = (z: number) => at(0, 0, z * u).multiply(Matrix.RotationX(Math.PI / 2 + 0.2)).multiply(Matrix.Translation(0, -m.foreArm - 0.1 * u, 0));
-  const ringR = 0.27 * u;
-  w.put(b.leftElbow, w.oak, plate(Array.from({ length: 20 }, (_, j): Pt => { const a = (j / 20) * Math.PI * 2; return [Math.cos(a) * ringR, Math.sin(a) * ringR]; }), 0.04 * u, 0.012 * u), M(0));
-  for (let j = 0; j < 4; j++) {
-    const arc = Array.from({ length: 7 }, (_, q) => { const a = ((j + q / 6) * Math.PI) / 2 + Math.PI / 4; return new Vector3(Math.cos(a) * ringR, Math.sin(a) * ringR, 0); });
-    w.put(b.leftElbow, j % 2 ? w.ivory : w.team, tube(arc, k(0.065 * u), 10), M(0.02));
-  }
-  w.put(b.leftElbow, w.brass, turn(new Profile([[0, 0.07], [0.03, 0.065], [0.06, 0.03], [0.07, 0]], u), 14, 2), at(0, 0, 0, Math.PI / 2).multiply(M(0.02)));
+  // left arm: a heater shield with a lamp for a boss, a little life-ring round it
+  const lsx = sides(ctx)[0].sx;
+  const M = (z: number) => at(0, 0, z * u).multiply(Matrix.RotationX(Math.PI / 2 + 0.2)).multiply(Matrix.RotationY(lsx * 0.25)).multiply(Matrix.Translation(lsx * 0.1 * u, -m.foreArm - 0.16 * u, 0.04 * u));
+  const heater: Pt[] = [[0, -0.4], [0.14, -0.3], [0.25, -0.12], [0.29, 0.1], [0.29, 0.3], [0.15, 0.33], [0, 0.34], [-0.15, 0.33], [-0.29, 0.3], [-0.29, 0.1], [-0.25, -0.12], [-0.14, -0.3]].map(([x, y]): Pt => [x * u, y * u]);
+  const hb = (x: number) => -(x * x) / (1.2 * u);
+  w.put(b.leftElbow, w.ivory, plate(heater, 0.05 * u, 0.018 * u, hb), M(0));
+  for (const z of [0.016, -0.016]) w.put(b.leftElbow, w.team, plate(heater.map(([x, y]): Pt => [x * 0.84, y * 0.86 - 0.01 * u]), 0.03 * u, 0.012 * u, hb), M(z));
+  w.put(b.leftElbow, w.leather, plate(roundRect(0.36 * u, 0.05 * u, 0.02 * u, 1), 0.03 * u, 0.008 * u), M(-0.04));
+  const ring = Array.from({ length: 17 }, (_, q) => { const a = (q / 16) * Math.PI * 2; return new Vector3(Math.cos(a) * 0.11 * u, 0.04 * u + Math.sin(a) * 0.11 * u, 0); });
+  w.put(b.leftElbow, w.ivory, tube(ring, k(0.032 * u), 8), M(0.04));
+  w.put(b.leftElbow, w.flame, ballGeo(0.07 * u, 12), at(0, 0.04 * u, 0.03 * u).multiply(M(0.03)));
+  w.put(b.leftElbow, w.brass, turn(new Profile([[0, 0.09], [0.015, 0.08], [0.03, 0.03], [0.035, 0]], u), 12, 1), at(0, 0.04 * u, 0.0, Math.PI / 2).multiply(M(0.06)));
   w.finish();
 }
 
@@ -554,7 +582,7 @@ const style: ArtStyle = {
     "dynasty.samurai": { build: duelist },
     "good.celestial_aegis": { proportions: { legLength: 0.9 }, build: guardian },
     "good.devout_gauntlet": { proportions: { legLength: 0.72, bulk: 1.15 }, build: ringer },
-    "good.radiant_glaive": { build: lamplighter },
+    "good.radiant_glaive": { proportions: { bulk: 1.15 }, build: lamplighter },
     "good.righteous_paladin": { build: lighthouse },
   },
 };
