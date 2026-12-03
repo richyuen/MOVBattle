@@ -231,6 +231,8 @@ export class Workshop {
   readonly pewter: Stain;
   readonly rouge: Stain;
   readonly team: Stain;
+  /** a warm lamp glow, for flames and lit glass */
+  readonly flame: Stain;
   private readonly buckets = new Map<string, Bucket>();
 
   constructor(readonly ctx: DesignContext) {
@@ -250,6 +252,7 @@ export class Workshop {
     const deep = (v: number) => 0.62 * Math.pow(v / top, 2.6);
     const enamel = c(deep(t.r), deep(t.g), deep(t.b));
     this.team = { mat: ctx.mat("wood", enamel, { roughness: 0.14, emissive: enamel.scale(0.22) }), grain: 0 };
+    this.flame = { mat: ctx.mat("wood", c(1, 0.62, 0.16), { roughness: 0.3, emissive: c(1, 0.5, 0.1) }), grain: 0 };
   }
 
   put(joint: TransformNode, s: Stain, g: Geo, m?: Matrix): void {
