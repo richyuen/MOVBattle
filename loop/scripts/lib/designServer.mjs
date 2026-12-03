@@ -1,7 +1,7 @@
 // The game server the redesign scripts (design-shots, design-checks) render from.
 //   const { url, close } = await designServer(urlArg)
 // With a url that answers (a dev server someone already runs), it is used as it is. Otherwise a Vite dev server is started on port 5190 for
-// this run alone and killed when the run ends, so the scripts work in a headless loop session where nobody has started one. A dev server, not
+// this run alone on a port of its own (5190 and up) and killed when the run ends, so the scripts work in a headless loop session where nobody has started one. A dev server, not
 // a build: each render sees the designer's latest save without a 35 s build.
 import { spawn, execSync } from "node:child_process";
 import path from "node:path";
@@ -16,9 +16,10 @@ export async function designServer(urlArg) {
   }
   const dev = "http://localhost:5173/MOVBattle/";
   if (await answers(dev)) return { url: dev, close() {} };
-  const port = 5190;
+  // A port of its own: two designers render at once, and a run must never use (then kill, or lose) another run's server
+  let port = 5190 + (process.pid % 200);
+  while (await answers(`http://127.0.0.1:${port}/MOVBattle/`)) port++;
   const url = `http://127.0.0.1:${port}/MOVBattle/`;
-  if (await answers(url)) return { url, close() {} }; // another design script's server
   const webDir = path.join(root, "web");
   const server = spawn(process.execPath, [path.join(webDir, "node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: webDir, shell: false, stdio: ["ignore", "ignore", "pipe"] });
   server.stderr.on("data", (d) => process.stderr.write(`[vite] ${d}`));
