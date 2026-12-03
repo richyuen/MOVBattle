@@ -4,6 +4,12 @@
   "medieval.squire": "a cheap, ordinary foot soldier with a sword",
   "medieval.knight": "a slow, heavily protected front-line fighter with a weapon and a shield",
   "dynasty.samurai": "a quick, disciplined duelist with one long blade",
+  "dynasty.firework_archer": "a fragile back-line shooter whose arrows burst into fire",
+  "dynasty.monk": "a tough, fast-moving fighter who lands quick light blows and is very hard to bring down",
+  "dynasty.ninja": "a fragile, sneaky fighter who flings throwing stars fast and blinks from place to place",
+  "dynasty.dragon": "a big beast that breathes fire over everyone in front of it",
+  "dynasty.hwacha": "a crewed war cart that fires a huge volley of rockets at once",
+  "dynasty.monkey_king": "the faction's legendary hero: a nimble fighter with a long staff who leaps in and makes copies of himself",
   "good.celestial_aegis": "an unarmed support who protects nearby allies",
   "good.devout_gauntlet": "a cheap, scrappy brawler who fights with his fists",
   "good.radiant_glaive": "a quick, fragile fighter who throws a spinning blade",
@@ -19,9 +25,9 @@
  },
  "decoys": [
   "a cavalry rider on a horse",
-  "a spy who sneaks behind the lines",
-  "a bomber who throws explosives",
   "a gunner who fires a musket",
-  "a wizard who throws fireballs"
+  "a support who heals wounded allies",
+  "a heavy shield-bearer who blocks for the others",
+  "a drummer who cheers allies on"
  ]
 }
