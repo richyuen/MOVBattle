@@ -17,9 +17,6 @@ const keepAll = flag("--all") !== undefined;
 const [style, outDir, idsArg] = argv;
 if (!style || !outDir || !idsArg) throw new Error("usage: design-shots.mjs <style|none> <outDir> id,id,... [--url <game url>] [--all]");
 let ids = idsArg.split(",").filter(Boolean);
-// rough figure height in m, so the camera frames each unit; anything not listed is man-sized (add big units here)
-const SIZE = { "good.sacred_elephant": 2.5, "good.chronomancer": 1.5, "good.divine_arbiter": 1.15 };
-const size = (id) => SIZE[id] ?? 1;
 const server = await designServer(urlArg);
 const chromePath = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -46,6 +43,24 @@ if (style !== "none" && !keepAll) {
 }
 await page.evaluate(() => { window.game.skipTitleIntro(); window.advanceTime(50); for (const id of ["hud", "unitPanel", "controls-help", "touchCameraControls", "titleIntro"]) { const e = document.getElementById(id); if (e) e.style.display = "none"; } });
 fs.mkdirSync(outDir, { recursive: true });
+// Each unit's size, measured from its own drawn meshes (1 = a man about 1.75 m tall), so the camera frames anything from a bard to a catapult
+const SIZE = {};
+for (const id of ids) {
+  SIZE[id] = await page.evaluate(([u]) => {
+    window.game.resetBattle(); window.__reseed(0x5eed); window.game.spawnUnit(u, 0, { x: 0, z: 0 }); window.advanceTime(600);
+    const unit = window.game.listLiveUnits()[0];
+    let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (const m of unit.body.root.getChildMeshes(false)) {
+      if (m.layerMask === 0 || !m.isEnabled() || !m.isVisible || m.getTotalVertices() === 0) continue;
+      m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox, a = b.minimumWorld, c = b.maximumWorld;
+      lo = [Math.min(lo[0], a.x), Math.min(lo[1], a.y), Math.min(lo[2], a.z)]; hi = [Math.max(hi[0], c.x), Math.max(hi[1], c.y), Math.max(hi[2], c.z)];
+    }
+    const h = hi[1], w = Math.max(hi[0] - lo[0], hi[2] - lo[2]);
+    return Math.max(1, Math.max(h, 0.8 * w) / 1.75);
+  }, [id]);
+}
+const size = (id) => SIZE[id];
+console.log("sizes:", ids.map((id) => `${id.split(".")[1]} ${SIZE[id].toFixed(2)}`).join(", "));
 const frame = async (t, r, a, b, name) => {
   await page.evaluate(([t, r, a, b]) => window.game.frameCamera(t, r, a, b), [t, r, a, b]);
   await page.evaluate(() => window.game.renderWhenReady?.());
