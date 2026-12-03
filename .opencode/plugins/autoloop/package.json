@@ -1,9 +1,0 @@
-{
-  "name": "opencode-autoloop-local",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./index.ts",
-    "./tui": "./tui.ts"
-  }
-}

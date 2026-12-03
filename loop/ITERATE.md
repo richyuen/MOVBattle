@@ -17,7 +17,7 @@ A unit is `D` when a, b and c pass and its kept version won d. Its item file is 
 
 ## 0. Preflight
 - `git branch --show-current` prints `main`; `git status --porcelain` is empty; no file named `STOP` in the repo root; `node loop/scripts/budget.mjs` passes.
-- On any failure: end the turn with one line saying why, no commit (the autoloop stops on a turn without a commit).
+- On any failure: end the turn with one line saying why, no commit, and stop the loop that drives you (a turn without a commit ends it).
 - Tooling: write files with Write and Edit (heredocs and `node -e` eat backslashes); commit messages via a file and `git commit -F`; never
   `git commit -a`. One command per Bash call. The design scripts start their own game server: never start one.
 - Context: read each file once. Source: Grep the identifier, then one ranged read under 150 lines; never read `main.ts`, `unitFactory.ts` or

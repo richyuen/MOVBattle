@@ -55,13 +55,12 @@ web/                         # Web app root
 - `rosterManifest.ts` knobs `healthMultiplier`, `damageMultiplier`, `cooldownMultiplier` are the stats script's; `simulation.abilityLog` (beside `hitLog`) records teleports, leaps, heals, summons, volleys, throws and statuses for the capture
 
 ## Default action: one loop iteration
-When the first message of an empty conversation is just `continue` (or `go`, `next`, or blank), it means: run one improvement-loop iteration. Read `loop/ITERATE.md` and follow it exactly; the current batch is the `Batch:` field of `loop/STATE.md`. This is how `/autoloop on` drives the loop with its default prompt. Mid-conversation, `continue` keeps its ordinary meaning.
+When the first message of an empty conversation is just `continue` (or `go`, `next`, or blank), it means: run one improvement-loop iteration. Read `loop/ITERATE.md` and follow it exactly; the current batch is the `Batch:` field of `loop/STATE.md`. Mid-conversation, `continue` keeps its ordinary meaning.
 
 ## Commands
 - **Dev server**: `cd web && npm run dev` (runs on localhost:5173)
 - **Type check**: `cd web && npx tsc --noEmit`
 - **Build**: `cd web && npm run build`
-- **Autoloop (OpenCode TUI)**: `/autoloop on [max] [prompt]` runs one loop iteration per fresh session; `/autoloop off` and `/autoloop status` control it. The plugin lives in `.opencode/plugins/autoloop/`.
 
 ## Conventions
 - Working directory is `web/` — git paths are relative to repo root, but build commands run from `web/`
