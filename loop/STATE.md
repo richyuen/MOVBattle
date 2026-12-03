@@ -1,11 +1,11 @@
 # Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 627   Batch: medieval   Consecutive empty: 0   Done: 10/139   Parked: 0
+Iteration: 628   Batch: medieval   Consecutive empty: 0   Done: 12/139   Parked: 0
 Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
 <!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
 
 ## Scoreboard
-medieval: bard .... o | squire ++++ D | archer .... o | healer .... o | knight ++++ D | catapult .... o | king .... o
+medieval: bard ++++ D | squire ++++ D | archer ++++ D | healer .... o | knight ++++ D | catapult +++- o | king .... o
 dynasty: samurai ++++ D | firework_archer .... q | monk .... q | ninja .... q | dragon .... q | hwacha .... q | monkey_king .... q
 tribal: clubber .... q | protector .... q | spear_thrower .... q | stoner .... q | bone_mage .... q | chieftain .... q | mammoth .... q
 farmer: halfling .... q | farmer .... q | hay_baler .... q | potion_seller .... q | harvester .... q | wheelbarrow .... q | scarecrow .... q
@@ -24,12 +24,18 @@ secret_3: witch .... q | banshee .... q | necromancer .... q | solar_architect .
 secret_4: blackbeard .... q | samurai_giant .... q | ullr .... q | lady_red_jade .... q | sensei .... q | shogun .... q | tree_giant .... q | artemis .... q | ice_giant .... q
 good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
 
-## Focus
-(none yet: v12 starts at iteration 628)
+## Focus (iter628 medieval; BASE 03d81b9e; designers A bard+archer, B catapult)
+- medieval.bard 57a5df47 kept, D
+- medieval.archer 87d617ec kept, D
+- medieval.catapult 5cf05751 reverted (0c641750): lost its pair 1-2
+- 2/3 kept, 2 done
 
 ## Last scores
-(none yet)
+roles: bard 3/3, archer 3/3, catapult 3/3 PASS (filler healer 2/3)
+cutouts: bard 3/3, archer 3/3, catapult 3/3 PASS
+pairs: bard 3/3 margin 6 PASS; archer 3/3 margin 6 PASS; catapult 1/3 margin -1 FAIL
 
 ## Notes for next iteration (max 5 lines)
-- v12 starts. The ten pilot units (pilot rounds 1-5, December 2026) are D and live in styles/wood.ts and wood/good.ts: never edit them in v12.
-- The user signed off the pilot's look (December 2026). Good is done; medieval has 5 units to design, then dynasty.
+- The ten pilot units (pilot rounds 1-5, December 2026) are D and live in styles/wood.ts and wood/good.ts: never edit them in v12.
+- 628 was the hand-run trial of v12 (on branch redesign-pilot, not pushed). Medieval left: healer, king (new), catapult (second try; its Notes hold the rig).
+- Game-side, not a designer job: a hidden vehicle still casts its old shadow, and the game draws its own low-poly catapult stone.
