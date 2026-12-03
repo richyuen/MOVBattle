@@ -1,0 +1,55 @@
+// Renders for the redesign loop (loop/redesign/CRITIC.md). Needs the dev server (cd web && npm run dev).
+// node loop/scripts/design-shots.mjs <style|none> <outDir> id,id,...
+// -> front_<id>.png and back_<id>.png (close, red), lineup_red.png, lineup_blue.png (the listed units side by side), battle.png (three of each a side, mid-fight)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+const require = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), "package.json"));
+const { chromium } = require("playwright");
+const [style, outDir, idsArg] = process.argv.slice(2);
+const ids = idsArg.split(",");
+// rough figure height in m, so the camera frames each unit; anything not listed is man-sized (add big units here)
+const SIZE = { "good.sacred_elephant": 2.5, "good.chronomancer": 1.5, "good.divine_arbiter": 1.15 };
+const size = (id) => SIZE[id] ?? 1;
+const chromePath = "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
+let failed = false;
+page.on("console", (m) => { if (m.text().startsWith("RIG")) console.log(m.text()); });
+page.on("pageerror", (e) => { failed = true; console.log("PAGE ERROR", e.message); });
+await page.addInitScript(() => {
+  window.requestAnimationFrame = () => 1; window.cancelAnimationFrame = () => {};
+  let s = 0x4d4f5642;
+  Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+});
+await page.routeWebSocket(/.*/, () => {}); // no live reload while other people save files
+await page.goto(`http://localhost:5173/MOVBattle/?art=${style}`, { waitUntil: "load", timeout: 120000 });
+await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 120000 });
+console.log("style:", await page.evaluate(() => window.artReady));
+await page.evaluate(() => { window.game.skipTitleIntro(); window.advanceTime(50); for (const id of ["hud", "unitPanel", "controls-help", "touchCameraControls", "titleIntro"]) { const e = document.getElementById(id); if (e) e.style.display = "none"; } });
+fs.mkdirSync(outDir, { recursive: true });
+const frame = async (t, r, a, b, name) => {
+  await page.evaluate(([t, r, a, b]) => window.game.frameCamera(t, r, a, b), [t, r, a, b]);
+  await page.evaluate(() => window.game.renderWhenReady?.());
+  await page.screenshot({ path: path.join(outDir, name) });
+};
+for (const id of ids) {
+  const k = size(id);
+  await page.evaluate(([u]) => { window.game.resetBattle(); window.game.spawnUnit(u, 0, { x: 0, z: 0 }); window.advanceTime(600); }, [id]);
+  await frame({ x: 0, y: 1.05 * k, z: 0 }, 3.9 * k, 0.35, 1.45, `front_${id}.png`);
+  await frame({ x: 0, y: 1.05 * k, z: 0 }, 3.9 * k, Math.PI + 0.35, 1.45, `back_${id}.png`);
+}
+const big = Math.max(...ids.map(size));
+const spread = (i) => { let z = 0; for (let j = 0; j < i; j++) z += 0.95 * (size(ids[j]) + size(ids[j + 1])); return z; };
+const width = spread(ids.length - 1);
+await page.setViewportSize({ width: 1200, height: 520 });
+for (const team of [0, 1]) {
+  await page.evaluate(([ids, zs, team]) => { window.game.resetBattle(); ids.forEach((u, i) => window.game.spawnUnit(u, team, { x: 0, z: zs[i] })); window.advanceTime(600); }, [ids, ids.map((_, i) => spread(i) - width / 2), team]);
+  await frame({ x: 0, y: 1.05 * Math.max(1, big * 0.6), z: 0 }, Math.max(6.2, width * 0.55 + big * 1.2), team === 0 ? 0.2 : Math.PI + 0.2, 1.4, team === 0 ? "lineup_red.png" : "lineup_blue.png");
+}
+await page.setViewportSize({ width: 1200, height: 620 });
+await page.evaluate(([ids, zs, ks]) => { window.game.resetBattle(); for (let r = 0; r < 3; r++) ids.forEach((u, i) => { const x = 3 + ks[i] + r * 1.6 * ks[i]; window.game.spawnUnit(u, 0, { x: -x, z: zs[i] }); window.game.spawnUnit(u, 1, { x, z: zs[i] }); }); window.game.startBattleImmediate(); for (let i = 0; i < 24; i++) window.advanceTime(100); }, [ids, ids.map((_, i) => spread(i) - width / 2), ids.map(size)]);
+await frame({ x: 0, y: 0.8, z: 0 }, Math.max(14, width * 1.6, big * 6), 1.35, 1.15, "battle.png");
+await browser.close();
+console.log(failed ? "DONE WITH ERRORS" : "ok");

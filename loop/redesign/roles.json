@@ -1,0 +1,23 @@
+{
+ "about": "One plain-words role per unit for the blind role-guess test (design-sheets.mjs roles). Describe what the unit does in a fight, never what it looks like or what another game calls it. Decoys are roles no unit in a batch has; two are drawn per sheet.",
+ "units": {
+  "medieval.squire": "a cheap, ordinary foot soldier with a sword",
+  "medieval.knight": "a slow, heavily protected front-line fighter with a weapon and a shield",
+  "dynasty.samurai": "a quick, disciplined duelist with one long blade",
+  "good.celestial_aegis": "an unarmed support who protects nearby allies",
+  "good.devout_gauntlet": "a cheap, scrappy brawler who fights with his fists",
+  "good.radiant_glaive": "a quick, fragile fighter who throws a spinning blade",
+  "good.righteous_paladin": "an elite armoured warrior with a big hammer and a shield",
+  "good.divine_arbiter": "a fragile caster who strikes enemies with light from far away",
+  "good.chronomancer": "the army's legendary wizard, who bends time",
+  "good.sacred_elephant": "a colossal ridden beast that tramples the enemy"
+ },
+ "decoys": [
+  "an archer who shoots from the back line",
+  "a healer who mends wounded allies",
+  "a bomber who throws explosives",
+  "a cavalry rider on a horse",
+  "a siege engine that hurls rocks",
+  "a spy who sneaks behind the lines"
+ ]
+}
