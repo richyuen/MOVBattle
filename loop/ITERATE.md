@@ -67,7 +67,7 @@ Status `q` becomes `o`. `D` units of the batch (the pilot's) need a role in `rol
 - Shots of the whole batch: `node loop/scripts/design-shots.mjs wood R/shots <every unit of the batch> --all`.
 - Checks of the whole batch (the cut-out sheets need every unit's): `node loop/scripts/design-checks.mjs --style wood --units <every unit of the batch> --out R/checks`.
 - Sheets: `node loop/scripts/design-sheets.mjs roles --shots R/shots --units <every unit of the batch> --out R/roles --seed N`; the same with
-  `cutouts --checks R/checks --out R/cutouts`, and `pairs --a R/shots --b R/before --units <picked> --out R/pairs --seed N`.
+  `cutouts --checks R/checks --shots R/shots --out R/cutouts`, and `pairs --a R/shots --b R/before --units <picked> --out R/pairs --seed N`.
 
 ## 6. Judges (one message)
 Ten fresh `Agent`s (general-purpose, default model), each with its CRITIC.md prompt and nothing else: three role judges (judge k gets

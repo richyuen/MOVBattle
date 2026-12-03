@@ -12,12 +12,16 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - design-shots reseeds Math.random before every spawn: a unit's pose no longer depends on the units drawn before it (pilot round 5 had a
   Chronomancer that lost to itself because the Glaive before it drew a different number of randoms).
 - design-shots skips units the style does not draw unless `--all`: designer renders never show the old look.
+- `design-sheets.mjs cutouts` needs `--shots` as well as `--checks` (the colour figures come from the shots); without it it crashes on path.join (629).
+- Judges sometimes reply JSON with a brace missing: fix the bracket only, never a pick (629 pairs-3).
+- A design can't redraw what the game draws in flight: the catapult's missile and its landing ball are kit work (629.0: smooth pale stone under `?art`).
 - A designer that redirects to `NUL` on Windows leaves a file named NUL in the repo root: step 4's status check removes it.
 
 ## Designers
 - Machines: pair judges lean to the old one when the new toy hides the working part (628: the spoon catapult passed role 3/3 but lost 1-2, "throwing arm hard to see"; three more judges gave it 3-0, so 4 of 6 kept it). Brief a machine to show its mechanism from the front three-quarter view.
 - A single 1-2 on pairs is one vote: the 628 catapult flipped to 4 of 6 with three more judges (ITERATE step 7's 2-1 rule).
 - Vehicle rigs: the humanoid-named joints sit at one point and wobble with the idle animation; build on the vehicle's own named nodes under ctx.body.root (628 catapult: catapult_rig, catapult_arm_pivot).
+- Measure each hand: the 629 king's fist had +Y down and +Z back up the forearm, so a prop laid along +Z hid behind the body; the designer stood the sword along -Y.
 - Craft notes often ask for a forbidden piece (628: a hood for the archer, a bucket visor for the knight): the step 3 check is needed every time.
 - A note telling the designer to "make it read as X" works when X is the role line itself (the Glaive fix: role guess 1/3 to 3/3 in one round).
 - Brief the designer with the role line from roles.json verbatim: pilot round 2 said "long-hafted blade" while the judges were asked "throws a spinning blade".
