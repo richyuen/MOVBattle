@@ -12,7 +12,7 @@ import { BudgetSystem } from "./core/budgetSystem";
 import { BATTLE_CONFIG } from "./core/battleConfig";
 import type { BattleResult } from "./core/battleResult";
 
-import { loadArtStyle } from "./units/redesign/kit";
+import { artUnitIds, loadArtStyle } from "./units/redesign/kit";
 import { ALL_UNITS, getUnit } from "./data/unitDefinitions";
 import { getAttackProfile } from "./data/combatProfiles";
 import type { UnitDefinition } from "./data/unitDefinitions";
@@ -4116,7 +4116,7 @@ const gameApi = {
   listScenarios: listScenarioNames,
 };
 (window as any).game = gameApi;
-(window as any).artReady = loadArtStyle();
+(window as any).artReady = loadArtStyle().then((name) => { (window as any).artUnits = artUnitIds(); return name; });
 (window as any).MOVBattle = gameApi;
 
 // ─── Game loop ───

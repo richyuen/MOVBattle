@@ -54,6 +54,11 @@ export async function loadArtStyle(): Promise<string | null> {
   return active?.name ?? null;
 }
 
+/** The unit ids the active style draws (the redesign scripts skip the rest, so a designer never sees an old look). */
+export function artUnitIds(): string[] {
+  return active ? Object.keys(active.units) : [];
+}
+
 export function activeDesign(unitId: string): UnitDesign | null {
   return active?.units[unitId] ?? null;
 }

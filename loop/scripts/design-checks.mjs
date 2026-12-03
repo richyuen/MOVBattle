@@ -3,7 +3,7 @@
 //   node loop/scripts/design-checks.mjs --style wood --units id,id,... [--out output/redesign/<name>] [--url http://localhost:5173/MOVBattle/]
 //   --style none measures the game as it is (no ?art=).
 //
-// Needs the dev server (cd web && npm run dev). Writes <out>/checks.json and <out>/silhouettes.png, and prints a table.
+// Starts its own game server when none runs (lib/designServer.mjs). Writes <out>/checks.json and <out>/silhouettes.png, and prints a table.
 // Per unit:
 //   budget    meshes and triangles the unit draws (hidden old meshes not counted)
 //   team      share of the figure's pixels that change between the red and the blue version, front and back (same seed, same pose)
@@ -17,13 +17,15 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(here, "package.json"));
 const { chromium } = require("playwright");
+import { designServer } from "./lib/designServer.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const style = args.style ?? "none";
 const ids = (args.units ?? "").split(",").filter(Boolean);
 if (!ids.length) { console.error("--units id,id,... is required"); process.exit(2); }
 const out = path.resolve(args.out ?? path.join(here, "../../output/redesign", `checks-${style}`));
-const url = args.url ?? "http://localhost:5173/MOVBattle/";
+const server = await designServer(args.url);
+const url = server.url;
 // Gates (calibrated on the pilot, see loop/redesign/CRITIC.md): shown as FAIL in the table; the critic decides what to do with them.
 export const GATES = { tris: 12000, meshes: 60, bigTris: 36000, team: 0.15, silhouetteIoU: 0.7, heightRatio: 0.15 };
 const SIZE = 400;
@@ -203,6 +205,7 @@ if (DEBUG) for (const [id, ...shots] of debugShots) {
   await dp.screenshot({ path: path.join(out, `debug_${id}.png`) }); await dp.close();
 }
 await browser.close();
+server.close();
 for (const id of ids) delete results[id]._cut;
 const big = (id) => results[id].height > 2.6;
 const verdict = (id) => {

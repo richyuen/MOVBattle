@@ -2,6 +2,13 @@ import { Color3, Matrix, Mesh, Vector3, VertexData, type Material, type Transfor
 import type { ArtStyle, DesignContext } from "../kit";
 import { type Pt, type Geo, DEG, Profile, grid, facing, grained, ring, thin, turn, coat, ballGeo, tube, line, plate, spline, onSurface, stroke, blob, at, held, type Stain, type Bucket, Workshop, k, leaf, tail, roundRect, archDoor, sides } from "../wood/shop";
 import goodUnits from "../wood/good";
+import type { UnitDesign } from "../kit";
+
+// One file per unit from loop v12 on: web/src/units/redesign/wood/units/<faction>.<unit>.ts, default export a UnitDesign. A unit can then be
+// reverted alone, and designers working side by side never share a file.
+const unitFiles = import.meta.glob<{ default: UnitDesign }>("../wood/units/*.ts", { eager: true });
+const fileUnits: Record<string, UnitDesign> = Object.fromEntries(Object.entries(unitFiles).map(([p, m]) => [p.split("/").pop()!.replace(/\.ts$/, ""), m.default]));
+
 // ---- the heavy: dressed in the furniture ------------------------------------------------------------------------
 
 function heavy(ctx: DesignContext): void {
@@ -581,6 +588,7 @@ const style: ArtStyle = {
   name: "Turned wood",
   units: {
     ...goodUnits,
+    ...fileUnits,
     "medieval.knight": { build: heavy },
     "medieval.squire": { build: junior },
     "dynasty.samurai": { build: duelist },
