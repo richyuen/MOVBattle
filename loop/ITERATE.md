@@ -13,7 +13,7 @@ A unit `<faction>.<unit>` of STATE's Scoreboard has four criteria, all judged by
 - **c cut-out**: at least 2 of 3 judges match its cut-out on the faction's cut-out sheets.
 - **d better**: its latest version beat the one before it (the game's own look for a first version) on at least 2 of 3 pair sheets.
 A unit is `D` when a, b and c pass and its kept version won d. Its item file is `loop/items/<unit id>.md` (cap 2000 bytes): `Verdicts:`
-(a b c d with the iteration), `Forbidden:` (its old look, one line), `Attempts` (iter | idea | a b c d | kept or reverted), `Notes` (max 3 lines).
+(a b c d with the iteration), `Forbidden:` (its old look, one line), `Last attempt:` (a reverted try's saved file, if any), `Attempts` (iter | idea | a b c d | kept or reverted), `Notes` (max 3 lines).
 
 ## 0. Preflight
 - `git branch --show-current` prints `main`; `git status --porcelain` is empty; no file named `STOP` in the repo root; `node loop/scripts/budget.mjs` passes.
@@ -21,7 +21,9 @@ A unit is `D` when a, b and c pass and its kept version won d. Its item file is 
 - Tooling: write files with Write and Edit (heredocs and `node -e` eat backslashes); commit messages via a file and `git commit -F`; never
   `git commit -a`. One command per Bash call. The design scripts start their own game server: never start one.
 - Context: read each file once. Source: Grep the identifier, then one ranged read under 150 lines; never read `main.ts`, `unitFactory.ts` or
-  `unitVisuals.ts` in full, and never read a design file (`styles/`, `wood/`): designers own them.
+  `unitVisuals.ts` in full, and never read a design file (`styles/`, `wood/`): designers own them. A problem in how the game draws a
+  design (`redesign/kit.ts`, `unitFactory.ts`: an old shadow, a game-drawn prop in the old look) is yours: fix it as its own commit,
+  `loop(N.0): kit - <what>`, before the designers start.
 - R = `output/redesign/iter-N`. Long scripts (shots of a whole batch, checks) run in the background and are waited for (20 min limit).
 
 ## 1. Load memory
@@ -35,7 +37,9 @@ enough the entries a Grep of the slug finds in `combatProfiles.ts` and `web/src/
 - Role: one line in `loop/redesign/roles.json` saying what it does in a fight, in plain words (cost tier, range, weapon kind, special move);
   never what it looks like or a name from another game. Roles of one batch must differ from each other. Rewrite the file's `decoys` for the
   batch: at least four roles that match no unit of it (the sheets draw two of them).
-- Forbidden: its old look's distinctive pieces (hat, weapon shape, shield, special prop, colour scheme), one line in its new item file.
+- Forbidden: its old look's distinctive pieces, one line in its new item file. Name specific shapes the data shows (the hint's weapon,
+  hat, shield, prop), never a piece you only guess at, and never the thing the role line needs: a king whose role has a huge two-handed
+  sword gets "a plain cross-hilted straight greatsword" forbidden, not swords.
 Status `q` becomes `o`. `D` units of the batch (the pilot's) need a role in `roles.json` too, for the sheets; they get no item file. Commit alone: `loop(N.0): <batch> roles and forbidden looks`.
 
 ## 3. Pick
@@ -45,7 +49,8 @@ Status `q` becomes `o`. `D` units of the batch (the pilot's) need a role in `rol
 - Render the before shots: `node loop/scripts/design-shots.mjs wood R/before <picked ids> --all` (a unit with no design yet renders as the
   game's own look: judges may see that, designers never).
 - Write each designer's brief `R/brief-<A|B>.md`: per unit its id, its role line from `roles.json` verbatim, its cost, its Forbidden line,
-  and for a unit already attempted its last verdicts in plain words plus its Notes. Before a note goes in, check it against the Forbidden
+  and for a unit already attempted its last verdicts in plain words plus its Notes, and the path of its last attempt's file (its item
+  file's `Last attempt:`) as a starting point the designer may read, keep or throw away. Before a note goes in, check it against the Forbidden
   line and DESIGNER.md's forbidden list: a note that would bring an old piece back is dropped. Name two or three `D` units of the same
   faction or cost the designer may add to its renders. Record `BASE=$(git rev-parse HEAD)` and the picks in STATE's Focus.
 
@@ -76,7 +81,11 @@ or what you expect.
   for `cutouts-key.json` with `cut-k` and `pairs-key.json` with `pairs-k`. A reply file missing or not JSON: copy that judge's reply into it.
 - Only picked units are scored. `D` units are filler; a `D` unit that fails b or c here goes into its Notes, not its status.
 - Per picked unit: **a** from `checks.json`, **b** and **c** from the scores, **d** from the pairs score.
-  - d lost (fewer than 2 of 3): `git revert --no-edit <its sha>`, Attempts `reverted`. The unit keeps its old verdicts.
+  - d decided 2-1 either way: three more pair judges on fresh sheets first (`pairs --units <those units> --out R/pairs2 --seed N+100`,
+    replies `R/replies/pairs2-k.json`); the unit won d if it won at least 4 of the 6.
+  - d lost: copy its file to `R/attempts/<unit id>.ts` and write that path as `Last attempt:` in its item file (designers cannot read git
+    history), then `git revert --no-edit <its sha>`, Attempts `reverted` with that attempt's a b c d. Its Verdicts and Scoreboard marks
+    stay what they were before the attempt.
   - d won: kept. If a, b and c pass too, the unit is `D` (`Verdicts` with N); else it stays `o`, its failing criteria named in Verdicts.
   - a failed on a kept unit: it stays `o`; the failing gate goes into Notes as the first thing to fix.
 - Craft notes for picked units (`R/replies/craft.json`): its `broken` and `change` go into Notes after the Forbidden check (step 3's rule).

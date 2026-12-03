@@ -10,7 +10,8 @@ from the judges. This file is the part that never changes.
 ## Clean-room rules
 - Read ONLY: this file; your iteration brief; `web/src/units/redesign/kit.ts`; `web/src/units/materialFactory.ts`;
   `web/src/units/redesign/wood/shop.ts`; `web/src/units/redesign/styles/wood.ts`; `web/src/units/redesign/wood/good.ts`; any file in
-  `web/src/units/redesign/wood/units/`; and the images your own render commands write. Nothing else: no other project file, nothing else in
+  `web/src/units/redesign/wood/units/`; a last attempt's file your brief names (an earlier designer's try at your unit, which the judges
+  turned down: keep what worked, fix what the brief says, or start again); and the images your own render commands write. Nothing else: no other project file, nothing else in
   `loop/` or `output/`, no `reference/`, git history or web search.
 - Edit ONLY your own unit files: `web/src/units/redesign/wood/units/<unit id>.ts`, one per unit (for example `medieval.archer.ts`), each with a
   default export `UnitDesign` (`{ proportions?, build(ctx) }`). `styles/wood.ts` picks them up by file name. A helper you need goes in your own
@@ -43,9 +44,14 @@ front; limbs hang along -Y from their joint.
 - `b.leftHip`/`rightHip` (thigh, `m.thigh`), `b.leftKnee`/`rightKnee` (shin to the ground, `m.shin`).
 - In the hand a blade points along +Z; a shield's face is easiest on `b.leftElbow`: check the render and turn it until it faces front.
 - Optional `proportions` per unit (scale, bulk, headSize, armLength, legLength, torsoLength) change the skeleton; multiply your sizes by `m.s`.
-- Four-legged and vehicle units reuse the humanoid joint names in their own way (the elephant in `good.ts`: `b.torso` is the long body,
-  shoulders and elbows the front legs, hips and knees the back legs). Measure first: log joint positions with a line starting `RIG`
-  (the render script prints those), then take the logging out.
+- Four-legged units reuse the humanoid joint names in their own way (the elephant in `good.ts`: `b.torso` is the long body, shoulders
+  and elbows the front legs, hips and knees the back legs).
+- Vehicles (machines, carts, ships) are different: their humanoid-named joints sit at one point and wobble with the idle animation. Build
+  on the machine's own named nodes under `ctx.body.root` instead (the catapult has `catapult_rig`, the chassis, and `catapult_arm_pivot`,
+  the arm, which swings about X when it throws), found by name with a fallback to `ctx.body.root`.
+- Measure first: log joint and node names and positions with a line starting `RIG` (the render script prints those), then take the logging out.
+- A machine must show its working part from the front three-quarter view (the arm, the barrel, the wheels that drive it): a charming
+  new catapult nearly lost to the old plain one because its throwing arm pointed away from the camera.
 - Effects the game draws (missiles, beams, bubbles, summons) are not yours. If one clashes badly with your design, say so in your report.
 
 ## Budget

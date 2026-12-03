@@ -15,7 +15,8 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - A designer that redirects to `NUL` on Windows leaves a file named NUL in the repo root: step 4's status check removes it.
 
 ## Designers
-- Machines: pair judges keep the old one when the new toy hides the working part (628: the spoon catapult passed role 3/3 but lost 1-2, "throwing arm hard to see"). Brief a machine to show its mechanism from the front three-quarter view.
+- Machines: pair judges lean to the old one when the new toy hides the working part (628: the spoon catapult passed role 3/3 but lost 1-2, "throwing arm hard to see"; three more judges gave it 3-0, so 4 of 6 kept it). Brief a machine to show its mechanism from the front three-quarter view.
+- A single 1-2 on pairs is one vote: the 628 catapult flipped to 4 of 6 with three more judges (ITERATE step 7's 2-1 rule).
 - Vehicle rigs: the humanoid-named joints sit at one point and wobble with the idle animation; build on the vehicle's own named nodes under ctx.body.root (628 catapult: catapult_rig, catapult_arm_pivot).
 - Craft notes often ask for a forbidden piece (628: a hood for the archer, a bucket visor for the knight): the step 3 check is needed every time.
 - A note telling the designer to "make it read as X" works when X is the role line itself (the Glaive fix: role guess 1/3 to 3/3 in one round).
