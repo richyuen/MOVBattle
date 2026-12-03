@@ -2707,14 +2707,14 @@ export class VisualEffects {
 
   // ══════════════════ EXPLOSION BURST ══════════════════
   /** A lumpy two-tone fireball, fat yellow lobes each inside an orange shell with a few orange flecks thrown clear, that burns out piece by piece, a head-sized white smoke puff, the dark ball, a low bank of tan dust puffs billowing out along the ground wider than the fire and a spray of clods that outlasts the smoke. No particles. */
-  spawnExplosionBurst(position: Vector3, scale = 1): void {
+  spawnExplosionBurst(position: Vector3, scale = 1, shot?: Color3): void {
     // The fire, dust and smoke are sprites (see the spec at _spawnFireball); only the shot ball and the clods it kicks up are solid
     this._spawnFireball(position, scale);
     const root = new TransformNode("explosionBurst", this._scene);
     root.position = position.clone();
     root.position.y += 0.6 * scale;
     const mats = getMaterialFactory();
-    const ballMat = mats.createUnique("stone", new Color3(0.1, 0.1, 0.11));
+    const ballMat = mats.createUnique("stone", shot ?? new Color3(0.1, 0.1, 0.11)); // shot: the ball's colour when it is not iron (a wood catapult's pale stone)
     const clodMat = mats.createUnique("stone", new Color3(0.24, 0.2, 0.16));
     const floorY = -root.position.y + 0.08;
 

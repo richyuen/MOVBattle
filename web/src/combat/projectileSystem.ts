@@ -11,6 +11,7 @@ import { TEAM_COLORS } from "../data/factionColors";
 import { createTrail } from "./particleFactory";
 import { buildFlyingSword, buildFacetedBoulder } from "../units/propBuilder";
 import { CATAPULT_BOULDER } from "../units/vehicleBuilder";
+import { activeDesign } from "../units/redesign/kit";
 import { buildSnake } from "../units/ancientDress";
 // The snake archer's flying snake, head to tail (m; ancient.snake_archer.png: about as long as a man is tall to his chest)
 const FLYING_SNAKE_LONG = 1.1;
@@ -90,6 +91,15 @@ const SMALL_ARROW = { long: 0.46, thick: 0.03, head: 0.07, headWide: 0.045, flet
  * (audit 457 blowdarter c.2: the dart flew as a full arrow).
  */
 const BLOW_DART = { long: 0.2, thick: 0.014, needle: 0.07, tuft: 0.06, tuftLong: 0.07, steel: new Color3(0.55, 0.55, 0.58) };
+/** The catapult's stone under an ?art design: a smooth, slightly squat pale stone, the colour of the wood catapult's stacked stones */
+const SMOOTH_STONE = new Color3(0.56, 0.54, 0.5);
+function smoothStone(scene: Scene): Mesh {
+  const stone = MeshBuilder.CreateSphere("stone", { diameter: 0.5, segments: 10 }, scene);
+  stone.scaling.y = 0.85;
+  stone.material = getMaterialFactory().get("stone", SMOOTH_STONE, { roughness: 0.75 });
+  return stone;
+}
+
 export type ProjectileShape = "time_bolt" | "radiant_glaive" | "arbiter_light" | "aegis_orb" | "small_arrow" | "blowdart" | "arrow" | "bolt" | "gatling_bullet" | "spear" | "harpoon" | "bomb" | "stone" | "firework" | "shuriken" | "rocket_arrow" | "crow" | "fireball" | "leaves" | "sword" | "shell" | "cannonball" | "davinci_ball" | "pumpkin" | "spirit_fire" | "barrel" | "wizard_spell" | "necro_skull" | "mushroom_spell";
 
 interface ActiveProjectile {
@@ -1183,7 +1193,7 @@ export class ProjectileSystem {
         // [S] 435 a pumpkin bursts into rind and bouncing jack-o'-lanterns, not a fireball (VisualEffects.spawnPumpkinBurst)
         this.visualEffects.spawnPumpkinBurst(p.targetPos);
       } else if (this.impactPresentation) {
-        this.impactPresentation.presentExplosion(p.targetPos, explosionScale);
+        this.impactPresentation.presentExplosion(p.targetPos, explosionScale, p.shape === "stone" && activeDesign("medieval.catapult") ? SMOOTH_STONE : undefined);
         // [S] 470 a tank shell bursts in a big white-yellow fireball over its smoke (TANK_FIREBALL)
         if (p.shape === "shell") this._spawnShellFireball(p.targetPos);
       } else {
@@ -1771,7 +1781,10 @@ export class ProjectileSystem {
       }
       case "stone": {
         // The catapult's boulder (the only unthrown-by-hand stone): the bucket's faceted grey-brown rock at its size, no team tint
-        const stone = buildFacetedBoulder(this._scene, "stone", CATAPULT_BOULDER);
+        // under an ?art design for the catapult, a smooth turned stone like the ones it stacks, not the old faceted rock
+        const stone = activeDesign("medieval.catapult")
+          ? smoothStone(this._scene)
+          : buildFacetedBoulder(this._scene, "stone", CATAPULT_BOULDER);
         stone.parent = root;
         break;
       }

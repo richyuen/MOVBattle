@@ -167,9 +167,9 @@ export class ImpactPresentation {
     return tier;
   }
 
-  presentExplosion(position: Vector3, scale = 1): void {
+  presentExplosion(position: Vector3, scale = 1, shot?: Color3): void {
     if (!this.visualEffects) return;
-    this.visualEffects.spawnExplosionBurst(position, scale);
+    this.visualEffects.spawnExplosionBurst(position, scale, shot);
     this.visualEffects.spawnGroundScorch(position);
     this._shake(0.075 * scale);
   }
