@@ -13,6 +13,7 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
   Chronomancer that lost to itself because the Glaive before it drew a different number of randoms).
 - design-shots skips units the style does not draw unless `--all`: designer renders never show the old look.
 - design-shots and design-checks take ids comma-separated (`a,b,c`): space-separated ids render the first only (630's before shots, redone from a BASE worktree since the designers were already writing).
+- design-shots framed a unit by its whole box: an aura ring on the ground or a pike held level made the old flag bearer, banner bearer and pike specks, flattering the new versions' pairs (651); 652.0 skips ground decals and counts width up to twice the height.
 - `design-sheets.mjs cutouts` needs `--shots` as well as `--checks` (the colour figures come from the shots); without it it crashes on path.join (629).
 - Judges sometimes reply JSON with a brace missing: fix the bracket only, never a pick (629 pairs-3).
 - A design can't redraw what the game draws in flight: the catapult's missile and its landing ball are kit work (629.0: smooth pale stone under `?art`).
