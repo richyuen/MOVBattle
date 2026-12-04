@@ -6,3 +6,4 @@ Last attempt:
 636 | a stubby little man shoving behind one giant body-tall team-enamel domino with ivory pips, only his screwed-shut eyes over it | + 3/3 3/3 3-0 | kept
 ## Notes
 - Craft judge 636 (charm 4): from behind the domino sits edge-on beside the right hip; lean him forward into it so both views show a man pushing a wall.
+- Craft judge 637: a dark rod runs across the back of his shoulders, ending in knobs past both (the shield grip through the torso?).

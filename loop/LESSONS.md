@@ -27,3 +27,4 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - Craft notes often ask for a forbidden piece (628: a hood for the archer, a bucket visor for the knight): the step 3 check is needed every time.
 - A note telling the designer to "make it read as X" works when X is the role line itself (the Glaive fix: role guess 1/3 to 3/3 in one round).
 - Brief the designer with the role line from roles.json verbatim: pilot round 2 said "long-hafted blade" while the judges were asked "throws a spinning blade".
+- The detached check passes a prop that overlaps the forearm but misses the hand (637 minotaur gloves hung mid-forearm, bare fists past them): render the fists close.
