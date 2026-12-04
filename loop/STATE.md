@@ -1,12 +1,12 @@
 # Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 630   Batch: dynasty   Consecutive empty: 0   Done: 19/139   Parked: 0
+Iteration: 631   Batch: tribal   Consecutive empty: 0   Done: 21/139   Parked: 0
 Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
 <!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
 
 ## Scoreboard
 medieval: bard ++++ D | squire ++++ D | archer ++++ D | healer ++++ D | knight ++++ D | catapult ++++ D | king ++++ D
-dynasty: samurai ++++ D | firework_archer ++++ D | monk ++++ D | ninja ++++ D | dragon ++++ D | hwacha .... o | monkey_king .... o
+dynasty: samurai ++++ D | firework_archer ++++ D | monk ++++ D | ninja ++++ D | dragon ++++ D | hwacha ++++ D | monkey_king ++++ D
 tribal: clubber .... q | protector .... q | spear_thrower .... q | stoner .... q | bone_mage .... q | chieftain .... q | mammoth .... q
 farmer: halfling .... q | farmer .... q | hay_baler .... q | potion_seller .... q | harvester .... q | wheelbarrow .... q | scarecrow .... q
 ancient: shield_bearer .... q | sarissa .... q | hoplite .... q | snake_archer .... q | ballista .... q | minotaur .... q | zeus .... q
@@ -24,21 +24,19 @@ secret_3: witch .... q | banshee .... q | necromancer .... q | solar_architect .
 secret_4: blackbeard .... q | samurai_giant .... q | ullr .... q | lady_red_jade .... q | sensei .... q | shogun .... q | tree_giant .... q | artemis .... q | ice_giant .... q
 good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
 
-## Focus (iter630 dynasty; BASE d9fb2fbb; designer A firework_archer+monk, B ninja+dragon)
-- 630.0 d9fb2fbb: dynasty roles and forbidden looks (6 units q -> o)
-- dynasty.firework_archer 1522951d kept, D
-- dynasty.monk 6d5aac20 kept, D
-- dynasty.ninja 0f58b962 kept, D
-- dynasty.dragon b0032930 kept, D
-- 4/4 kept, 4 done; dynasty left: hwacha (vehicle: one designer alone, "measure the rig first") and monkey_king
+## Focus (iter631 dynasty; BASE 9597dd2f; designer A hwacha alone, B monkey_king)
+- 631.0 kit 9597dd2f: a vehicle's linked crewman gets ctx.crew (the hwacha's rocketeer spawns under the hwacha's id)
+- dynasty.hwacha 652f7974 kept, D
+- dynasty.monkey_king e4559f46 kept, D
+- 2/2 kept, 2 done; dynasty finished (7/7 D): STOP written for the user's sign-off; Batch advanced to tribal
 
 ## Last scores
-roles: dragon, monk, firework_archer, ninja 3/3 PASS (filler samurai, hwacha, monkey_king 3/3)
-cutouts: dragon, monk, firework_archer, ninja 3/3 PASS (filler all 3/3)
-pairs: dragon 3/3 margin 5 PASS; firework_archer 3/3 margin 6 PASS; monk 3/3 margin 5 PASS; ninja 3/3 margin 6 PASS
+roles: hwacha 3/3, monkey_king 3/3 PASS (filler 3/3 but monk 2/3, taken once for the drummer decoy)
+cutouts: hwacha 3/3, monkey_king 3/3 PASS (filler all 3/3)
+pairs: monkey_king 3/3 margin 9 PASS; hwacha 3/3 margin 7 PASS
 
 ## Notes for next iteration (max 5 lines)
 - The ten pilot units (pilot rounds 1-5, December 2026) are D and live in styles/wood.ts and wood/good.ts: never edit them in v12.
-- Medieval's STOP was deleted with no Notes: taken as signed off.
-- Next pick: hwacha alone with designer A (old look fails checks: 162 meshes, team 0.00/0.07; the brief must ask for a visible crew) and monkey_king with designer B.
-- Craft judge 630 on D units (advice, not gates): samurai's hat hovers above the hair in front view, its scabbard pokes out like a loose stick.
+- Dynasty is done and waits for the user's sign-off (STOP). Their Notes here come first; tribal starts with step 2 (roles, forbidden looks). Medieval's STOP was deleted with no Notes: taken as signed off.
+- Tribal has a mammoth (four-legged: one designer alone, "measure the rig first"); check linkedActorPresets for crew before briefing a vehicle.
+- Craft judge 630/631 on D units (advice, not gates): samurai's hat hovers in front view; ninja has loose red pegs at its feet; monk a grey spike at the right hip.

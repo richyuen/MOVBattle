@@ -7,3 +7,4 @@ Last attempt:
 ## Notes
 - Craft judge 630 (charm 4): the plain bald head reads as an unfinished blank peg beside the hatted units; give it one strong feature (forehead dot, prayer beads or bigger brows).
 - Designer: in battle he reads as a bald bead on a red egg; the springs only read close.
+- 631 as filler: role 2/3 (one judge took him for the drummer decoy: round drum belly, arms out); craft charm 5, a small grey spike sticks out of his right hip at the belt.

@@ -21,6 +21,7 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 ## Designers
 - Machines: pair judges lean to the old one when the new toy hides the working part (628: the spoon catapult passed role 3/3 but lost 1-2, "throwing arm hard to see"; three more judges gave it 3-0, so 4 of 6 kept it). Brief a machine to show its mechanism from the front three-quarter view.
 - A single 1-2 on pairs is one vote: the 628 catapult flipped to 4 of 6 with three more judges (ITERATE step 7's 2-1 rule).
+- Crewed vehicles: a linked crewman (linkedActorPresets) spawns under the vehicle's own id on a humanoid rig, so its design builds twice; ctx.crew (631.0 kit) says which. Brief the designer to draw both and to move the launch sockets (hwacha_muzzle_*) onto the new mouths.
 - Vehicle rigs: the humanoid-named joints sit at one point and wobble with the idle animation; build on the vehicle's own named nodes under ctx.body.root (628 catapult: catapult_rig, catapult_arm_pivot).
 - Measure each hand: the 629 king's fist had +Y down and +Z back up the forearm, so a prop laid along +Z hid behind the body; the designer stood the sword along -Y.
 - Craft notes often ask for a forbidden piece (628: a hood for the archer, a bucket visor for the knight): the step 3 check is needed every time.
