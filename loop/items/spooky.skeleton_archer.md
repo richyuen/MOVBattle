@@ -5,5 +5,5 @@ Last attempt:
 ## Attempts (iter | idea | a b c d | kept/reverted)
 646 | a lanky stick skeleton with a birdcage ribcage holding its arrows, a team candle-snuffer cone hat, a dead black-branch bow | + 3/3 3/3 1-2, rerun 3-0 (4/6) | kept
 ## Notes
-- 646 pairs: judges liked the winking skull and cone hat but every one said the bow does not read; it is held flat against the cage.
-- Craft judge 646 (charm 4): hold the bow out to one side, longer and lighter, clear of the cage; arms, bow and cage tangle into one brown knot from the front.
+- Role 3/3 in 646, then 0/3 as filler in 647 (taken for a drummer and a gunner): the bow does not read. Pairs 1-2 then 3-0 on the same complaint.
+- Craft judges 646-647 (charm 3-4): hold the bow out to one side at full draw, longer and lighter, clear of the birdcage; move the arrows off the chest. First thing to fix if the user reopens it.
