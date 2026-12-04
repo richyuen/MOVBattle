@@ -77,13 +77,21 @@
   "wild_west.gunslinger": "a fragile gunner who fires a pistol from each hand in rapid bursts",
   "wild_west.lasso": "a rider on a galloping horse who ropes enemies and drags them along",
   "wild_west.deadeye": "a fragile sharpshooter who picks off enemies from very far away with a long rifle",
-  "wild_west.quick_draw": "the faction's legend: a lightning-fast gunfighter who empties one revolver in a burst of six shots"
+  "wild_west.quick_draw": "the faction's legend: a lightning-fast gunfighter who empties one revolver in a burst of six shots",
+  "legacy.peasant": "the cheapest unit: a weak, unarmed villager who flails at enemies with bare hands",
+  "legacy.banner_bearer": "a standard-bearer whose banner keeps nearby allies standing their ground",
+  "legacy.poacher": "a cheap archer who shoots small arrows from the back line",
+  "legacy.blowdarter": "a fragile shooter who puffs poisoned darts from a tube in quick succession",
+  "legacy.pike": "a fragile soldier who strikes from far out with a very long pike",
+  "legacy.barrel_roller": "a fragile fighter who sends heavy barrels rolling into the enemy at close range",
+  "legacy.boxer": "a tough brawler who pounds enemies with quick punches of his fists",
+  "legacy.flag_bearer": "a fragile standard-bearer whose flag makes nearby allies move and strike faster"
  },
  "decoys": [
-  "a healer who mends wounded allies",
-  "a drummer who cheers allies on",
-  "a spearman who hides behind a big shield",
   "a siege engine that hurls heavy stones from far away",
-  "a caster who freezes enemies with ice magic"
+  "a caster who freezes enemies with ice magic",
+  "a rider on a charging horse with a long lance",
+  "a gunner who fires a musket",
+  "a big beast that breathes fire"
  ]
 }
