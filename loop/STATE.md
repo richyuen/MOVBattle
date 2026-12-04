@@ -1,5 +1,5 @@
 # Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 642   Batch: pirate   Consecutive empty: 0   Done: 55/139   Parked: 0
+Iteration: 643   Batch: pirate   Consecutive empty: 0   Done: 58/139   Parked: 0
 Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
 <!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
@@ -12,7 +12,7 @@ farmer: halfling ++++ D | farmer ++++ D | hay_baler ++++ D | potion_seller ++++ 
 ancient: shield_bearer ++++ D | sarissa ++++ D | hoplite ++++ D | snake_archer ++++ D | ballista ++++ D | minotaur ++++ D | zeus ++++ o
 viking: headbutter ++++ D | ice_archer ++++ D | brawler ++++ D | berserker ++++ D | valkyrie ++++ D | longship ++++ D | jarl ++++ D
 renaissance: painter ++++ D | fencer ++++ D | balloon_archer ++++ D | musketeer ++++ D | halberd ++++ D | jouster ++++ D | da_vinci_tank ++++ D
-pirate: flintlock .... o | blunderbuss .... o | bomb_thrower .... o | harpooner .... o | cannon .... o | captain .... o | pirate_queen .... o
+pirate: flintlock ++++ D | blunderbuss ++++ D | bomb_thrower .... o | harpooner .... o | cannon ++++ D | captain .... o | pirate_queen .... o
 spooky: skeleton_warrior .... q | skeleton_archer .... q | candlehead .... q | vampire .... q | pumpkin_catapult .... q | swordcaster .... q | reaper .... q
 wild_west: dynamite_thrower .... q | miner .... q | cactus .... q | gunslinger .... q | lasso .... q | deadeye .... q | quick_draw .... q
 legacy_1: peasant .... q | banner_bearer .... q | poacher .... q | blowdarter .... q | pike .... q | barrel_roller .... q | boxer .... q | flag_bearer .... q
@@ -25,20 +25,21 @@ secret_4: blackbeard .... q | samurai_giant .... q | ullr .... q | lady_red_jade
 good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
 
 
-## Focus (iter643 pirate; BASE 90aeb286; designer A cannon alone, B flintlock+blunderbuss) - in progress; below: 642
-- renaissance.fencer 5d121882 kept, D (attempt 2: broad shears blade)
-- renaissance.musketeer d00716c7 kept, D (body-length gunmetal musket)
-- 2/2 kept, 56 done; renaissance finished (7/7 D). No STOP (user waiver); Batch advanced to pirate
+## Focus (iter643 pirate; BASE 90aeb286; designer A cannon alone, B flintlock+blunderbuss)
+- 643.0 90aeb286: pirate roles and forbidden looks (7 units q -> o); 6021c7f4: user feedback, ancient.zeus reopened
+- pirate.cannon 05d5150d kept, D (vehicle, designer A alone)
+- pirate.flintlock 120c19b3 kept, D
+- pirate.blunderbuss 99f7007d kept, D
+- 3/3 kept, 58 done; pirate left: bomb_thrower, harpooner, captain, pirate_queen; plus ancient.zeus (user)
 
 ## Last scores
-roles: fencer, musketeer 3/3 PASS (filler painter 1/3 taken for decoy x2 FAIL; others 3/3)
-cutouts: fencer, musketeer 3/3 PASS (filler all 3/3)
-pairs: fencer 3/3 margin 6 PASS; musketeer 3/3 margin 3 PASS
+roles: flintlock, cannon, blunderbuss 3/3 PASS (filler all 3/3)
+cutouts: flintlock, cannon, blunderbuss 3/3 PASS (filler all 3/3)
+pairs: blunderbuss 3/3 margin 5 PASS; cannon 3/3 margin 8 PASS; flintlock 3/3 margin 6 PASS
 
 ## Notes for next iteration (max 5 lines)
-- The ten pilot units (pilot rounds 1-5, December 2026) are D and live in styles/wood.ts and wood/good.ts: never edit them in v12.
-- USER (2026-12-04, after signing off medieval, dynasty, tribal): keep going without stopping. Step 8 writes no STOP from now on: advance Batch and go on.
-- USER (2026-12-04): Zeus looks too feminine; ancient.zeus reopened (o): pick him first in 644 with designer A, his item Notes say what to change.
-- Next: pirate batch start (step 2: roles, decoys, forbidden looks for all 7 q units), then pick 4. The cannon is a vehicle (designer alone, measure the rig first).
-- Kit follow-ups: wheelbarrow's old crewApple fires a pale stone under ?art; longship hulls interpenetrate in battle, one drew as a translucent ghost; a design-shots run once drew the old look; da_vinci_tank's ctx.crew pilot draws nothing.
-- Craft judge 630-642 on D units (advice, not gates): painter's brush a stub (role 1/3 as filler: paint pot read as a bomb); halberd's pole reads in two pieces; jouster's lance upright like a carousel pole; fencer's cream panel behind the legs; balloon archer small under the balloon.
+- Pilot units (styles/wood.ts, wood/good.ts) are D: never edit them in v12. USER (2026-12-04): keep going without stopping; step 8 writes no STOP, advance Batch and go on.
+- USER (2026-12-04): Zeus looks too feminine; ancient.zeus reopened (o). Next pick: zeus first with designer A (his item Notes say what to change; pairs against his 637 version) plus pirate.bomb_thrower; designer B harpooner + captain; then pirate_queen.
+- Pick sheets for zeus: judge him on the ancient batch's sheets (roles, cut-outs with all 7 ancient units), not the pirate ones.
+- Kit follow-ups: wheelbarrow's old crewApple fires a pale stone under ?art; longship hulls interpenetrate in battle (one ghost); a design-shots run once drew the old look; da_vinci_tank's ctx.crew pilot draws nothing; cannon ball never seen leaving the spyglass.
+- Craft judge 630-643 on D units (advice): painter's brush a stub (role 1/3 filler); halberd pole in two pieces; jouster lance upright; fencer cream panel; cannon barrel red not brass; flintlock tricorn small; blunderbuss fish unreadable from the front.
