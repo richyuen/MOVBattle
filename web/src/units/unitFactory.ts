@@ -422,8 +422,10 @@ export class UnitFactory {
     const ragdoll = getRagdollProfile(definition.ragdollProfileId);
     const crowdPhysics = getCrowdPhysicsProfile(definition.crowdPhysicsProfileId);
     const design = activeDesign(definition.id);
+    // A vehicle's linked crewman (main.ts spawnLinkedActor) spawns under the vehicle's own id on a humanoid rig: its design draws him, not the machine
+    const designCrew = !!options.forceArticulatedBody && isVehicleUnit(definition.id);
     const ownVisual = options.visualOverride ?? getUnitVisual(definition.id);
-    const visual = design?.proportions ? { ...ownVisual, proportions: design.proportions as UnitVisualConfig["proportions"] } : ownVisual;
+    const visual = design?.proportions && !designCrew ?{ ...ownVisual, proportions: design.proportions as UnitVisualConfig["proportions"] } : ownVisual;
     const linkedPreset = getLinkedActorPreset(definition.id);
     const materialPreset = visual.materialPreset ?? "default";
 
@@ -1584,7 +1586,7 @@ export class UnitFactory {
     // [S] 513 (a.1): the Jester's whole outfit in the hood's team cloth, the tunic skirt included (secretDress jesterTunic)
     if (definition.id === "secret.jester" && !shouldUseVehicleBody) jesterTunic(this._scene, body, teamColor, propMeshes);
 
-    if (design) propMeshes.push(...applyDesign(design, this._scene, body, definition.id, team, teamColor, visual.proportions.scale ?? 1));
+    if (design) propMeshes.push(...applyDesign(design, this._scene, body, definition.id, team, teamColor, visual.proportions.scale ?? 1, designCrew));
 
     body.root.position = position.clone();
     // Face the border: red (team 0) faces right (+X), blue (team 1) faces left (-X)

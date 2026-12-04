@@ -10,6 +10,9 @@ export interface DesignContext {
   unitId: string;
   team: number;
   teamColor: Color3;
+  /** True when this build is a vehicle's linked crewman (e.g. the hwacha's rocketeer): a humanoid rig spawned under the vehicle's id, standing
+   *  beside the machine. Draw the crewman then, not the machine; false for the machine itself and for every non-vehicle unit. */
+  crew: boolean;
   /** Rig lengths in world units, read off the joints */
   m: RigMeasures;
   /** Parents a mesh to a joint, adds it to the unit and returns it */
@@ -64,7 +67,7 @@ export function activeDesign(unitId: string): UnitDesign | null {
 }
 
 /** Hides everything the unit wore and builds the new design on the bare joints. Returns the new meshes. */
-export function applyDesign(design: UnitDesign, scene: Scene, body: ArticulatedBody, unitId: string, team: number, teamColor: Color3, scale: number): Mesh[] {
+export function applyDesign(design: UnitDesign, scene: Scene, body: ArticulatedBody, unitId: string, team: number, teamColor: Color3, scale: number, crew = false): Mesh[] {
   // layerMask and not isVisible: the runtime toggles visibility on props and body parts
   for (const old of body.root.getChildMeshes(false)) old.layerMask = 0;
   const added: Mesh[] = [];
@@ -84,7 +87,7 @@ export function applyDesign(design: UnitDesign, scene: Scene, body: ArticulatedB
     headH: body.headTop.position.y,
   };
   design.build({
-    scene, body, unitId, team, teamColor, m,
+    scene, body, unitId, team, teamColor, m, crew,
     add(mesh, joint, material) {
       mesh.parent = joint;
       if (material) mesh.material = material;
