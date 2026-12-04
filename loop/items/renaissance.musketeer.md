@@ -7,3 +7,4 @@ Last attempt:
 ## Notes
 - Cut-out 0/3 in 640: all three judges swapped him with the still-old jouster (both a long horizontal pole); recheck once the jouster is redesigned.
 - Craft judge 640 (charm 5, most finished of the set): the musket reads only arm-length, make it genuinely long; the sling strap clips the shoulder from behind.
+- Filler in 641 (not scored): role 3/3, cut-out 3/3 once the jouster was redesigned; pick him again to confirm c.
