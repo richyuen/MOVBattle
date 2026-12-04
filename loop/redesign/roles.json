@@ -70,13 +70,20 @@
   "spooky.vampire": "a tough flyer who swoops in and leaps on enemies, tearing at them with bare clawed hands",
   "spooky.pumpkin_catapult": "a siege engine, worked by a crewman, that lobs exploding pumpkins from far away",
   "spooky.swordcaster": "a costly, fragile spellcaster who launches flying swords at enemies from afar",
-  "spooky.reaper": "the faction's legend: a giant spectre with a huge scythe who sweeps enemies away and fills them with fear"
+  "spooky.reaper": "the faction's legend: a giant spectre with a huge scythe who sweeps enemies away and fills them with fear",
+  "wild_west.dynamite_thrower": "the cheapest unit: a fragile thrower who lobs lit sticks of dynamite that blow up among enemies",
+  "wild_west.miner": "a sturdy, slow-swinging worker who smashes enemies with a heavy pick",
+  "wild_west.cactus": "a big, prickly brute who wades in and pummels enemies with quick spiny blows",
+  "wild_west.gunslinger": "a fragile gunner who fires a pistol from each hand in rapid bursts",
+  "wild_west.lasso": "a rider on a galloping horse who ropes enemies and drags them along",
+  "wild_west.deadeye": "a fragile sharpshooter who picks off enemies from very far away with a long rifle",
+  "wild_west.quick_draw": "the faction's legend: a lightning-fast gunfighter who empties one revolver in a burst of six shots"
  },
  "decoys": [
   "a healer who mends wounded allies",
   "a drummer who cheers allies on",
   "a spearman who hides behind a big shield",
-  "a rider on a charging horse with a long lance",
-  "a gunner who fires a musket"
+  "a siege engine that hurls heavy stones from far away",
+  "a caster who freezes enemies with ice magic"
  ]
 }
