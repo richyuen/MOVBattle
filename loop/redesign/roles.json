@@ -28,12 +28,19 @@
   "tribal.stoner": "a fragile thrower who lobs rocks at the enemy",
   "tribal.bone_mage": "a fragile caster who hurls magic from a staff",
   "tribal.chieftain": "the tribe's leader: a stocky warrior who swings a heavy axe very fast",
-  "tribal.mammoth": "a colossal beast that charges in and stomps the enemy flat"
+  "tribal.mammoth": "a colossal beast that charges in and stomps the enemy flat",
+  "farmer.halfling": "the cheapest unit: a tiny, stubborn scrapper who is hard to knock out and whacks with a frying pan",
+  "farmer.farmer": "a cheap peasant who jabs enemies with a pitchfork",
+  "farmer.hay_baler": "a sturdy blocker who shoves enemies with a big bale of hay",
+  "farmer.potion_seller": "a fragile back-line thrower who lobs bubbling potions that burst on the enemy",
+  "farmer.harvester": "a strong reaper who cuts wide swathes with a long scythe",
+  "farmer.wheelbarrow": "a farmer who rams into the enemy at full speed pushing a loaded barrow",
+  "farmer.scarecrow": "the faction's legend: a haunted field guardian who sends flocks of crows at the enemy"
  },
  "decoys": [
   "a cavalry rider on a horse",
   "a gunner who fires a musket",
-  "a support who heals wounded allies",
+  "an archer who shoots arrows from the back line",
   "a drummer who cheers allies on",
   "a swordsman with a long blade"
  ]

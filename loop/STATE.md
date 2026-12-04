@@ -8,7 +8,7 @@ Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden 
 medieval: bard ++++ D | squire ++++ D | archer ++++ D | healer ++++ D | knight ++++ D | catapult ++++ D | king ++++ D
 dynasty: samurai ++++ D | firework_archer ++++ D | monk ++++ D | ninja ++++ D | dragon ++++ D | hwacha ++++ D | monkey_king ++++ D
 tribal: clubber ++++ D | protector ++++ D | spear_thrower ++++ D | stoner ++++ D | bone_mage ++++ D | chieftain ++++ D | mammoth ++++ D
-farmer: halfling .... q | farmer .... q | hay_baler .... q | potion_seller .... q | harvester .... q | wheelbarrow .... q | scarecrow .... q
+farmer: halfling .... o | farmer .... o | hay_baler .... o | potion_seller .... o | harvester .... o | wheelbarrow .... o | scarecrow .... o
 ancient: shield_bearer .... q | sarissa .... q | hoplite .... q | snake_archer .... q | ballista .... q | minotaur .... q | zeus .... q
 viking: headbutter .... q | ice_archer .... q | brawler .... q | berserker .... q | valkyrie .... q | longship .... q | jarl .... q
 renaissance: painter .... q | fencer .... q | balloon_archer .... q | musketeer .... q | halberd .... q | jouster .... q | da_vinci_tank .... q
@@ -37,6 +37,6 @@ pairs: chieftain 3/3 margin 5 PASS; mammoth 2/3 margin 1 PASS; bone_mage 3/3 mar
 
 ## Notes for next iteration (max 5 lines)
 - The ten pilot units (pilot rounds 1-5, December 2026) are D and live in styles/wood.ts and wood/good.ts: never edit them in v12.
-- Tribal is done and waits for the user's sign-off (STOP); their Notes here come first. Medieval and dynasty are signed off. Farmer starts with step 2 (roles, forbidden looks); its wheelbarrow is a vehicle: check linkedActorPresets for crew.
+- USER (2026-12-04, after signing off medieval, dynasty, tribal): keep going without stopping. Step 8 writes no STOP from now on: advance Batch and go on. Farmer starts with step 2 (roles, forbidden looks); its wheelbarrow is a vehicle: check linkedActorPresets for crew.
 - The stoner's flying rock is shape "stone", the 629.0 smooth catapult stone (0.5 m) whenever the catapult has a design: check it at his throw size in a render.
 - Craft judge 630-633 on D units (advice, not gates): samurai's hat hovers; ninja has loose red pegs at its feet; monk a grey spike at the right hip; protector shows a second disc at his side.
