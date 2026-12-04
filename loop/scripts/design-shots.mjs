@@ -53,11 +53,12 @@ for (const id of ids) {
     for (const m of unit.body.root.getChildMeshes(false)) {
       if (m.layerMask === 0 || !m.isEnabled() || !m.isVisible || m.getTotalVertices() === 0) continue;
       m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox, a = b.minimumWorld, c = b.maximumWorld;
+      if (c.y - a.y < 0.05 && a.y < 0.1) continue; // a ground decal (an aura ring) is not the unit
       lo = [Math.min(lo[0], a.x), Math.min(lo[1], a.y), Math.min(lo[2], a.z)]; hi = [Math.max(hi[0], c.x), Math.max(hi[1], c.y), Math.max(hi[2], c.z)];
     }
     const h = hi[1], w = Math.max(hi[0] - lo[0], hi[2] - lo[2]);
-    return Math.max(1, Math.max(h, 0.8 * w) / 1.75);
-  }, [id]);
+    return [h, w];
+  }, [id]).then(([h, w]) => { if (process.env.SIZE_DEBUG) console.log(id, "h", h.toFixed(2), "w", w.toFixed(2)); return Math.max(1, Math.max(h, 0.8 * Math.min(w, 2 * h)) / 1.75); }); // a long level pike may run out of frame: width counts up to twice the height
 }
 const size = (id) => SIZE[id];
 console.log("sizes:", ids.map((id) => `${id.split(".")[1]} ${SIZE[id].toFixed(2)}`).join(", "));
