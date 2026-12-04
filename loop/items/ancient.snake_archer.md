@@ -6,3 +6,4 @@ Last attempt:
 636 | a poisoner under a team toadstool cap, a jar of glowing green venom with arrows soaking at her hip, a beaded bow with venom-drop tips | + 3/3 3/3 3-0 | kept
 ## Notes
 - Craft judge 636 (charm 4): the beaded bow is straight with no visible string and reads as a staff (a mage); give it a clear curve and a string.
+- Filler 644 (ancient sheets): role 1/3, twice taken for a healer (green glowing hands and staff, toadstool hat).

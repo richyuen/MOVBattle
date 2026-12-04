@@ -29,3 +29,4 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - Brief the designer with the role line from roles.json verbatim: pilot round 2 said "long-hafted blade" while the judges were asked "throws a spinning blade".
 - The detached check passes a prop that overlaps the forearm but misses the hand (637 minotaur gloves hung mid-forearm, bare fists past them): render the fists close.
 - A reverted try whose idea judges liked can win on attempt 2 by keeping the idea and fixing only the named flaw (642 fencer: needle blade 3 of 6, broad shears blade raised side-on 3-0).
+- A unit the user reopens from a finished batch is judged on its own batch's sheets (644 zeus: one 14-unit shots/checks run, separate aroles/acutouts); roles.json decoys are batch-specific, so swap in non-clashing ones for those sheets and restore the file.

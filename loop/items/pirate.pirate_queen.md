@@ -4,3 +4,4 @@ Forbidden: a team bandana tied over one eye; a big broad curved cutlass with a j
 Last attempt:
 ## Attempts (iter | idea | a b c d | kept/reverted)
 ## Notes
+- Craft judge 643-644 on the old look: both swords pass through her torso and face; she is the weakest-looking unit of the faction. Keep the blades clear of the body.
