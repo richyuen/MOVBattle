@@ -7,7 +7,7 @@ Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden 
 ## Scoreboard
 medieval: bard ++++ D | squire ++++ D | archer ++++ D | healer ++++ D | knight ++++ D | catapult ++++ D | king ++++ D
 dynasty: samurai ++++ D | firework_archer ++++ D | monk ++++ D | ninja ++++ D | dragon ++++ D | hwacha ++++ D | monkey_king ++++ D
-tribal: clubber .... q | protector .... q | spear_thrower .... q | stoner .... q | bone_mage .... q | chieftain .... q | mammoth .... q
+tribal: clubber .... o | protector .... o | spear_thrower .... o | stoner .... o | bone_mage .... o | chieftain .... o | mammoth .... o
 farmer: halfling .... q | farmer .... q | hay_baler .... q | potion_seller .... q | harvester .... q | wheelbarrow .... q | scarecrow .... q
 ancient: shield_bearer .... q | sarissa .... q | hoplite .... q | snake_archer .... q | ballista .... q | minotaur .... q | zeus .... q
 viking: headbutter .... q | ice_archer .... q | brawler .... q | berserker .... q | valkyrie .... q | longship .... q | jarl .... q

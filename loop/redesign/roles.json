@@ -21,13 +21,20 @@
   "medieval.archer": "a fragile archer who shoots arrows from the back line",
   "medieval.healer": "a fragile support who heals wounded allies and never attacks",
   "medieval.catapult": "a siege engine that hurls heavy stones from far away",
-  "medieval.king": "the faction leader: a strong, costly warrior with a huge two-handed sword"
+  "medieval.king": "the faction leader: a strong, costly warrior with a huge two-handed sword",
+  "tribal.clubber": "the cheapest fighter: a scrappy brute who bashes enemies with a club",
+  "tribal.protector": "a cheap blocker who hides behind a big shield and barely hurts anyone",
+  "tribal.spear_thrower": "a back-line thrower who hurls heavy spears that hit hard but slowly",
+  "tribal.stoner": "a fragile thrower who lobs rocks at the enemy",
+  "tribal.bone_mage": "a fragile caster who hurls magic from a staff",
+  "tribal.chieftain": "the tribe's leader: a stocky warrior who swings a heavy axe very fast",
+  "tribal.mammoth": "a colossal beast that charges in and stomps the enemy flat"
  },
  "decoys": [
   "a cavalry rider on a horse",
   "a gunner who fires a musket",
   "a support who heals wounded allies",
-  "a heavy shield-bearer who blocks for the others",
-  "a drummer who cheers allies on"
+  "a drummer who cheers allies on",
+  "a swordsman with a long blade"
  ]
 }
