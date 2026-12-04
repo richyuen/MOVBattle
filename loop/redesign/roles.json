@@ -85,13 +85,21 @@
   "legacy.pike": "a fragile soldier who strikes from far out with a very long pike",
   "legacy.barrel_roller": "a fragile fighter who sends heavy barrels rolling into the enemy at close range",
   "legacy.boxer": "a tough brawler who pounds enemies with quick punches of his fists",
-  "legacy.flag_bearer": "a fragile standard-bearer whose flag makes nearby allies move and strike faster"
+  "legacy.flag_bearer": "a fragile standard-bearer whose flag makes nearby allies move and strike faster",
+  "legacy.pharaoh": "a costly, fragile caster whose dread magic strikes enemies and sends them fleeing in fear",
+  "legacy.wizard": "a sturdy wizard who hurls fireballs from his staff",
+  "legacy.chariot": "a costly horse-drawn war cart that charges into the enemy and knocks them flying",
+  "legacy.thor": "a legendary thunder god who strikes enemies with lightning and a hammer",
+  "legacy.tank": "a colossal crewed war machine that fires huge exploding shells",
+  "legacy.super_boxer": "a hugely costly champion boxer who rushes in and punches at blinding speed",
+  "legacy.dark_peasant": "a dark sorcerer who summons shadow creatures and drives enemies back in terror",
+  "legacy.super_peasant": "a flying hero who rockets into the enemy with devastating punches"
  },
  "decoys": [
-  "a siege engine that hurls heavy stones from far away",
-  "a caster who freezes enemies with ice magic",
-  "a rider on a charging horse with a long lance",
-  "a gunner who fires a musket",
-  "a big beast that breathes fire"
+  "a cheap archer who shoots arrows from the back line",
+  "a spearman who hides behind a big shield",
+  "a healer who mends wounded allies",
+  "a drummer who cheers allies on",
+  "a cheap peasant who jabs enemies with a pitchfork"
  ]
 }
