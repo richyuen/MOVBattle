@@ -63,13 +63,20 @@
   "pirate.harpooner": "a tough fighter who fires a barbed spear on a rope and drags enemies to him",
   "pirate.cannon": "a heavy gun on wheels, worked by a crewman, that fires iron balls a long way",
   "pirate.captain": "a costly commander who slashes with a curved sword and fires a pistol from his other hand",
-  "pirate.pirate_queen": "the faction's legend: a fearsome leader who cuts through crowds with two curved swords"
+  "pirate.pirate_queen": "the faction's legend: a fearsome leader who cuts through crowds with two curved swords",
+  "spooky.skeleton_warrior": "the cheapest unit: a flimsy foot soldier with a short sword who falls apart at a touch",
+  "spooky.skeleton_archer": "a fragile archer who shoots arrows from the back line",
+  "spooky.candlehead": "a fragile caster who hurls spirit fire that keeps burning enemies",
+  "spooky.vampire": "a tough flyer who swoops in and leaps on enemies, tearing at them with bare clawed hands",
+  "spooky.pumpkin_catapult": "a siege engine, worked by a crewman, that lobs exploding pumpkins from far away",
+  "spooky.swordcaster": "a costly, fragile spellcaster who launches flying swords at enemies from afar",
+  "spooky.reaper": "the faction's legend: a giant spectre with a huge scythe who sweeps enemies away and fills them with fear"
  },
  "decoys": [
   "a healer who mends wounded allies",
   "a drummer who cheers allies on",
   "a spearman who hides behind a big shield",
-  "an archer who shoots arrows from far away",
-  "a rider on a charging horse with a long lance"
+  "a rider on a charging horse with a long lance",
+  "a gunner who fires a musket"
  ]
 }
