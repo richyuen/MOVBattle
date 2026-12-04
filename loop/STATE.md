@@ -1,5 +1,5 @@
 # Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 649   Batch: wild_west   Consecutive empty: 0   Done: 76/139   Parked: 0
+Iteration: 650   Batch: legacy_1   Consecutive empty: 0   Done: 77/139   Parked: 0
 Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
 <!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
@@ -14,7 +14,7 @@ viking: headbutter ++++ D | ice_archer ++++ D | brawler ++++ D | berserker ++++ 
 renaissance: painter ++++ D | fencer ++++ D | balloon_archer ++++ D | musketeer ++++ D | halberd ++++ D | jouster ++++ D | da_vinci_tank ++++ D
 pirate: flintlock ++++ D | blunderbuss ++++ D | bomb_thrower ++++ D | harpooner ++++ D | cannon ++++ D | captain ++++ D | pirate_queen ++++ D
 spooky: skeleton_warrior ++++ D | skeleton_archer ++++ D | candlehead ++++ D | vampire ++++ D | pumpkin_catapult ++++ D | swordcaster ++++ D | reaper ++++ D
-wild_west: dynamite_thrower ++++ D | miner ++++ D | cactus ++++ D | gunslinger ++++ D | lasso ++++ D | deadeye .... o | quick_draw ++++ D
+wild_west: dynamite_thrower ++++ D | miner ++++ D | cactus ++++ D | gunslinger ++++ D | lasso ++++ D | deadeye ++++ D | quick_draw ++++ D
 legacy_1: peasant .... q | banner_bearer .... q | poacher .... q | blowdarter .... q | pike .... q | barrel_roller .... q | boxer .... q | flag_bearer .... q
 legacy_2: pharaoh .... q | wizard .... q | chariot .... q | thor .... q | tank .... q | super_boxer .... q | dark_peasant .... q | super_peasant .... q
 evil: shadow_walker .... q | exiled_sentinel .... q | mad_mechanic .... q | void_cultist .... q | tempest_lich .... q | death_bringer .... q | void_monarch .... q
@@ -25,19 +25,17 @@ secret_4: blackbeard .... q | samurai_giant .... q | ullr .... q | lady_red_jade
 good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
 
 
-## Focus (iter649 wild_west; BASE acbf43b7; designer A lasso alone, B deadeye+quick_draw)
-- wild_west.lasso 585d137b kept, D (3.03 m: big budget)
-- wild_west.deadeye 4a38a627 reverted by 0dd6eba4 (pairs 0-3); saved to output/redesign/iter-649/attempts/
-- wild_west.quick_draw e08312f6 kept, D
-- 2/3 kept, 76 done
+## Focus (iter650 wild_west; BASE 54b0652a; designer A deadeye attempt 2)
+- wild_west.deadeye cb835516 kept, D (attempt 2 after 649's revert)
+- 1/1 kept, 77 done; wild_west finished (7/7 D). No STOP (user waiver); Batch advanced to legacy_1
 
 ## Last scores
-roles: lasso, deadeye, quick_draw 3/3 PASS (filler all 3/3)
-cutouts: lasso, deadeye, quick_draw 3/3 PASS (filler all 3/3)
-pairs: lasso 3/3 margin 5 PASS; quick_draw 3/3 margin 6 PASS; deadeye 0/3 margin -3 FAIL
+roles: deadeye 3/3 PASS (filler all 3/3)
+cutouts: deadeye 3/3 PASS (filler all 3/3)
+pairs: deadeye 3/3 margin 9 PASS
 
 ## Notes for next iteration (max 5 lines)
 - Pilot units (styles/wood.ts, wood/good.ts) are D: never edit them in v12. USER (2026-12-04): keep going without stopping; step 8 writes no STOP, advance Batch and go on. User notes come first (Zeus "too feminine" was done in 644).
-- Next: wild_west.deadeye attempt 2 (its item Notes: toy-soldier read, rifle floating with empty hands), the last open unit of wild_west; then step 8 advances Batch to legacy_1. Told the user spooky.skeleton_archer read 0/3 as filler in 647; reopen only if asked.
-- Kit follow-ups: wheelbarrow crewApple pale stone; longship hulls interpenetrate; design-shots once drew the old look; da_vinci_tank ctx.crew pilot draws nothing; cannon ball / pumpkin / dynamite / lasso rope never seen leaving the hand in battle.png; captain's muzzle flash; gunslinger's revolverTwin muzzle 0.11 m off the pepperbox; lasso hwedge legs may not swing.
-- Craft judge 630-649 on D units (advice): blunderbuss ring-only gun; flintlock T-pose; captain's wheel hides head; skeleton archer's bow flat; reaper splits at waist; swordcaster chains thin; candlehead tomato; gunslinger guns like crutches; cactus four arms; lasso cord through the horse's neck.
+- Next: legacy_1 batch start (step 2: roles, decoys rewritten, forbidden looks for its 8 q units), then pick 4. Told the user spooky.skeleton_archer read 0/3 as filler in 647; reopen only if asked.
+- Kit follow-ups: wheelbarrow crewApple pale stone; longship hulls interpenetrate; design-shots once drew the old look; da_vinci_tank ctx.crew pilot draws nothing; cannon ball / pumpkin / dynamite / lasso rope never seen leaving the hand in battle.png; captain's muzzle flash; gunslinger revolverTwin 0.11 m off; deadeye flash 0.13-0.27 m off its drawn muzzle; lasso hwedge legs may not swing.
+- Craft judge 630-650 on D units (advice): gunslinger tube guns to the ankles (top fix twice); quick_draw revolver too small for a legend; lasso rope through rider and horse; cactus second glove buried; dynamite face blotches; skeleton archer's bow flat; reaper splits at waist; captain's wheel hides head.
