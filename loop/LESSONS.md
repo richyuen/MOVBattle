@@ -12,6 +12,7 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - design-shots reseeds Math.random before every spawn: a unit's pose no longer depends on the units drawn before it (pilot round 5 had a
   Chronomancer that lost to itself because the Glaive before it drew a different number of randoms).
 - design-shots skips units the style does not draw unless `--all`: designer renders never show the old look.
+- design-shots and design-checks take ids comma-separated (`a,b,c`): space-separated ids render the first only (630's before shots, redone from a BASE worktree since the designers were already writing).
 - `design-sheets.mjs cutouts` needs `--shots` as well as `--checks` (the colour figures come from the shots); without it it crashes on path.join (629).
 - Judges sometimes reply JSON with a brace missing: fix the bracket only, never a pick (629 pairs-3).
 - A design can't redraw what the game draws in flight: the catapult's missile and its landing ball are kit work (629.0: smooth pale stone under `?art`).
