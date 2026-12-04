@@ -35,13 +35,20 @@
   "farmer.potion_seller": "a fragile back-line thrower who lobs bubbling potions that burst on the enemy",
   "farmer.harvester": "a strong reaper who cuts wide swathes with a long scythe",
   "farmer.wheelbarrow": "a farmer who rams into the enemy at full speed pushing a loaded barrow",
-  "farmer.scarecrow": "the faction's legend: a haunted field guardian who sends flocks of crows at the enemy"
+  "farmer.scarecrow": "the faction's legend: a haunted field guardian who sends flocks of crows at the enemy",
+  "ancient.shield_bearer": "the cheapest wall: walks forward behind a huge body-tall shield, soaking blows and shoving, and barely hurts anyone",
+  "ancient.sarissa": "a cheap pikeman who keeps enemies at bay with a very long pike held level in both hands",
+  "ancient.hoplite": "a disciplined front-line soldier who stabs with a spear from behind a round shield",
+  "ancient.snake_archer": "a fragile back-line archer whose arrows poison the enemy",
+  "ancient.ballista": "a crewed siege engine that shoots huge bolts in a flat line from far away",
+  "ancient.minotaur": "a huge, costly beast-man who charges headlong into the enemy line and knocks men flying with his bare fists",
+  "ancient.zeus": "the faction's legend: a towering sky god who calls lightning down on the enemy from afar"
  },
  "decoys": [
   "a cavalry rider on a horse",
   "a gunner who fires a musket",
-  "an archer who shoots arrows from the back line",
   "a drummer who cheers allies on",
-  "a swordsman with a long blade"
+  "a healer who mends wounded allies",
+  "a thrower who hurls bombs that explode"
  ]
 }
