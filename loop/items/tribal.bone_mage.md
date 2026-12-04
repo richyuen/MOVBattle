@@ -4,3 +4,4 @@ Forbidden: a staff of lashed bones; an antlered skull headdress; the old faceted
 Last attempt:
 ## Attempts (iter | idea | a b c d | kept/reverted)
 ## Notes
+- Craft judge 632 on the old look: its antler staff is wider than the unit, its skull head floats at head height beside him.

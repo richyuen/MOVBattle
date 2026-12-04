@@ -4,3 +4,4 @@ Forbidden: a shaggy brown woolly coat; chunky curved ivory tusks hung from the f
 Last attempt:
 ## Attempts (iter | idea | a b c d | kept/reverted)
 ## Notes
+- Craft judge 632 on the old look: a slab tuft like a toupee; in battle the mammoths overlap so much tusks pass through neighbours. Team share was 0.09/0.00.
