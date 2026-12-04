@@ -42,13 +42,20 @@
   "ancient.snake_archer": "a fragile back-line archer whose arrows poison the enemy",
   "ancient.ballista": "a crewed siege engine that shoots huge bolts in a flat line from far away",
   "ancient.minotaur": "a huge, costly beast-man who charges headlong into the enemy line and knocks men flying with his bare fists",
-  "ancient.zeus": "the faction's legend: a towering sky god who calls lightning down on the enemy from afar"
+  "ancient.zeus": "the faction's legend: a towering sky god who calls lightning down on the enemy from afar",
+  "viking.headbutter": "a cheap brute with no weapon who charges in and knocks enemies flat with his head",
+  "viking.ice_archer": "a back-line archer whose arrows freeze enemies in place",
+  "viking.brawler": "a sturdy fighter who lunges in swinging an axe from behind a round shield",
+  "viking.berserker": "a wild, fragile fighter who leaps into the enemy and spins with an axe in each hand",
+  "viking.valkyrie": "a flying warrior who hovers over the fight and swoops down with two swords",
+  "viking.longship": "a war boat carried by its crew and hurled onto the enemy, the rowers jumping out to fight",
+  "viking.jarl": "the faction's leader: a huge, slow warlord who cleaves through crowds with a long two-handed axe"
  },
  "decoys": [
   "a cavalry rider on a horse",
   "a gunner who fires a musket",
-  "a drummer who cheers allies on",
   "a healer who mends wounded allies",
-  "a thrower who hurls bombs that explode"
+  "a siege engine that hurls heavy stones from far away",
+  "a pikeman who keeps enemies at bay with a very long pike"
  ]
 }
