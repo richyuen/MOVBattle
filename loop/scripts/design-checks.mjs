@@ -79,9 +79,19 @@ await page.evaluate(() => {
     pieceCache.set(m.uniqueId, pieces);
     return pieces;
   };
-  // detached: union pieces whose world boxes touch (inflated by pad); every group but the largest is reported
+  // detached: union pieces whose world boxes touch (inflated by pad); every group but the largest is reported.
+  // A unit whose figures the game moves apart on purpose (the longship's carriers and oarsmen, root.metadata longshipRig / longshipCrew)
+  // is checked one figure at a time: each such figure's meshes against each other, the rest of the unit on its own.
   H.detached = (u) => {
-    const ms = H.meshes(u); const boxes = [], names = [];
+    const md = u.body.root.metadata ?? {};
+    const actorRoots = [...(md.longshipRig?.carriers ?? []), ...(md.longshipCrew ?? []).map((c) => c.body)].map((b) => b?.root).filter(Boolean);
+    if (!actorRoots.length) return H.detachedIn(H.meshes(u));
+    const actorOf = (m) => { for (let n = m.parent; n; n = n.parent) { const i = actorRoots.indexOf(n); if (i >= 0) return i; } return -1; };
+    const parts = new Map(); for (const m of H.meshes(u)) { const k = actorOf(m); if (!parts.has(k)) parts.set(k, []); parts.get(k).push(m); }
+    return [...parts.values()].flatMap((ms) => H.detachedIn(ms));
+  };
+  H.detachedIn = (ms) => {
+    const boxes = [], names = [];
     for (const m of ms) {
       const w = m.computeWorldMatrix(true).m;
       for (const v of piecesOf(m)) {
