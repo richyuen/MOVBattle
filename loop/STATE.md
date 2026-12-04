@@ -1,5 +1,5 @@
 # Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 633   Batch: farmer   Consecutive empty: 0   Done: 28/139   Parked: 0
+Iteration: 634   Batch: farmer   Consecutive empty: 0   Done: 32/139   Parked: 0
 Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
 <!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
@@ -8,7 +8,7 @@ Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden 
 medieval: bard ++++ D | squire ++++ D | archer ++++ D | healer ++++ D | knight ++++ D | catapult ++++ D | king ++++ D
 dynasty: samurai ++++ D | firework_archer ++++ D | monk ++++ D | ninja ++++ D | dragon ++++ D | hwacha ++++ D | monkey_king ++++ D
 tribal: clubber ++++ D | protector ++++ D | spear_thrower ++++ D | stoner ++++ D | bone_mage ++++ D | chieftain ++++ D | mammoth ++++ D
-farmer: halfling .... o | farmer .... o | hay_baler .... o | potion_seller .... o | harvester .... o | wheelbarrow .... o | scarecrow .... o
+farmer: halfling ++++ D | farmer ++++ D | hay_baler ++++ D | potion_seller ++++ D | harvester .... o | wheelbarrow .... o | scarecrow .... o
 ancient: shield_bearer .... q | sarissa .... q | hoplite .... q | snake_archer .... q | ballista .... q | minotaur .... q | zeus .... q
 viking: headbutter .... q | ice_archer .... q | brawler .... q | berserker .... q | valkyrie .... q | longship .... q | jarl .... q
 renaissance: painter .... q | fencer .... q | balloon_archer .... q | musketeer .... q | halberd .... q | jouster .... q | da_vinci_tank .... q
@@ -24,19 +24,22 @@ secret_3: witch .... q | banshee .... q | necromancer .... q | solar_architect .
 secret_4: blackbeard .... q | samurai_giant .... q | ullr .... q | lady_red_jade .... q | sensei .... q | shogun .... q | tree_giant .... q | artemis .... q | ice_giant .... q
 good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
 
-## Focus (iter633 tribal; BASE 3f31e840; designer A mammoth alone, B bone_mage+chieftain)
-- tribal.mammoth 280c9615 kept, D (pairs 2-1, then 3-0 on fresh sheets: 5 of 6)
-- tribal.bone_mage a2091f64 kept, D
-- tribal.chieftain c358a0f3 kept, D
-- 3/3 kept, 3 done; tribal finished (7/7 D): STOP written for the user's sign-off; Batch advanced to farmer
+## Focus (iter634 farmer; BASE a3dcc193; designer A halfling+farmer, B hay_baler+potion_seller)
+- 634.0 a3dcc193: farmer roles and forbidden looks (7 units q -> o); the user waived the per-faction stop
+- farmer.halfling dde5991d kept, D
+- farmer.farmer fab191a8 kept, D
+- farmer.hay_baler e593c9d2 kept, D
+- farmer.potion_seller 65b031d6 kept, D
+- 4/4 kept, 4 done; farmer left: harvester, wheelbarrow (vehicle: one designer alone), scarecrow
 
 ## Last scores
-roles: mammoth, bone_mage, chieftain 3/3 PASS (filler all 3/3)
-cutouts: mammoth, bone_mage, chieftain 3/3 PASS (filler all 3/3)
-pairs: chieftain 3/3 margin 5 PASS; mammoth 2/3 margin 1 PASS; bone_mage 3/3 margin 6 PASS; pairs2: mammoth 3/3 margin 6 PASS
+roles: halfling, farmer, hay_baler, potion_seller 3/3 PASS (filler 3/3)
+cutouts: halfling, farmer, hay_baler 3/3, potion_seller 2/3 (swapped once with the old wheelbarrow) PASS
+pairs: halfling 3/3 margin 6 PASS; farmer 3/3 margin 6 PASS; hay_baler 3/3 margin 8 PASS; potion_seller 3/3 margin 8 PASS
 
 ## Notes for next iteration (max 5 lines)
 - The ten pilot units (pilot rounds 1-5, December 2026) are D and live in styles/wood.ts and wood/good.ts: never edit them in v12.
-- USER (2026-12-04, after signing off medieval, dynasty, tribal): keep going without stopping. Step 8 writes no STOP from now on: advance Batch and go on. Farmer starts with step 2 (roles, forbidden looks); its wheelbarrow is a vehicle: check linkedActorPresets for crew.
+- USER (2026-12-04, after signing off medieval, dynasty, tribal): keep going without stopping. Step 8 writes no STOP from now on: advance Batch and go on.
+- Next pick: wheelbarrow alone with designer A (vehicle, "measure the rig first"; no linkedActorPresets crew), harvester and scarecrow with designer B. Briefs should ask for an idea not used yet (630 monk and 634 halfling are both tumbler toys).
 - The stoner's flying rock is shape "stone", the 629.0 smooth catapult stone (0.5 m) whenever the catapult has a design: check it at his throw size in a render.
-- Craft judge 630-633 on D units (advice, not gates): samurai's hat hovers; ninja has loose red pegs at its feet; monk a grey spike at the right hip; protector shows a second disc at his side.
+- Craft judge 630-634 on D units (advice, not gates): samurai's hat hovers; ninja loose red pegs at its feet; monk a grey spike at the right hip; protector a second disc at his side.

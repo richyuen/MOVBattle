@@ -4,3 +4,4 @@ Forbidden: a plain curved scythe blade on a straight wooden snath; a wide-brimme
 Last attempt:
 ## Attempts (iter | idea | a b c d | kept/reverted)
 ## Notes
+- Craft judge 634 on the old look: the scythe blade is a huge flat dark slab with no edge; the shaft only loosely meets the hands.
