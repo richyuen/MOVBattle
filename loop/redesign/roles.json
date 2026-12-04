@@ -56,13 +56,20 @@
   "renaissance.musketeer": "a back-line gunner who fires a long musket, slow to reload",
   "renaissance.halberd": "a tall, sturdy soldier who chops and hooks enemies with an axe-headed polearm",
   "renaissance.jouster": "a costly armoured rider on a charging horse who skewers enemies with a long lance",
-  "renaissance.da_vinci_tank": "the faction's legend: a huge round armoured war machine that rolls in firing cannons in every direction"
+  "renaissance.da_vinci_tank": "the faction's legend: a huge round armoured war machine that rolls in firing cannons in every direction",
+  "pirate.flintlock": "a cheap, fragile gunner who shoots a small pistol from each hand",
+  "pirate.blunderbuss": "a sturdy gunner whose wide-mouthed gun blasts a spray of shot at close range",
+  "pirate.bomb_thrower": "a thrower who lobs lit bombs that explode among enemies",
+  "pirate.harpooner": "a tough fighter who fires a barbed spear on a rope and drags enemies to him",
+  "pirate.cannon": "a heavy gun on wheels, worked by a crewman, that fires iron balls a long way",
+  "pirate.captain": "a costly commander who slashes with a curved sword and fires a pistol from his other hand",
+  "pirate.pirate_queen": "the faction's legend: a fearsome leader who cuts through crowds with two curved swords"
  },
  "decoys": [
   "a healer who mends wounded allies",
-  "a siege engine that hurls heavy stones from far away",
-  "a brute who hurls bombs that explode",
   "a drummer who cheers allies on",
-  "a spearman who hides behind a big shield"
+  "a spearman who hides behind a big shield",
+  "an archer who shoots arrows from far away",
+  "a rider on a charging horse with a long lance"
  ]
 }
