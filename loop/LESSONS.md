@@ -15,6 +15,7 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - design-shots and design-checks take ids comma-separated (`a,b,c`): space-separated ids render the first only (630's before shots, redone from a BASE worktree since the designers were already writing).
 - design-shots framed a unit by its whole box: an aura ring on the ground or a pike held level made the old flag bearer, banner bearer and pike specks, flattering the new versions' pairs (651); 652.0 skips ground decals and counts width up to twice the height.
 - Designers share the worker's scratchpad: a 654 designer spliced an old design fragment (mid.ts) left there into a unit file. Keep no design code in the scratchpad; delete fragments when done.
+- A long level body (a beast, a log) is seen end-on in the front shot the judges see first: the 658 raptor's brass snout boss over upright legs read as a man hugging a drum. A beast must read head-on and in 3/4 too; tell its designer.
 - `design-sheets.mjs cutouts` needs `--shots` as well as `--checks` (the colour figures come from the shots); without it it crashes on path.join (629).
 - Judges sometimes reply JSON with a brace missing: fix the bracket only, never a pick (629 pairs-3).
 - A design can't redraw what the game draws in flight: the catapult's missile and its landing ball are kit work (629.0: smooth pale stone under `?art`).
