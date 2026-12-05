@@ -110,13 +110,23 @@
   "secret.ball_n_chain": "a big brute who spins a huge ball on a chain through the crowd",
   "secret.chu_ko_nu": "a crossbowman who fires bursts of bolts from a repeating crossbow",
   "secret.executioner": "a tall, heavy axeman who chops enemies down with a huge axe",
-  "secret.shouter": "a loud helper who bellows enemies off their feet with a mighty shout"
+  "secret.shouter": "a loud helper who bellows enemies off their feet with a mighty shout",
+  "secret.taekwondo": "a fast, fragile martial artist who leaps in with flying kicks",
+  "secret.raptor_rider": "a rider on a charging beast who spears enemies as it runs them down",
+  "secret.cheerleader": "a very fragile supporter who cheers nearby allies into fighting harder",
+  "secret.cupid": "a flying archer who hovers above the battle and shoots arrows down",
+  "secret.mace_spinner": "a sturdy armoured brawler who whirls round and round with a mace in each fist",
+  "secret.clams": "a fragile summoner who calls up a pack of little fighters to swarm the enemy",
+  "secret.present_elf": "a festive helper who unwraps gifts that turn into fresh allied soldiers",
+  "secret.ice_mage": "a fragile mage who throws ice to freeze enemies in place",
+  "secret.infernal_whip": "a fiery fighter who lashes enemies with a burning whip and sets them alight",
+  "secret.bank_robbers": "a pair of crooks who carry a heavy safe between them and fire bursts of pistol shots"
  },
  "decoys": [
-  "a healer who mends wounded allies",
-  "a drummer who cheers allies on",
   "a crewed cannon that fires heavy iron balls",
-  "a mounted knight who charges with a lance",
-  "a spearman who hides behind a big shield"
+  "a spearman who hides behind a big shield",
+  "a giant who stomps enemies flat",
+  "a builder who raises walls to block the enemy",
+  "a miner who digs under the enemy lines"
  ]
 }
