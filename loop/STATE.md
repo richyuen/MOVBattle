@@ -1,5 +1,5 @@
 # Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 671   Batch: secret_4   Consecutive empty: 0   Done: 134/139   Parked: 0
+Iteration: 672   Batch: secret_4   Consecutive empty: 0   Done: 137/139   Parked: 0
 Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
 <!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
 Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
@@ -21,23 +21,22 @@ evil: shadow_walker ++++ D | exiled_sentinel ++++ D | mad_mechanic ++++ D | void
 secret_1: ballooner ++++ D | bomb_on_a_stick ++++ D | fan_bearer ++++ D | raptor ++++ D | the_teacher ++++ D | jester ++++ D | ball_n_chain ++++ D | chu_ko_nu ++++ D | executioner ++++ D | shouter ++++ D
 secret_2: taekwondo ++++ D | raptor_rider ++++ D | cheerleader ++++ D | cupid ++++ D | mace_spinner ++++ D | clams ++++ D | present_elf ++++ D | ice_mage ++++ D | infernal_whip ++++ D | bank_robbers ++++ D
 secret_3: witch ++++ D | banshee ++++ D | necromancer ++++ D | solar_architect ++++ D | wheelbarrow_dragon ++++ D | skeleton_giant ++++ D | bomb_cannon ++++ D | cavalry ++++ D | vlad ++++ D | gatling_gun ++++ D
-secret_4: blackbeard .... o | samurai_giant .... o | ullr .... o | lady_red_jade ++++ D | sensei ++++ D | shogun ++++ D | tree_giant .... o | artemis ++++ D | ice_giant .... o
+secret_4: blackbeard ++++ D | samurai_giant ++++ D | ullr ++++ D | lady_red_jade ++++ D | sensei ++++ D | shogun ++++ D | tree_giant .... o | artemis ++++ D | ice_giant .... o
 good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
 
 
-## Focus (iter671 secret_4; BASE a3ea0eeb; designer A shogun+lady_red_jade, B sensei+artemis)
-- 671.0 secret_4 roles and forbidden looks
-- secret.shogun a5635f3e kept, D; secret.lady_red_jade 016e1df4 kept, D
-- secret.sensei 6556cc90 kept, D; secret.artemis ba64a19c kept, D
-- 4/4 kept, 134 done
+## Focus (iter672 secret_4; BASE 32fc3a3a; designer A blackbeard+ullr, B samurai_giant)
+- secret.blackbeard ead1c71b kept, D; secret.ullr 849d3e29 kept, D
+- secret.samurai_giant 71b42f46 kept, D
+- 3/3 kept, 137 done
 
 ## Last scores
-roles: sensei 3/3 PASS; lady_red_jade 3/3 PASS; shogun 3/3 PASS; artemis 3/3 PASS (filler: ullr 1/3 taken for decoys; samurai_giant 2/3 taken for lady_red_jade; rest 3/3)
-cutouts: sensei 3/3 PASS; lady_red_jade 3/3 PASS; shogun 3/3 PASS; artemis 3/3 PASS (filler all 3/3)
-pairs: shogun 3/3 margin 6 PASS; lady_red_jade 3/3 margin 8 PASS; sensei 3/3 margin 6 PASS; artemis 3/3 margin 9 PASS
+roles: samurai_giant 2/3 taken for: secret.shogun PASS; blackbeard 3/3 PASS; ullr 3/3 PASS (filler: shogun 2/3 taken for samurai_giant; tree_giant 1/3 and ice_giant 1/3 taken for each other, game's own look; rest 3/3)
+cutouts: samurai_giant 3/3 PASS; blackbeard 3/3 PASS; ullr 3/3 PASS (filler all 3/3)
+pairs: ullr 3/3 margin 6 PASS; samurai_giant 3/3 margin 5 PASS; blackbeard 3/3 margin 6 PASS
 
 ## Notes for next iteration (max 5 lines)
 - Pilot units (styles/wood.ts, wood/good.ts) are D: never edit them in v12. USER (2026-12-04): keep going without stopping; step 8 writes no STOP, advance Batch and go on. User notes come first (Zeus "too feminine" was done in 644).
-- Next: blackbeard (scale 1.95 stretched rig) and ullr (humanoid; see its Notes: the game's one read 1/3) could pair; samurai_giant, tree_giant and ice_giant are giant rigs (scale 2.45-2.85, stretched limbs): one designer alone each, "measure the rig first"; make them read as giants in the line-up. After secret_4 the next batch is good (all D): write the loop's end, not a new batch.
+- Next: tree_giant and ice_giant, the last two units: giant rigs, one designer alone each, "measure the rig first"; their roles must not read alike (the game's two were taken for each other 672); ice_giant must read as the biggest (sizes 672: samurai_giant 4.05, tree_giant 4.08, ice_giant 3.14). Setting any `proportions` drops a giant's default rig (samurai_giant 672): tell the designers. After secret_4 the next batch is good (all D): write the loop's end into STOP, not a new batch.
 - Kit follow-ups: witch floats about half a metre above her shadow (666, 668, 670); artemis's and cupid's bow node points the shot at the ground in idle (nocked arrows hang down); clams' clamThrown critters keep googly eyes (664); mace_spinner maces hidden by a watcher in the unit file (663); shouter's neck node turns the head ~70 degrees (660); mad_mechanic has no game bomb node (656); chariot rig parts never move (653); tank turret never turns (654); thor's hammer on the ground (654); barrel_roller lumps; wheelbarrow crewApple; longship hulls; da_vinci_tank pilot.
-- Craft judge 630-671 on D units (advice): shogun's rack swords through his head; sensei's abacus through arms and chest; artemis's fan hub off-centre; lady_red_jade's sword loosely held; wheelbarrow_dragon's barrow beside the driver; vlad no bigger than a peasant; bomb_cannon bandsman not at the mouthpiece; gatling grinder has no crank; cavalry rider's leg a black slab from behind.
+- Craft judge 630-672 on D units (advice): blackbeard's cutlass across his face; ullr's hatchets read as ice shards; samurai_giant's sword in front of his face, barely taller than men; shogun's rack swords through his head; sensei's abacus through arms and chest; artemis's fan hub off-centre; lady_red_jade's sword a hairline; wheelbarrow_dragon's barrow beside the driver; vlad no bigger than a peasant.
