@@ -130,13 +130,22 @@
   "secret.bomb_cannon": "a crewed cannon that lobs pairs of bombs that burst among the enemy",
   "secret.cavalry": "an expensive mounted knight who charges with a lance and rams through the enemy line",
   "secret.vlad": "a huge brute who hooks enemies with a long spear and drags them in close",
-  "secret.gatling_gun": "a crewed rapid-fire gun that sprays long bursts of shots"
+  "secret.gatling_gun": "a crewed rapid-fire gun that sprays long bursts of shots",
+  "secret.blackbeard": "a towering pirate captain who swings heavy weapons and knocks whole crowds flying",
+  "secret.samurai_giant": "a towering giant warrior who cleaves with a huge sword and slams the ground",
+  "secret.ullr": "a frost hunter who hurls volleys of weapons from long range that freeze enemies solid",
+  "secret.lady_red_jade": "a deadly duelist who leaps through the air onto enemies and cuts them down",
+  "secret.sensei": "a fragile master who flings a storm of throwing stars",
+  "secret.shogun": "a master swordsman who blocks every blow and strikes straight back",
+  "secret.tree_giant": "a colossal giant who sweeps whole crowds of enemies aside with huge swats",
+  "secret.artemis": "a legendary archer who looses great volleys of arrows that rain down on the enemy",
+  "secret.ice_giant": "the biggest giant of all, who freezes enemies and smashes them with huge fists"
  },
  "decoys": [
-  "an archer who shoots flaming arrows from the back line",
-  "a healer who mends wounded allies",
-  "a builder who raises walls to block the enemy",
-  "a miner who digs under the enemy lines",
-  "a thief who sneaks up and steals enemy weapons"
+  "a cook who feeds nearby allies to heal them",
+  "a drummer who makes nearby allies march faster",
+  "a sapper who plants bombs and runs away",
+  "a beekeeper who throws swarms of bees",
+  "a builder who raises walls to block the enemy"
  ]
 }
