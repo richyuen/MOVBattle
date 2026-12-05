@@ -100,13 +100,23 @@
   "evil.void_cultist": "a cult zealot who bludgeons enemies with a heavy mace",
   "evil.tempest_lich": "a fragile undead storm mage who hovers and blasts enemies with lightning and gusts",
   "evil.death_bringer": "a costly reaper who whirls through the enemy with two curved blades",
-  "evil.void_monarch": "a hugely costly dark king who cleaves enemies with a great sword"
+  "evil.void_monarch": "a hugely costly dark king who cleaves enemies with a great sword",
+  "secret.ballooner": "a very cheap flyer who floats over the battle on a balloon and hooks enemies up into the air",
+  "secret.bomb_on_a_stick": "a cheap brawler who swings a lit bomb tied to a long pole into the enemy",
+  "secret.fan_bearer": "a cheap, fragile helper who blows enemies back with a giant fan",
+  "secret.raptor": "a cheap, fast beast that charges and bowls enemies over",
+  "secret.the_teacher": "a cheap sword master who parries blows and strikes back with a long thin blade",
+  "secret.jester": "a fast, very fragile prankster who dodges about and stabs with daggers",
+  "secret.ball_n_chain": "a big brute who spins a huge ball on a chain through the crowd",
+  "secret.chu_ko_nu": "a crossbowman who fires bursts of bolts from a repeating crossbow",
+  "secret.executioner": "a tall, heavy axeman who chops enemies down with a huge axe",
+  "secret.shouter": "a loud helper who bellows enemies off their feet with a mighty shout"
  },
  "decoys": [
-  "a cheap archer who shoots arrows from the back line",
   "a healer who mends wounded allies",
   "a drummer who cheers allies on",
-  "a cheap peasant who jabs enemies with a pitchfork",
-  "a crewed cannon that fires heavy iron balls"
+  "a crewed cannon that fires heavy iron balls",
+  "a mounted knight who charges with a lance",
+  "a spearman who hides behind a big shield"
  ]
 }
