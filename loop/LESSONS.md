@@ -9,6 +9,7 @@ Read at step 1; merge near cap. Earlier loops' lessons (renderer, capture): loop
 - Three judges is a small panel: a unit that flips on a 2-1 between iterations is judged again with three fresh judges before acting on it.
 
 ## Renders and scripts
+- 662: design-checks now measures every linked actor of a unit (a mount and its rider, a safe and its carriers); before it saw only the spawned one (the raptor rider's cockerel was missing from budget, team and cut-out).
 - design-shots reseeds Math.random before every spawn: a unit's pose no longer depends on the units drawn before it (pilot round 5 had a
   Chronomancer that lost to itself because the Glaive before it drew a different number of randoms).
 - design-shots skips units the style does not draw unless `--all`: designer renders never show the old look.
