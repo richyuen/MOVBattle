@@ -16,7 +16,7 @@ A unit is judged in four layers. The first two are pass gates, the third decides
 "Better than TABS" is not a test. The user decides it, per faction, from screenshots or play.
 
 ## Running it
-The scripts start their own game server when none runs (`loop/scripts/lib/designServer.mjs`). Styles load with `?art=<file in web/src/units/redesign/styles/>`; `none` is the game as it is.
+The scripts start their own game server when none runs (`loop/scripts/lib/designServer.mjs`). Styles load with `?art=<file in web/src/units/redesign/styles/>`; wood is the default and `none` is the old look.
 
 ```
 node loop/scripts/design-shots.mjs  <style> output/redesign/<run>/shots  <ids>          # front_/back_ per unit, line-ups, battle

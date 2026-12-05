@@ -1,7 +1,7 @@
 // Automatic design checks for the redesign loop (loop/redesign/CRITIC.md). No reference images: every number comes from our own renders.
 //
 //   node loop/scripts/design-checks.mjs --style wood --units id,id,... [--out output/redesign/<name>] [--url http://localhost:5173/MOVBattle/]
-//   --style none measures the game as it is (no ?art=).
+//   --style none measures the old look (?art=none).
 //
 // Starts its own game server when none runs (lib/designServer.mjs). Writes <out>/checks.json and <out>/silhouettes.png, and prints a table.
 // Per unit:
@@ -43,7 +43,7 @@ await page.addInitScript(() => {
   Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 });
 await page.routeWebSocket(/.*/, () => {});
-await page.goto(style === "none" ? url : `${url}?art=${style}`, { waitUntil: "load", timeout: 120000 });
+await page.goto(`${url}?art=${style}`, { waitUntil: "load", timeout: 120000 });
 await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 120000 });
 const styleName = await page.evaluate(() => window.artReady);
 if (style !== "none" && !styleName) { console.error(`style "${style}" did not load`); process.exit(2); }

@@ -49,9 +49,9 @@ export interface ArtStyle {
 const loaders = import.meta.glob<{ default: ArtStyle }>("./styles/*.ts");
 let active: ArtStyle | null = null;
 
-/** Art-direction mock-ups: `?art=<file in styles/>` swaps in that style for the units it draws. Off by default. */
+/** The art style: Turned wood (`styles/wood.ts`) by default; `?art=<file in styles/>` picks another, `?art=none` draws the old look. */
 export async function loadArtStyle(): Promise<string | null> {
-  const id = new URLSearchParams(location.search).get("art");
+  const id = new URLSearchParams(location.search).get("art") ?? "wood";
   const loader = id ? loaders[`./styles/${id}.ts`] : undefined;
   if (loader) active = (await loader()).default;
   return active?.name ?? null;
