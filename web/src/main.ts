@@ -3854,6 +3854,25 @@ const gameApi = {
       hazards: activeMapInstance.hazards.map((h) => h.kind),
     };
   },
+  // Map redesign (loop/scripts/map-shots.mjs): everything of the loaded map the battle reads, rounded, and its ground height on a 2 m grid,
+  // so the same map under two map styles can be shown to keep one layout.
+  describeMapLayout: () => {
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    const zone = (z: { team: number; center: Vector3; size: Vector3 }) => ({ team: z.team, x: r(z.center.x), z: r(z.center.z), w: r(z.size.x), d: r(z.size.z) });
+    const shape = (o: { center: Vector3 } & ({ halfX: number; halfZ: number } | { radius: number })) =>
+      "radius" in o ? { x: r(o.center.x), z: r(o.center.z), radius: r(o.radius) } : { x: r(o.center.x), z: r(o.center.z), halfX: r(o.halfX), halfZ: r(o.halfZ) };
+    const height: number[] = [];
+    const field = activeMapInstance.height;
+    if (field) for (let x = -80; x <= 80; x += 2) for (let z = -60; z <= 60; z += 2) height.push(r(field(x, z)));
+    return {
+      id: activeMapInstance.id,
+      zones: activeMapInstance.zones.map(zone),
+      placementZones: (activeMapInstance.placementZones ?? []).map(zone),
+      obstacles: activeMapInstance.obstacles.map((o) => ({ type: o.type, ...shape(o) })),
+      hazards: activeMapInstance.hazards.map((h) => ({ kind: h.kind, ...shape(h) })),
+      height,
+    };
+  },
   // Units of a team standing in a hazard (water, void, pit) or dead from one: a map whose men walk into its own water fails criterion c.
   countUnitsInHazards: (team: number) => countAliveUnitsInHazards(team),
   // Loop v10 stages phase (loop/scripts/capture-world.mjs): load one stage and report what the game made of it.

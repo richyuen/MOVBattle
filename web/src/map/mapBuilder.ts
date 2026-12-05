@@ -7,6 +7,7 @@ import type { HazardKind, HazardRegion } from "./hazards";
 import { TABS_MAPS, type TabsMapId } from "./tabsMaps";
 import { markStatic, type HeightField } from "./terrain";
 import { TABS_MAP_BUILDERS } from "./tabs";
+import { dressMap } from "./redesign/kit";
 
 const MAP_WIDTH = 160;  // full X extent (placement/navigation bounds)
 const MAP_DEPTH = 120;  // full Z extent (placement/navigation bounds)
@@ -3512,10 +3513,10 @@ const battleMapEntries: Array<[BattleMapId, BattleMapDefinition]> = [
     return [id, {
       id,
       displayName: entry.title,
-      build: (scene: Scene) => trackMapBuild(scene, id, entry.title, () => {
+      build: (scene: Scene) => trackMapBuild(scene, id, entry.title, () => dressMap(scene, key, () => {
         const own = TABS_MAP_BUILDERS[key];
         return own ? own(scene, () => buildBaseMap(scene, entry.base as BattleMapId)) : buildBaseMap(scene, entry.base as BattleMapId);
-      }),
+      })),
     }] as [BattleMapId, BattleMapDefinition];
   }),
 ];
