@@ -93,13 +93,20 @@
   "legacy.tank": "a colossal crewed war machine that fires huge exploding shells",
   "legacy.super_boxer": "a hugely costly champion boxer who rushes in and punches at blinding speed",
   "legacy.dark_peasant": "a dark sorcerer who summons shadow creatures and drives enemies back in terror",
-  "legacy.super_peasant": "a flying hero who rockets into the enemy with devastating punches"
+  "legacy.super_peasant": "a flying hero who rockets into the enemy with devastating punches",
+  "evil.shadow_walker": "a cheap, fragile shadow assassin who blinks through space to stab with a dagger",
+  "evil.exiled_sentinel": "a cheap, sturdy guard who holds the line behind a towering shield and cuts with a sword",
+  "evil.mad_mechanic": "a tinkerer who lobs bombs at enemies from close range",
+  "evil.void_cultist": "a cult zealot who bludgeons enemies with a heavy mace",
+  "evil.tempest_lich": "a fragile undead storm mage who hovers and blasts enemies with lightning and gusts",
+  "evil.death_bringer": "a costly reaper who whirls through the enemy with two curved blades",
+  "evil.void_monarch": "a hugely costly dark king who cleaves enemies with a great sword"
  },
  "decoys": [
   "a cheap archer who shoots arrows from the back line",
-  "a spearman who hides behind a big shield",
   "a healer who mends wounded allies",
   "a drummer who cheers allies on",
-  "a cheap peasant who jabs enemies with a pitchfork"
+  "a cheap peasant who jabs enemies with a pitchfork",
+  "a crewed cannon that fires heavy iron balls"
  ]
 }
