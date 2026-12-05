@@ -4,6 +4,7 @@ import { getMaterialFactory } from "./materialFactory";
 import { VAMPIRE_BAT_NODE, VAMPIRE_BAT_WING, vampireBatBeat } from "./spookyDress";
 import { RAPTOR_MOUTH } from "./raptorBody";
 import { ChainWhip, SpinnerMaces } from "./secretDress";
+import { activeDesign } from "./redesign/kit";
 
 /*
  * [S] spin while firing (330; card Characteristics "During battle, the machine spins around, launching cannonballs from the cannons"; renaissance.da_vinci_tank.jpg).
@@ -3162,6 +3163,8 @@ export class RuntimeUnit {
         new ChainWhip(scene, this.body.rightHand, height, facing),
         new ChainWhip(scene, this.body.leftHand, height, facing, -1),
       ];
+      // An ?art design draws its own whip (redesign/kit.ts): the chain still runs the lash's timing, unseen
+      if (activeDesign(this.definition.id)) for (const whip of this._chainWhips) for (const m of whip.meshes) m.layerMask = 0;
       return;
     }
     for (const whip of this._chainWhips) whip.step(dt);
