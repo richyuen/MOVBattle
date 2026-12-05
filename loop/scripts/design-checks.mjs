@@ -55,7 +55,9 @@ await page.evaluate(() => {
   const H = (window.__dc = {});
   H.unit = () => window.game.listLiveUnits()[0];
   H.built = null;
-  H.meshes = (u) => u.body.root.getChildMeshes(false).filter((m) => m.layerMask !== 0 && m.isEnabled() && m.isVisible && m.getTotalVertices() > 0 && (!H.built || H.built.has(m.uniqueId)));
+  // A unit made of linked actors (a mount and its rider, a safe and its carriers) is every actor of its group, not only the one spawned.
+  H.figures = (u) => { let top = u; while (top._linkedParent) top = top._linkedParent; const out = [top]; for (let i = 0; i < out.length; i++) for (const c of out[i]._linkedChildren ?? []) if (!out.includes(c)) out.push(c); if (!out.includes(u)) out.push(u); return out; };
+  H.meshes = (u) => H.figures(u).flatMap((f) => f.body.root.getChildMeshes(false)).filter((m) => m.layerMask !== 0 && m.isEnabled() && m.isVisible && m.getTotalVertices() > 0 && (!H.built || H.built.has(m.uniqueId)));
   H.remember = (u) => { H.built = null; H.built = new Set(H.meshes(u).map((m) => m.uniqueId)); };
   H.bounds = (ms) => {
     let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -84,7 +86,8 @@ await page.evaluate(() => {
   // is checked one figure at a time: each such figure's meshes against each other, the rest of the unit on its own.
   H.detached = (u) => {
     const md = u.body.root.metadata ?? {};
-    const actorRoots = [...(md.longshipRig?.carriers ?? []), ...(md.longshipCrew ?? []).map((c) => c.body)].map((b) => b?.root).filter(Boolean);
+    const figs = H.figures(u);
+    const actorRoots = [...(md.longshipRig?.carriers ?? []), ...(md.longshipCrew ?? []).map((c) => c.body), ...(figs.length > 1 ? figs.map((f) => f.body) : [])].map((b) => b?.root).filter(Boolean);
     if (!actorRoots.length) return H.detachedIn(H.meshes(u));
     const actorOf = (m) => { for (let n = m.parent; n; n = n.parent) { const i = actorRoots.indexOf(n); if (i >= 0) return i; } return -1; };
     const parts = new Map(); for (const m of H.meshes(u)) { const k = actorOf(m); if (!parts.has(k)) parts.set(k, []); parts.get(k).push(m); }
