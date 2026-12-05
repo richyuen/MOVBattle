@@ -120,13 +120,23 @@
   "secret.present_elf": "a festive helper who unwraps gifts that turn into fresh allied soldiers",
   "secret.ice_mage": "a fragile mage who throws ice to freeze enemies in place",
   "secret.infernal_whip": "a fiery fighter who lashes enemies with a burning whip and sets them alight",
-  "secret.bank_robbers": "a pair of crooks who carry a heavy safe between them and fire bursts of pistol shots"
+  "secret.bank_robbers": "a pair of crooks who carry a heavy safe between them and fire bursts of pistol shots",
+  "secret.witch": "a fragile spellcaster who conjures short-lived copies of herself to join the fight",
+  "secret.banshee": "a flying spirit that swoops over enemies and terrifies them into running away",
+  "secret.necromancer": "a dark summoner who raises skeleton warriors and brings fallen allies back to life",
+  "secret.solar_architect": "a holy mage who calls blasts of sunlight down from the sky onto enemies",
+  "secret.wheelbarrow_dragon": "a driver who rams a fire-breathing cart through enemies, scattering them and setting them alight",
+  "secret.skeleton_giant": "a towering giant who slams the ground to crush every enemy around him",
+  "secret.bomb_cannon": "a crewed cannon that lobs pairs of bombs that burst among the enemy",
+  "secret.cavalry": "an expensive mounted knight who charges with a lance and rams through the enemy line",
+  "secret.vlad": "a huge brute who hooks enemies with a long spear and drags them in close",
+  "secret.gatling_gun": "a crewed rapid-fire gun that sprays long bursts of shots"
  },
  "decoys": [
-  "a crewed cannon that fires heavy iron balls",
-  "a spearman who hides behind a big shield",
-  "a giant who stomps enemies flat",
+  "an archer who shoots flaming arrows from the back line",
+  "a healer who mends wounded allies",
   "a builder who raises walls to block the enemy",
-  "a miner who digs under the enemy lines"
+  "a miner who digs under the enemy lines",
+  "a thief who sneaks up and steals enemy weapons"
  ]
 }
