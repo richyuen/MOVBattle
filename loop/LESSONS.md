@@ -29,4 +29,6 @@ Read at step 1; merge near cap. The unit loop's lessons are archived in loop/arc
 - The pink vertical line at a field's centre is the game's placement border guide (kit.ts keeps guides on purpose; the old look shows it
   too): not a bug. Placement zones often reach past an island's rim: a board, apron or skirt under the whole zone reads better (675).
 - A big map seen whole from far up goes hazy: pair judges dropped a pastel version for the old one's crisp, contrasty terraces (676).
+- Designers reading finished maps reuse their ideas (680's spooky_1 took medieval_2's chessmen): briefs list the toy ideas already taken.
 - Designers drift a little off the clean-room read list (679 opened styles/wood.ts and hazards.ts): harmless glue so far; watch reports.
+- Night floors in team colours cost legibility: legacy's navy skirt and spooky_1's navy checks hid the blue army; legacy went 2-1 before 3/3 (680).
