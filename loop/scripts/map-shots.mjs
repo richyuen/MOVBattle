@@ -123,6 +123,23 @@ async function openMap(map) {
   return { page, layout };
 }
 
+/** The low ground camera: the old framing (r*0.42 from the target, alpha -PI/2+0.35, beta 1.38), pulled in toward the target until the camera
+ * stands clear of every collider and its first 3/4 of sight line to the target crosses none, so it is never inside a wall or behind a facade */
+function groundView(layout, target, r) {
+  const a = -Math.PI / 2 + 0.35, sb = Math.sin(1.38);
+  const inside = (x, z, m) => layout.obstacles.some((o) => o.type === "box"
+    ? Math.abs(x - o.x) < o.halfX + m && Math.abs(z - o.z) < o.halfZ + m
+    : Math.hypot(x - o.x, z - o.z) < o.radius + m);
+  for (let f = 0.42; f > 0.1; f -= 0.02) {
+    const d = r * f, cx = target.x + d * Math.cos(a) * sb, cz = target.z + d * Math.sin(a) * sb;
+    let clear = !inside(cx, cz, 1.5);
+    const n = Math.ceil(d / 0.5);
+    for (let i = 1; clear && i <= n * 0.75; i++) clear = !inside(cx + (target.x - cx) * (i / n), cz + (target.z - cz) * (i / n), 0.3);
+    if (clear) return { target, distance: d };
+  }
+  return { target, distance: r * 0.42 };
+}
+
 /** A fixed battle: a block of each unit per side near the front of each team's zone nearest the middle, run 15 s; returns its hit log */
 function fight(page, zones) {
   return page.evaluate(({ zones, units }) => {
@@ -169,7 +186,8 @@ try {
     const framed = await page.evaluate(() => window.game.frameMapThumbnail());
     await shot("overview");
     const t = framed.target;
-    await page.evaluate(({ t, r }) => window.game.frameCamera({ x: t.x, y: t.y + 1.5, z: t.z - r * 0.2 }, r * 0.42, -Math.PI / 2 + 0.35, 1.38, 400), { t, r: framed.radius });
+    const g = groundView(layout, { x: t.x, y: t.y + 1.5, z: t.z - framed.radius * 0.2 }, framed.radius);
+    await page.evaluate(({ c, d }) => window.game.frameCamera(c, d, -Math.PI / 2 + 0.35, 1.38, 400), { c: g.target, d: g.distance });
     await shot("ground");
     await fight(page, zonesOf(layout));
     await page.evaluate(({ t, r }) => window.game.frameCamera({ x: t.x, y: t.y + 1, z: t.z }, r * 0.5, -Math.PI / 2 + 0.25, 1.05, 400), { t, r: framed.radius });
