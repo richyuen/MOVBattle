@@ -1,11 +1,11 @@
 # Loop state (v13: map redesign as Turned wood toy dioramas, one batch at a time; procedure loop/ITERATE.md)
-Iteration: 673   Batch: tribal   Consecutive empty: 0   Done: 3/29   Parked: 0
+Iteration: 674   Batch: farmer   Consecutive empty: 0   Done: 6/29   Parked: 0
 Batches, in order: tribal, farmer, ancient, north, east, night, fantasy, sim_a, sim_b
 <!-- Marks per a checks, b setting, c match, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked. -->
 
 ## Scoreboard
 pilot: medieval_1 ++++ D | pirate ++++ D | spooky_2 ++++ D
-tribal: tribal_1 .... q | tribal_2 .... q | tribal_sandbox .... q
+tribal: tribal_1 ++++ D | tribal_2 ++++ D | tribal_sandbox ++++ D
 farmer: farmer_1 .... q | farmer_2 .... q | farmer_snow .... q
 ancient: ancient_1 .... q | ancient_2 .... q | ancient_sandbox .... q
 north: viking .... q | viking_sandbox .... q | medieval_2 .... q
@@ -16,13 +16,17 @@ sim_a: bridge .... q | hill .... q | corridor .... q
 sim_b: defend_the_castle .... q | high_ground .... q | low_ground .... q
 
 ## Focus
-- (none yet: v13 starts at iteration 674)
+- 674: BASE 596a3788; tribal_1 (A) df428837 kept, tribal_2 (B) 6c877a6f kept, tribal_sandbox (C) c801abc1 kept. Tribal batch done; Batch -> farmer.
 
 ## Last scores
-- pilot (Dec 2026): the user signed off all three by eye; layer 1 passed (same layout and battle, 22-30 meshes, 117k-360k triangles)
+- settings: tribal_2 3/3 PASS, tribal_1 3/3 PASS, tribal_sandbox 3/3 PASS (filler pilot 3/3)
+- match: tribal_2 3/3 PASS, tribal_1 3/3 PASS, tribal_sandbox 3/3 PASS (filler pilot 3/3)
+- pairs: tribal_1 3/3 margin 6 PASS, tribal_sandbox 3/3 margin 6 PASS, tribal_2 3/3 margin 6 PASS
+- checks: tribal_1 29 meshes 470k tris, tribal_2 30 meshes 281k, tribal_sandbox 22 meshes 347k; all same layout and battle
 
 ## Notes for next iteration (max 5 lines)
-- The pilot's look, signed off by the user: glossy and vivid (SetShop.paint's SATURATE and GLOSS), sky-blue painted backdrops by day; night maps keep the old Spooky 2 palette (deep indigo, glowing lavender fog, magenta grave lights, orange pumpkins).
-- Wood maps are behind ?mapart=wood until the user makes them the default, so step 7's thumbnails wait until then.
-- The baseline battle (output/maps/baseline, 15 s) lands 30-83 hits on every map but dynasty (0: its zones are 58 m apart across canals), so dynasty's gate a rests on the layout alone; give its fight a closer start before judging it.
-- spooky_1 is Medieval 1's two plateaus at night: its designer may borrow medieval_1.ts and spooky_2.ts. The sim_* maps share simKit.ts (grid blocks in haze): one toy idea for the family (a drafting table?), varied per map.
+- Pilot look (user-signed): glossy and vivid, sky-blue backdrops by day; night maps keep the old Spooky 2 palette. Wood stays behind ?mapart=wood, so step 7 thumbnails wait (skipped for tribal at 674).
+- Kit check first at 675: the craft judge saw a thin pink vertical line at the field centre in tribal_1 and tribal_2 overviews (a sliver in tribal_2's ground shot). Find whether kit.ts or map-shots leaks a marker; fix as loop(675.0) if so.
+- Dynasty's baseline battle lands 0 hits (zones 58 m apart): its gate a rests on the layout alone; give its fight a closer start before judging it.
+- spooky_1 may borrow medieval_1.ts and spooky_2.ts. sim_* share simKit.ts: one toy idea for the family (a drafting table?), varied per map.
+- 674 removed the stale v12 STOP (older than the v13 rules); helpers asked for by designers: along() (tribal_1 + spooky_2), xf() (tribal_2 + pirate) - promotable to set.ts.

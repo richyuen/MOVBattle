@@ -24,3 +24,5 @@ Read at step 1; merge near cap. The unit loop's lessons are archived in loop/arc
 - The user wants maps glossy and vivid, and liked the old Spooky 2 palette better than a muted plum one: night maps stay deep indigo with
   glowing accents. A saturated mid-blue ground fights the blue army: keep a night ground dark navy.
 - Rails, kerbs and fences inside the walkable area are drawn through by units: keep them just outside it or knee-high.
+- Three designers rendering at once made each map-shots run take ~10 min (674): designers iterate only 2-3 times. Keep the field's
+  middle calm in value (no busy rake lines or dark decals) so both armies read: the craft judge flagged both on the tribal maps.
