@@ -26,3 +26,5 @@ Read at step 1; merge near cap. The unit loop's lessons are archived in loop/arc
 - Rails, kerbs and fences inside the walkable area are drawn through by units: keep them just outside it or knee-high.
 - Three designers rendering at once made each map-shots run take ~10 min (674): designers iterate only 2-3 times. Keep the field's
   middle calm in value (no busy rake lines or dark decals) so both armies read: the craft judge flagged both on the tribal maps.
+- The pink vertical line at a field's centre is the game's placement border guide (kit.ts keeps guides on purpose; the old look shows it
+  too): not a bug. Placement zones often reach past an island's rim: a board, apron or skirt under the whole zone reads better (675).
