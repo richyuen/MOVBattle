@@ -1,7 +1,7 @@
-// Enforces the context budget of the improvement loop's memory files (loop v12: unit redesign).
+// Enforces the context budget of the improvement loop's memory files (loop v13: map redesign).
 //   node loop/scripts/budget.mjs
-// Exit 1 if any capped file is missing or over its cap, an item file is over its cap, roles.json is not valid, or the batch named on
-// STATE's Batch line has no open or queued unit left. Caps are bytes.
+// Exit 1 if any capped file is missing or over its cap, an item file is over its cap, settings.json is not valid, or the batch named on
+// STATE's Batch line has no open or queued map left. Caps are bytes.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,13 +11,13 @@ const CAPS = {
   "loop/ITERATE.md": 14_000,
   "loop/STATE.md": 8_000,
   "loop/LESSONS.md": 8_000,
-  "loop/redesign/CRITIC.md": 14_000,
-  "loop/redesign/DESIGNER.md": 9_000,
+  "loop/maps/CRITIC.md": 12_000,
+  "loop/maps/DESIGNER.md": 9_000,
 };
-const ITEM_CAP = 2_000;
+const ITEM_CAP = 1_500;
 // What one iteration reads: ITERATE, STATE, LESSONS and the open item files of one batch (the briefs and prompts are written, not read)
 const PER_ITERATION = ["loop/ITERATE.md", "loop/STATE.md", "loop/LESSONS.md"];
-const BATCH_UNITS = 10;
+const BATCH_UNITS = 3;
 const PER_ITERATION_WARN = 60_000;
 
 let failed = false;
@@ -47,12 +47,12 @@ if (fs.existsSync(itemDir)) {
 } else console.log("ok    loop/items/*.md              (none yet)");
 
 try {
-  const roles = JSON.parse(fs.readFileSync(path.join(root, "loop", "redesign", "roles.json"), "utf8"));
-  const n = Object.keys(roles.units ?? {}).length;
-  const d = (roles.decoys ?? []).length;
-  if (d < 4) { failed = true; console.log(`ROLES loop/redesign/roles.json has ${d} decoys (at least 4)`); }
-  else console.log(`ok    loop/redesign/roles.json     ${n} roles, ${d} decoys`);
-} catch (e) { failed = true; console.log(`ROLES loop/redesign/roles.json unreadable: ${e.message}`); }
+  const settings = JSON.parse(fs.readFileSync(path.join(root, "loop", "maps", "settings.json"), "utf8"));
+  const n = Object.keys(settings.maps ?? {}).length;
+  const d = (settings.decoys ?? []).length;
+  if (d < 4) { failed = true; console.log(`SETTINGS loop/maps/settings.json has ${d} decoys (at least 4)`); }
+  else console.log(`ok    loop/maps/settings.json      ${n} settings, ${d} decoys`);
+} catch (e) { failed = true; console.log(`SETTINGS loop/maps/settings.json unreadable: ${e.message}`); }
 
 perIteration += Math.min(maxItem || ITEM_CAP, ITEM_CAP) * BATCH_UNITS;
 console.log(`per-iteration read set (memory + ${BATCH_UNITS} item files): ${perIteration} bytes${perIteration > PER_ITERATION_WARN ? ` (WARN: over ${PER_ITERATION_WARN})` : ""}`);

@@ -2,7 +2,7 @@
 // Map art styles (map redesign pilot, December 2026). A style redraws a map's scenery and keeps its layout: the map's own builder still runs and
 // returns every zone, obstacle, hazard and height the battle uses, its meshes are hidden, and the style's design draws new scenery over the same
 // layout. So a style can never change a battle. `?mapart=<file in styles/>` picks the style; with none (the default) every map draws as before.
-import type { AbstractMesh, Scene } from "@babylonjs/core";
+import { Color3, MeshBuilder, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
 import type { HeightField } from "../terrain";
 
@@ -50,6 +50,12 @@ function sceneryRandom(): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+let lastStats: { map: string; meshes: number; triangles: number } | null = null;
+/** What the last dressed map's design drew: enabled meshes (about the draw calls) and triangles, thin instances counted */
+export function sceneryStats() {
+  return lastStats;
+}
+
 // The placement guides stay: setPlacementGuidesVisible() switches them by name during placement.
 const GUIDES = /^(border$|zone_overlay_|campaign_zone_)/;
 
@@ -69,12 +75,20 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
   // builds, Math.random is a generator of its own, so the scenery's meshes never shift the battle's random numbers
   const battleRandom = Math.random;
   Math.random = sceneryRandom;
+  const beforeDesign = new Set(scene.meshes);
   let undo: (() => void) | void;
   try {
     undo = design.build({ scene, mapId, layout, height: field ?? (() => 0), old });
   } finally {
     Math.random = battleRandom;
   }
+  let triangles = 0, meshes = 0;
+  for (const mesh of scene.meshes) {
+    if (beforeDesign.has(mesh) || !mesh.isEnabled()) continue;
+    meshes++;
+    triangles += (mesh.getTotalIndices() / 3) * Math.max(1, (mesh as { thinInstanceCount?: number }).thinInstanceCount ?? 1);
+  }
+  lastStats = { map: mapId, meshes, triangles: Math.round(triangles) };
   return {
     ...layout,
     dispose: () => {
@@ -82,4 +96,37 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
       layout.dispose?.();
     },
   };
+}
+
+/**
+ * The layout drawn over the scenery, for the loop's top-down plan shot: obstacles magenta, hazards cyan, placement zones yellow, each at the
+ * ground height and drawn over everything. Returns what removes it.
+ */
+export function layoutOverlay(scene: Scene, layout: MapBuildResult): () => void {
+  const lift = (x: number, z: number) => (layout.height?.(x, z) ?? 0) + 0.3;
+  const lines: Vector3[][] = [], colors: Color3[] = [];
+  const ring = (x: number, z: number, r: number) => Array.from({ length: 25 }, (_, j) => {
+    const a = (j / 24) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+    return new Vector3(px, lift(px, pz), pz);
+  });
+  const rect = (x: number, z: number, hx: number, hz: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => {
+    const px = x + a * hx, pz = z + b * hz;
+    return new Vector3(px, lift(px, pz), pz);
+  });
+  const add = (shape: { center: Vector3 } & ({ radius: number } | { halfX: number; halfZ: number }), c: Color3) => {
+    lines.push("radius" in shape ? ring(shape.center.x, shape.center.z, shape.radius) : rect(shape.center.x, shape.center.z, shape.halfX, shape.halfZ));
+    colors.push(c);
+  };
+  for (const o of layout.obstacles) add(o, new Color3(1, 0, 1));
+  for (const h of layout.hazards) add(h, new Color3(0, 1, 1));
+  for (const z of layout.placementZones ?? layout.zones) add({ center: z.center, halfX: z.size.x / 2, halfZ: z.size.z / 2 }, new Color3(1, 1, 0));
+  const meshes: LinesMesh[] = lines.map((points, k) => {
+    const m = MeshBuilder.CreateLines(`layoutOverlay${k}`, { points }, scene);
+    m.color = colors[k];
+    m.isPickable = false;
+    m.renderingGroupId = 3;
+    return m;
+  });
+  scene.setRenderingAutoClearDepthStencil(3, true, true, true);
+  return () => { for (const m of meshes) m.dispose(); };
 }

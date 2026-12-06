@@ -13,6 +13,8 @@ import { BATTLE_CONFIG } from "./core/battleConfig";
 import type { BattleResult } from "./core/battleResult";
 
 import { artUnitIds, loadArtStyle } from "./units/redesign/kit";
+import { layoutOverlay, sceneryStats } from "./map/redesign/kit";
+let layoutOverlayOff: (() => void) | null = null;
 import { ALL_UNITS, getUnit } from "./data/unitDefinitions";
 import { getAttackProfile } from "./data/combatProfiles";
 import type { UnitDefinition } from "./data/unitDefinitions";
@@ -3871,7 +3873,14 @@ const gameApi = {
       obstacles: activeMapInstance.obstacles.map((o) => ({ type: o.type, ...shape(o) })),
       hazards: activeMapInstance.hazards.map((h) => ({ kind: h.kind, ...shape(h) })),
       height,
+      // what a map style's design drew (map/redesign/kit.ts): its meshes and triangles, for the loop's budget gate
+      scenery: sceneryStats(),
     };
+  },
+  // The loop's plan shot: the loaded map's obstacles, hazards and placement zones drawn over everything (false takes them away)
+  showLayoutOverlay: (on: boolean) => {
+    layoutOverlayOff?.();
+    layoutOverlayOff = on ? layoutOverlay(scene, activeMapInstance) : null;
   },
   // Units of a team standing in a hazard (water, void, pit) or dead from one: a map whose men walk into its own water fails criterion c.
   countUnitsInHazards: (team: number) => countAliveUnitsInHazards(team),

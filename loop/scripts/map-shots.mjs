@@ -2,13 +2,16 @@
 // fixed battle's hit log, so two styles can be compared shot for shot and shown to keep the same layout and the same battle.
 //   node loop/scripts/map-shots.mjs --mapart wood|none --maps medieval_1,pirate --out output/maps/<run>/<style> [--url http://localhost:5173/MOVBattle/]
 //   node loop/scripts/map-shots.mjs --compare output/maps/<run>/none output/maps/<run>/wood
-// Runs on the dev server: editing a source file mid-run makes Vite reload the page and kills the run.
-// Writes <map>_overview.png, <map>_ground.png, <map>_battle.png and <map>_layout.json (layout + battle digest) per map.
+// Renders from its own build snapshot on its own port (or --url), so designers editing other files at the same time never reload its page.
+// Writes <map>_overview.png, _ground.png, _battle.png, _plan.png (straight down, colliders drawn on) and <map>_layout.json (layout, battle
+// digest, scenery stats, page errors) per map; --check-only writes the layout file alone. --compare writes <style dir>/checks.json.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { chromium } from "playwright";
-import { designServer } from "./lib/designServer.mjs";
+import os from "node:os";
+import { spawn, execSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -17,18 +20,67 @@ const opt = (name, fallback) => {
 };
 const log = (msg) => process.stdout.write(`[map-shots] ${msg}\n`);
 
-if (args[0] === "--compare") {
-  const [a, b] = [args[1], args[2]];
-  let bad = 0;
-  for (const file of fs.readdirSync(a).filter((f) => f.endsWith("_layout.json"))) {
-    const other = path.join(b, file);
-    if (!fs.existsSync(other)) { log(`${file}: missing in ${b}`); bad++; continue; }
-    const [x, y] = [JSON.parse(fs.readFileSync(path.join(a, file), "utf8")), JSON.parse(fs.readFileSync(other, "utf8"))];
-    const parts = ["zones", "placementZones", "obstacles", "hazards", "height", "battle"];
-    const diff = parts.filter((p) => JSON.stringify(x[p]) !== JSON.stringify(y[p]));
-    log(`${file.replace("_layout.json", "")}: ${diff.length ? `DIFFERS in ${diff.join(", ")}` : `same layout and battle (${x.battle.hits} hits, digest ${x.battle.digest.slice(0, 12)})`}`);
-    if (diff.length) bad++;
+
+/** A production build of web/ as it is now, served by vite preview on a port of its own; removed when the run ends */
+async function snapshotServer(urlArg) {
+  if (urlArg) return { url: urlArg, close() {} };
+  const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "web");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "map-shots-"));
+  const vite = path.join(webDir, "node_modules/vite/bin/vite.js");
+  log("building a snapshot");
+  execSync(`"${process.execPath}" "${vite}" build --outDir "${dir}" --emptyOutDir --logLevel error`, { cwd: webDir, stdio: "inherit" });
+  const answers = async (u) => { try { return (await fetch(u)).ok; } catch { return false; } };
+  let port = 5400 + (process.pid % 400);
+  while (await answers(`http://127.0.0.1:${port}/MOVBattle/`)) port++;
+  const server = spawn(process.execPath, [vite, "preview", "--outDir", dir, "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: webDir, stdio: "ignore" });
+  const url = `http://127.0.0.1:${port}/MOVBattle/`;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try { execSync(`taskkill /pid ${server.pid} /T /F`, { stdio: "ignore" }); } catch { /* gone */ }
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* in use */ }
+  };
+  process.on("exit", close);
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (await answers(url)) return { url, close };
+    await new Promise((r) => setTimeout(r, 300));
   }
+  close();
+  throw new Error(`vite preview did not answer on ${url}`);
+}
+
+// Scenery budget per map: the pilot (Dec 2026) drew 22-30 meshes and 117k-360k triangles
+const BUDGET = { meshes: 80, triangles: 600_000 };
+
+if (args[0] === "--compare") {
+  // A is the old look (--mapart none), B the style under test. Writes B/checks.json: per map the gates of loop/maps/CRITIC.md layer 1.
+  const [a, b] = [args[1], args[2]];
+  const checks = {};
+  let bad = 0;
+  for (const file of fs.readdirSync(b).filter((f) => f.endsWith("_layout.json"))) {
+    const map = file.replace("_layout.json", "");
+    const y = JSON.parse(fs.readFileSync(path.join(b, file), "utf8"));
+    const other = path.join(a, file);
+    const fails = [];
+    if (!fs.existsSync(other)) fails.push(`no old-look run in ${a}`);
+    else {
+      const x = JSON.parse(fs.readFileSync(other, "utf8"));
+      const diff = ["zones", "placementZones", "obstacles", "hazards", "height", "battle"].filter((p) => JSON.stringify(x[p]) !== JSON.stringify(y[p]));
+      if (diff.length) fails.push(`layout or battle differs in ${diff.join(", ")}`);
+    }
+    if (!y.scenery) fails.push("the style drew nothing (no design file for this map?)");
+    else {
+      if (y.scenery.meshes > BUDGET.meshes) fails.push(`${y.scenery.meshes} meshes (budget ${BUDGET.meshes})`);
+      if (y.scenery.triangles > BUDGET.triangles) fails.push(`${y.scenery.triangles} triangles (budget ${BUDGET.triangles})`);
+    }
+    if (y.errors?.length) fails.push(`page errors: ${y.errors.slice(0, 2).join(" | ")}`);
+    checks[map] = { pass: !fails.length, fails, scenery: y.scenery ?? null, hits: y.battle?.hits };
+    log(`${map}: ${fails.length ? `FAIL ${fails.join("; ")}` : `pass (same layout and battle, ${y.battle.hits} hits, ${y.scenery.meshes} meshes, ${y.scenery.triangles} triangles)`}`);
+    if (fails.length) bad++;
+  }
+  fs.writeFileSync(path.join(b, "checks.json"), JSON.stringify(checks, null, 1));
   process.exit(bad ? 1 : 0);
 }
 
@@ -39,7 +91,7 @@ const units = opt("--units", "medieval.squire,medieval.archer").split(",");
 if (!maps.length) throw new Error("--maps a,b required");
 fs.mkdirSync(out, { recursive: true });
 
-const { url, close } = await designServer(opt("--url", ""));
+const { url, close } = await snapshotServer(opt("--url", ""));
 const chromePath = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
@@ -71,11 +123,13 @@ async function openMap(map) {
   return { page, layout };
 }
 
-/** A fixed battle: a block of each unit per side near the front of each placement zone, run 6 s; returns its hit log */
+/** A fixed battle: a block of each unit per side near the front of each team's zone nearest the middle, run 15 s; returns its hit log */
 function fight(page, zones) {
   return page.evaluate(({ zones, units }) => {
     for (const team of [0, 1]) {
-      const z = zones.find((q) => q.team === team);
+      // the team's zone whose inner edge is nearest the middle line, so the armies meet even on maps with a wide no-man's land
+      const inner = (q) => Math.abs(team === 0 ? q.x + q.w / 2 : q.x - q.w / 2);
+      const z = zones.filter((q) => q.team === team).sort((p, q) => inner(p) - inner(q))[0];
       // close to the middle line, so the armies meet within the 6 s on a wide map too
       const front = team === 0 ? z.x + z.w / 2 - 3 : z.x - z.w / 2 + 3;
       units.forEach((u, k) => {
@@ -88,7 +142,7 @@ function fight(page, zones) {
     window.game.clearHitLog();
     window.game.resetClock();
     window.game.startBattleImmediate();
-    for (let i = 0; i < 60; i++) window.advanceTime(100);
+    for (let i = 0; i < 150; i++) window.advanceTime(100);
     return window.game.getHitLog();
   }, { zones, units });
 }
@@ -120,8 +174,13 @@ try {
     await fight(page, zonesOf(layout));
     await page.evaluate(({ t, r }) => window.game.frameCamera({ x: t.x, y: t.y + 1, z: t.z }, r * 0.5, -Math.PI / 2 + 0.25, 1.05, 400), { t, r: framed.radius });
     await shot("battle");
-    fs.writeFileSync(path.join(out, `${map}_layout.json`), JSON.stringify({ ...layout, battle: { hits: battle.length, digest } }, null, 1));
-    log(`${map}: ${layout.obstacles.length} obstacles, ${layout.hazards.length} hazards, ${battle.length} hits`);
+    // the plan: straight down over the whole map with its colliders (magenta), hazards (cyan) and placement zones (yellow) drawn on top
+    await page.evaluate(({ t, r }) => { window.game.frameCamera({ x: t.x, y: t.y, z: t.z }, r * 0.95, -Math.PI / 2, 0.02, 400); window.game.showLayoutOverlay(true); }, { t, r: framed.radius });
+    await shot("plan");
+    await page.evaluate(() => window.game.showLayoutOverlay(false));
+    const mapErrors = errors.filter((e) => e.startsWith(`${map}:`));
+    fs.writeFileSync(path.join(out, `${map}_layout.json`), JSON.stringify({ ...layout, battle: { hits: battle.length, digest }, errors: mapErrors }, null, 1));
+    log(`${map}: ${layout.scenery ? `${layout.scenery.meshes} scenery meshes, ${layout.scenery.triangles} triangles, ` : ""}${layout.obstacles.length} obstacles, ${layout.hazards.length} hazards, ${battle.length} hits`);
     await page.close();
   }
 } finally {

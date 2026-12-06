@@ -1,41 +1,28 @@
-# Loop state (v12: unit redesign in Turned wood, one faction at a time; procedure loop/ITERATE.md)
-Iteration: 673   Batch: (done)   Consecutive empty: 0   Done: 139/139   Parked: 0
-Batches, in order: medieval, dynasty, tribal, farmer, ancient, viking, renaissance, pirate, spooky, wild_west, legacy_1, legacy_2, evil, secret_1, secret_2, secret_3, secret_4, good
-<!-- Marks per a checks, b role, c cut-out, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked.
-Item file loop/items/<unit id>.md: Verdicts (a b c d with iteration), Forbidden (old look, one line), Attempts (iter | idea | a b c d | kept/reverted), Notes (max 3). -->
+# Loop state (v13: map redesign as Turned wood toy dioramas, one batch at a time; procedure loop/ITERATE.md)
+Iteration: 673   Batch: tribal   Consecutive empty: 0   Done: 3/29   Parked: 0
+Batches, in order: tribal, farmer, ancient, north, east, night, fantasy, sim_a, sim_b
+<!-- Marks per a checks, b setting, c match, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked. -->
 
 ## Scoreboard
-medieval: bard ++++ D | squire ++++ D | archer ++++ D | healer ++++ D | knight ++++ D | catapult ++++ D | king ++++ D
-dynasty: samurai ++++ D | firework_archer ++++ D | monk ++++ D | ninja ++++ D | dragon ++++ D | hwacha ++++ D | monkey_king ++++ D
-tribal: clubber ++++ D | protector ++++ D | spear_thrower ++++ D | stoner ++++ D | bone_mage ++++ D | chieftain ++++ D | mammoth ++++ D
-farmer: halfling ++++ D | farmer ++++ D | hay_baler ++++ D | potion_seller ++++ D | harvester ++++ D | wheelbarrow ++++ D | scarecrow ++++ D
-ancient: shield_bearer ++++ D | sarissa ++++ D | hoplite ++++ D | snake_archer ++++ D | ballista ++++ D | minotaur ++++ D | zeus ++++ D
-viking: headbutter ++++ D | ice_archer ++++ D | brawler ++++ D | berserker ++++ D | valkyrie ++++ D | longship ++++ D | jarl ++++ D
-renaissance: painter ++++ D | fencer ++++ D | balloon_archer ++++ D | musketeer ++++ D | halberd ++++ D | jouster ++++ D | da_vinci_tank ++++ D
-pirate: flintlock ++++ D | blunderbuss ++++ D | bomb_thrower ++++ D | harpooner ++++ D | cannon ++++ D | captain ++++ D | pirate_queen ++++ D
-spooky: skeleton_warrior ++++ D | skeleton_archer ++++ D | candlehead ++++ D | vampire ++++ D | pumpkin_catapult ++++ D | swordcaster ++++ D | reaper ++++ D
-wild_west: dynamite_thrower ++++ D | miner ++++ D | cactus ++++ D | gunslinger ++++ D | lasso ++++ D | deadeye ++++ D | quick_draw ++++ D
-legacy_1: peasant ++++ D | banner_bearer ++++ D | poacher ++++ D | blowdarter ++++ D | pike ++++ D | barrel_roller ++++ D | boxer ++++ D | flag_bearer ++++ D
-legacy_2: pharaoh ++++ D | wizard ++++ D | chariot ++++ D | thor ++++ D | tank ++++ D | super_boxer ++++ D | dark_peasant ++++ D | super_peasant ++++ D
-evil: shadow_walker ++++ D | exiled_sentinel ++++ D | mad_mechanic ++++ D | void_cultist ++++ D | tempest_lich ++++ D | death_bringer ++++ D | void_monarch ++++ D
-secret_1: ballooner ++++ D | bomb_on_a_stick ++++ D | fan_bearer ++++ D | raptor ++++ D | the_teacher ++++ D | jester ++++ D | ball_n_chain ++++ D | chu_ko_nu ++++ D | executioner ++++ D | shouter ++++ D
-secret_2: taekwondo ++++ D | raptor_rider ++++ D | cheerleader ++++ D | cupid ++++ D | mace_spinner ++++ D | clams ++++ D | present_elf ++++ D | ice_mage ++++ D | infernal_whip ++++ D | bank_robbers ++++ D
-secret_3: witch ++++ D | banshee ++++ D | necromancer ++++ D | solar_architect ++++ D | wheelbarrow_dragon ++++ D | skeleton_giant ++++ D | bomb_cannon ++++ D | cavalry ++++ D | vlad ++++ D | gatling_gun ++++ D
-secret_4: blackbeard ++++ D | samurai_giant ++++ D | ullr ++++ D | lady_red_jade ++++ D | sensei ++++ D | shogun ++++ D | tree_giant ++++ D | artemis ++++ D | ice_giant ++++ D
-good: devout_gauntlet ++++ D | celestial_aegis ++++ D | radiant_glaive ++++ D | righteous_paladin ++++ D | divine_arbiter ++++ D | sacred_elephant ++++ D | chronomancer ++++ D
+pilot: medieval_1 ++++ D | pirate ++++ D | spooky_2 ++++ D
+tribal: tribal_1 .... q | tribal_2 .... q | tribal_sandbox .... q
+farmer: farmer_1 .... q | farmer_2 .... q | farmer_snow .... q
+ancient: ancient_1 .... q | ancient_2 .... q | ancient_sandbox .... q
+north: viking .... q | viking_sandbox .... q | medieval_2 .... q
+east: dynasty .... q | renaissance .... q | wild_west .... q
+night: spooky_1 .... q | legacy .... q | fantasy_evil .... q
+fantasy: fantasy_good .... q | simulation .... q
+sim_a: bridge .... q | hill .... q | corridor .... q
+sim_b: defend_the_castle .... q | high_ground .... q | low_ground .... q
 
-
-## Focus (iter673 secret_4; BASE 305bcc92; designer A tree_giant, B ice_giant)
-- secret.tree_giant b7421809 kept, D; secret.ice_giant b98a2d2a kept, D
-- 2/2 kept, 139 done: secret_4 is done (9 D, 0 parked) and good was already all D, so no batch is left: the loop ends (STOP written)
+## Focus
+- (none yet: v13 starts at iteration 674)
 
 ## Last scores
-roles: tree_giant 3/3 PASS; ice_giant 3/3 PASS (filler: shogun 2/3 taken for sensei; samurai_giant 2/3 taken for shogun; rest 3/3)
-cutouts: tree_giant 3/3 PASS; ice_giant 3/3 PASS (filler all 3/3)
-pairs: tree_giant 3/3 margin 8 PASS; ice_giant 3/3 margin 8 PASS
+- pilot (Dec 2026): the user signed off all three by eye; layer 1 passed (same layout and battle, 22-30 meshes, 117k-360k triangles)
 
 ## Notes for next iteration (max 5 lines)
-- LOOP v12 IS DONE (673): all 139 units D, 0 parked. A new loop (or the user's notes) decides what comes next; the lists below are its starting points. USER (2026-12-04): keep going without stopping between batches.
-- Kit follow-ups: witch floats about half a metre above her shadow (666, 668, 670); artemis's and cupid's bow node points the shot at the ground in idle (nocked arrows hang down); clams' clamThrown critters keep googly eyes (664); mace_spinner maces hidden by a watcher in the unit file (663); shouter's neck node turns the head ~70 degrees (660); mad_mechanic has no game bomb node (656); chariot rig parts never move (653); tank turret never turns (654); thor's hammer on the ground (654); barrel_roller lumps; wheelbarrow crewApple; longship hulls; da_vinci_tank pilot.
-- Craft judge 672-673 on secret_4 (advice): blackbeard and samurai_giant barely taller than the duelists beside the tree and ice giants (scale them up); blackbeard's cutlass through his chest; ullr's snowshoes a dark hook at his feet, his hatchets pale triangles; sensei's star rack a window frame over his face; shogun's rack swords across his head; lady_red_jade's sword a hairline; artemis's arrows dangle under the bow.
-- Craft judge 630-671 on earlier D units (advice): wheelbarrow_dragon's barrow beside the driver; vlad no bigger than a peasant; bomb_cannon bandsman not at the mouthpiece; gatling grinder has no crank; cavalry rider's leg a black slab from behind.
+- The pilot's look, signed off by the user: glossy and vivid (SetShop.paint's SATURATE and GLOSS), sky-blue painted backdrops by day; night maps keep the old Spooky 2 palette (deep indigo, glowing lavender fog, magenta grave lights, orange pumpkins).
+- Wood maps are behind ?mapart=wood until the user makes them the default, so step 7's thumbnails wait until then.
+- The baseline battle (output/maps/baseline, 15 s) lands 30-83 hits on every map but dynasty (0: its zones are 58 m apart across canals), so dynasty's gate a rests on the layout alone; give its fight a closer start before judging it.
+- spooky_1 is Medieval 1's two plateaus at night: its designer may borrow medieval_1.ts and spooky_2.ts. The sim_* maps share simKit.ts (grid blocks in haze): one toy idea for the family (a drafting table?), varied per map.

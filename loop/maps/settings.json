@@ -1,0 +1,42 @@
+{
+ "about": "One line per map: the kind of place and what its layout is, in plain words (loop/maps/CRITIC.md, settings test). Never a look, a toy idea or another game's name. Lines judged together must differ. Decoys match no map.",
+ "maps": {
+  "medieval_1": "two green clifftop meadows split by a sea inlet, joined by one bridge, ruined walls on one side",
+  "pirate": "a long beach strip between two big sailing ships moored along its sides, a sand hill at the far end",
+  "spooky_2": "a night graveyard on stepped terraces, cut by canals of fog with little bridges, a glowing pumpkin shrine",
+  "tribal_1": "a wide open autumn field ringed by trees and cliffs, nothing in the middle",
+  "tribal_2": "a field beside a huge rock mountain with a cave mouth at its foot",
+  "tribal_sandbox": "a big open plain with odd rock pillars and boulder heaps round its edges",
+  "farmer_1": "farmland split by a river with a bridge in the middle and a watermill by a waterfall",
+  "farmer_2": "farm fields divided by low stone walls, with crops and sheaves",
+  "farmer_snow": "a winter farm whose river has frozen over, with a bridge and a mill",
+  "ancient_1": "a sunny island of ancient ruins, columns and a temple by the sea",
+  "ancient_2": "a round walled field with a big temple complex filling its back",
+  "ancient_sandbox": "a very large island with high cliffs into the sea, a spiral rock mountain and white houses",
+  "viking": "a giant frozen lake for a battlefield, snowy pine banks, a ship stuck in the ice",
+  "viking_sandbox": "a flat icy arena closed in by a tall tiered ice wall with a great gate",
+  "medieval_2": "a meadow with a tall castle along its back edge, a pond and dirt paths to the gate",
+  "dynasty": "a square garden island cut by canals round a courtyard, a tall pagoda in one corner",
+  "renaissance": "a paved city square framed by grand buildings and arcades, a canal along one side",
+  "wild_west": "a desert town street of wooden shopfronts, a red mesa with cacti and rock arches",
+  "spooky_1": "two clifftop plateaus at night split by a foggy chasm, a graveyard on one side",
+  "legacy": "a round glade in a valley closed in by dense pine forest, a church with a graveyard at the back, tents at both ends",
+  "fantasy_good": "a heavenly white-and-gold deck floating among clouds, two gate towers with waterfalls",
+  "fantasy_evil": "a broken plateau of dark blocks over glowing green chasms, floating in a black void, a chained statue",
+  "simulation": "an endless flat test floor split down the middle by a line",
+  "bridge": "two tall square blocks, one per army, joined by one long narrow bridge",
+  "hill": "a flat ground running up a long ramp to a crest where one army stands",
+  "corridor": "a small field split by a thick wall with one narrow passage through it",
+  "defend_the_castle": "low ground climbing to a raised courtyard in front of a big walled castle",
+  "high_ground": "flat low ground and a long ramp up to a high sheer-sided platform",
+  "low_ground": "a long slab with a high flat at each end and a sunken floor in the middle"
+ },
+ "decoys": [
+  "a jungle river with a waterfall and rope bridges",
+  "a volcano crater with lava rivers",
+  "a city rooftop at night with chimneys",
+  "a desert oasis ringed by palm trees and dunes",
+  "an underground mine with rails and crystals",
+  "a misty swamp of stilt huts and reeds"
+ ]
+}
