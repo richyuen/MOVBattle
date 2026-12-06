@@ -28,3 +28,4 @@ Read at step 1; merge near cap. The unit loop's lessons are archived in loop/arc
   middle calm in value (no busy rake lines or dark decals) so both armies read: the craft judge flagged both on the tribal maps.
 - The pink vertical line at a field's centre is the game's placement border guide (kit.ts keeps guides on purpose; the old look shows it
   too): not a bug. Placement zones often reach past an island's rim: a board, apron or skirt under the whole zone reads better (675).
+- A big map seen whole from far up goes hazy: pair judges dropped a pastel version for the old one's crisp, contrasty terraces (676).
