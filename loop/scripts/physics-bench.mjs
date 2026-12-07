@@ -1,11 +1,11 @@
 // Physics phase 0 (docs/physics-plan.md): the engine test, run headless the way the loop's captures run (Chrome on swiftshader).
 //   node loop/scripts/physics-bench.mjs [--skip-baseline] [--throttle 4]
 // 1. Baseline: today's game, 100 v 100 melee, stepped by advanceTime(100) like the capture; ms per simulated second.
-// 2. The candidates (our solver at 2 and 3 iterations, Havok with 6DoF and with plain joints) on both scenes (heap, lines) of 200
+// 2. Our solver at 2 and 3 iterations on both scenes (heap, lines) of 200
 //    humanoids at the 1/120 s substep: ms per 1/60 s frame (mean, p95, max) for the first and last 3 s, ms per simulated second, and the
 //    residuals after 6 s (deepest overlap between bodies, worst joint gap). Then 50 and 100 bodies on the lines.
 // 3. Determinism: the pose hash after 6 s from two fresh page loads, and from a run fed jittered frame times through the accumulator.
-// 4. Phone proxy: our solver (2 iterations) and Havok (6DoF) under CDP CPU throttling (default 4x). Not a real phone.
+// 4. Phone proxy: our solver (2 iterations) under CDP CPU throttling (default 4x). Not a real phone.
 // 5. Today's 100 v 100 frame (tick + render, CPU time) in a Chrome on the real GPU; its renderer string says whether it got one.
 // Starts its own Vite dev server (port 4198). Writes output/physics-bench/results.json. Leave the dev files alone while it runs.
 import fs from "node:fs";
@@ -87,16 +87,15 @@ const stats = (f) => {
   const s = [...f].sort((a, b) => a - b);
   return { mean: +(s.reduce((a, b) => a + b, 0) / s.length).toFixed(2), p95: +s[Math.floor(s.length * 0.95)].toFixed(2), max: +s[s.length - 1].toFixed(2) };
 };
-// The candidates: our solver at 2 and 3 iterations per substep, Havok with limited 6DoF joints and with plain ball and hinge joints
+// The settings tried: our solver at 2 and 3 iterations per substep. (Havok, the other phase 0 candidate, was removed after the test; its
+// numbers are in docs/physics-phase0.md and its code in the phase 0 commit.)
 const CANDIDATES = [
   { key: "xpbd-it2", engine: "xpbd", iters: 2 },
   { key: "xpbd-it3", engine: "xpbd", iters: 3 },
-  { key: "havok-6dof", engine: "havok", iters: 1, joints: "6dof" },
-  { key: "havok-simple", engine: "havok", iters: 1, joints: "simple" },
 ];
 async function runOne(page, c, scenario, n) {
   const r = await page.evaluate(async ({ c, scenario, n }) => {
-    const setup = await window.bench.setup(c.engine, n, 1, c.iters, scenario, c.joints ?? "6dof");
+    const setup = await window.bench.setup(c.engine, n, 1, c.iters, scenario);
     const frames = window.bench.runFixed(720);
     return { setup, frames, hash: window.bench.hash(), awake: window.bench.awake(), residuals: window.bench.residuals() };
   }, { c, scenario, n });
@@ -121,7 +120,7 @@ async function runCandidates(page, label, list = CANDIDATES) {
   results.candidates = await runCandidates(page, "run1");
   // Scaling on the lines scene
   results.scaling = {};
-  for (const c of [CANDIDATES[0], CANDIDATES[2]]) for (const n of [50, 100]) {
+  for (const c of [CANDIDATES[0]]) for (const n of [50, 100]) {
     const r = await runOne(page, c, "lines", n);
     results.scaling[`${c.key}/lines/${n}`] = { mean: +((r.first3s.mean + r.last3s.mean) / 2).toFixed(2), residuals: r.residuals };
     log("scaling", `${c.key}/lines/${n}`, JSON.stringify(results.scaling[`${c.key}/lines/${n}`]));
@@ -130,7 +129,7 @@ async function runCandidates(page, label, list = CANDIDATES) {
   results.jitter = {};
   for (const c of CANDIDATES) for (const scenario of ["heap", "lines"]) {
     results.jitter[`${c.key}/${scenario}`] = await page.evaluate(async ({ c, scenario }) => {
-      await window.bench.setup(c.engine, 200, 1, c.iters, scenario, c.joints ?? "6dof");
+      await window.bench.setup(c.engine, 200, 1, c.iters, scenario);
       const frames = window.bench.runJitter(720, 7);
       return { frames, hash: window.bench.hash() };
     }, { c, scenario });
@@ -143,7 +142,7 @@ async function runCandidates(page, label, list = CANDIDATES) {
   results.secondLoad = {};
   for (const c of CANDIDATES) for (const scenario of ["heap", "lines"]) {
     results.secondLoad[`${c.key}/${scenario}`] = await page.evaluate(async ({ c, scenario }) => {
-      await window.bench.setup(c.engine, 200, 1, c.iters, scenario, c.joints ?? "6dof");
+      await window.bench.setup(c.engine, 200, 1, c.iters, scenario);
       window.bench.runFixed(720);
       return window.bench.hash();
     }, { c, scenario });
@@ -163,7 +162,7 @@ if (throttle > 1) {
   const page = await benchPage();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttle });
-  results.throttled = await runCandidates(page, `cpu/${throttle}`, [CANDIDATES[0], CANDIDATES[2]]);
+  results.throttled = await runCandidates(page, `cpu/${throttle}`, [CANDIDATES[0]]);
   await page.close();
 }
 

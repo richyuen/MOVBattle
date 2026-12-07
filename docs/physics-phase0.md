@@ -7,6 +7,8 @@ Plan: [physics-plan.md](physics-plan.md), phase 0.
 - **Script:** `loop/scripts/physics-bench.mjs`. It runs headless Chrome on swiftshader, like the loop's captures, and starts its own Vite
   dev server.
 - **Raw numbers:** `output/physics-bench/results.json`.
+- **Havok was removed after this test.** The package, `bench/havok.ts` and its cases in the script are gone. To rerun the comparison, check
+  out the phase 0 commit (`physics: phase 0 engine test`), which still has them.
 
 ## The test
 

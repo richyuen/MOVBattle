@@ -1,5 +1,6 @@
-// Phase 0 engine test: the one scene both candidates build. A humanoid of 10 capsules on 15 points, a heap of them dropped in layers, then
-// shoved through each other. Everything here is plain data and a seeded generator, so both engines start from the same numbers.
+// Phase 0 engine test: the scenes the bench builds (docs/physics-phase0.md). A humanoid of 10 capsules on 15 points, in a dropped heap or
+// two charging lines, then shoved. Everything here is plain data and a seeded generator, kept engine-neutral: Havok was built from it too
+// until it lost the test.
 
 export const SUBSTEP = 1 / 120;
 /** Substeps of the heap (drop and settle) before the first shove */
@@ -225,7 +226,7 @@ export function segmentDistance2(a0: V3, a1: V3, b0: V3, b1: V3): number {
 }
 
 /**
- * How well a pose holds up, the same check for both engines: the deepest overlap between capsules of different bodies, and the mean over
+ * How well a pose holds up, an engine-neutral check: the deepest overlap between capsules of different bodies, and the mean over
  * the overlapping pairs. Built from the drawn pose (centre, rotation and the part's length), so it sees what a player would see.
  */
 export function penetration(pose: Float64Array, bodies: number): { max: number; mean: number; pairs: number } {
@@ -260,7 +261,7 @@ export function penetration(pose: Float64Array, bodies: number): { max: number; 
   return { max, mean: pairs ? sum / pairs : 0, pairs };
 }
 
-/** What both candidates offer the bench */
+/** What an engine offers the bench */
 export interface BenchWorld {
   readonly name: string;
   readonly bodyCount: number;

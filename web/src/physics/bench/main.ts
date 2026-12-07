@@ -1,5 +1,5 @@
 // Phase 0 bench page (physics-bench.html). Not part of the game bundle.
-//   ?engine=xpbd|havok  &n=200  &seed=1  &iters=4  &headless=1 (no canvas: a NullEngine and window.bench only)
+//   ?scenario=heap|lines  &n=200  &seed=1  &iters=2  &headless=1 (no canvas: a NullEngine and window.bench only)
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -15,7 +15,6 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { BenchWorld, PARTS, PART_COUNT, POINTS, RUN_STEPS, SUBSTEP, Scenario, scenarioSpawns, hashNumbers, makeRng, penetration } from "./rig";
 import { XpbdWorld } from "./xpbd";
-import { HavokWorld, loadHavok } from "./havok";
 
 const params = new URLSearchParams(location.search);
 const headless = params.get("headless") === "1";
@@ -26,24 +25,18 @@ let world: BenchWorld | null = null;
 let pose = new Float64Array(0);
 
 /**
- * A fresh world. `iters` is the own solver's iterations per substep; `havokJoints` "simple" builds Havok's plain ball and hinge joints
- * instead of the limited 6DoF ones, to see what the limits cost.
+ * A fresh world. `kind` names the engine: only "xpbd" now (Havok was the other candidate; it lives in this folder's history at the
+ * phase 0 commit). `iters` is the solver's iterations per substep.
  */
-async function makeWorld(kind: string, n: number, seed: number, iters: number, scenario: Scenario = "heap", havokJoints: "6dof" | "simple" = "6dof"): Promise<{ setupMs: number; loadMs: number }> {
+async function makeWorld(kind: string, n: number, seed: number, iters: number, scenario: Scenario = "heap"): Promise<{ setupMs: number; loadMs: number }> {
+  if (kind !== "xpbd") throw new Error(`unknown engine ${kind}`);
   if (world) world.dispose();
   scene.dispose();
   scene = new Scene(engine);
   const t0 = performance.now();
-  let loadMs = 0;
-  const spawns = scenarioSpawns(scenario, n, seed);
-  if (kind === "havok") {
-    loadMs = (await loadHavok()).ms;
-    world = new HavokWorld(scene, spawns, seed, havokJoints === "simple");
-  } else {
-    world = new XpbdWorld(spawns, seed, iters);
-  }
+  world = new XpbdWorld(scenarioSpawns(scenario, n, seed), seed, iters);
   pose = new Float64Array(n * PART_COUNT * 7);
-  return { setupMs: performance.now() - t0 - loadMs, loadMs };
+  return { setupMs: performance.now() - t0, loadMs: 0 };
 }
 
 function poseHash(): string {
@@ -99,7 +92,7 @@ function runJitter(steps: number, jitterSeed: number): number {
 
 // ---- Visible mode: draw the parts and run the live loop through an accumulator ----
 if (!headless) {
-  const kind = params.get("engine") ?? "xpbd";
+  const kind = "xpbd";
   const n = Number(params.get("n") ?? 200);
   const seed = Number(params.get("seed") ?? 1);
   const iters = Number(params.get("iters") ?? 2);

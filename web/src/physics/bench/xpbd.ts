@@ -1,4 +1,4 @@
-// Candidate B: our own position-based solver. Each body is 15 points; its 10 capsules run between them. Distance constraints hold the bones
+// Our own position-based solver, phase 0's pick. Each body is 15 points; its 10 capsules run between them. Distance constraints hold the bones
 // and a stiff torso, minimum distances stand in for joint limits, and capsules of different bodies push apart by their closest points.
 // Broadphase: a 2D spatial hash of bodies (pelvis + fixed reach), then capsule boxes. Everything iterates in index order and draws no random
 // numbers, so a run is the same every time.
