@@ -99,8 +99,12 @@ Each of these was fixed before the clean run:
   the game's own frame.
   - Phones need the plan's fallbacks: sleeping settled bodies, the active-ragdoll cap (phase 3), and a lower step rate far from the
     camera.
-  - A real-device run is the user's to do: `physics-bench.html?engine=xpbd&scenario=lines&iters=2`, which shows physics ms/frame in its
-    HUD.
+  - A real-device run is the user's to do, before phase 3 sets its caps:
+    1. On the PC, run `npm --prefix web run dev -- --host`.
+    2. On a phone on the same Wi-Fi, open `<Network address>/physics-bench.html?scenario=lines&iters=2`, then the same with
+       `scenario=heap`.
+    3. Read the corner: physics ms per 1/60 s of game time (the unit of the tables above), its worst value during the shoves, and fps.
+       About 15–20 ms or less leaves the game room in a 33 ms phone frame.
 - **Quality differs.** Havok holds joints about 1.5x tighter and overlaps about 2x shallower. Our 1–3 cm is within a capsule radius and
   reads as the springy TABS feel, but feel was only seen in short pane runs.
 - **Determinism is per browser.** Ours is deterministic by construction only within one JavaScript engine: `Math.hypot` and `sin`/`cos`

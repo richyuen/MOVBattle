@@ -149,7 +149,10 @@ if (!headless) {
   };
 
   let acc = 0;
+  // Physics cost per 1/60 s of game time (two substeps), smoothed: the same unit as docs/physics-phase0.md. A slow device runs several
+  // substeps in one drawn frame to catch up; dividing by the substeps run keeps that catch-up from inflating the figure.
   let physMs = 0;
+  let worstShoves = 0;
   let frameMs = 16;
   let last = performance.now();
   let busy = false;
@@ -157,6 +160,8 @@ if (!headless) {
     busy = true;
     await build();
     acc = 0;
+    physMs = 0;
+    worstShoves = 0;
     busy = false;
   };
   window.addEventListener("keydown", (e) => { if (e.key === "r") void restart(); });
@@ -169,15 +174,20 @@ if (!headless) {
     if (busy || !world) return;
     acc += dt;
     const t0 = performance.now();
+    let steps = 0;
     while (acc >= SUBSTEP) {
       world.step();
       acc -= SUBSTEP;
+      steps++;
     }
-    physMs = physMs * 0.9 + (performance.now() - t0) * 0.1;
+    if (steps > 0) physMs = physMs * 0.9 + ((performance.now() - t0) / steps) * 2 * 0.1;
+    const phase = world.stepIndex < 360 ? "start" : world.stepIndex < RUN_STEPS ? "shoves" : "settle";
+    if (phase === "shoves") worstShoves = Math.max(worstShoves, physMs);
     draw();
     scene.render();
-    const phase = world.stepIndex < 360 ? "start" : world.stepIndex < RUN_STEPS ? "shoves" : "settle";
-    hud.textContent = `${world.name}  ${scenario}  ${world.bodyCount} bodies  ${phase}  t=${(world.stepIndex * SUBSTEP).toFixed(1)}s  physics ${physMs.toFixed(1)} ms/frame  ${(1000 / frameMs).toFixed(0)} fps  [r] restart`;
+    // fps below 60 with a small physics figure means drawing, not physics, is the limit on this device
+    hud.textContent = `${world.name}  ${scenario}  ${world.bodyCount} bodies  ${phase}  t=${(world.stepIndex * SUBSTEP).toFixed(1)}s  ` +
+      `physics ${physMs.toFixed(1)} ms per 1/60 s (worst in shoves ${worstShoves.toFixed(1)})  ${(1000 / frameMs).toFixed(0)} fps  [r] restart`;
     if (world.stepIndex >= RUN_STEPS + 360) void restart();
   });
   window.addEventListener("resize", () => engine.resize());
