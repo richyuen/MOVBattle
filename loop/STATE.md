@@ -1,5 +1,5 @@
 # Loop state (v13: map redesign as Turned wood toy dioramas, one batch at a time; procedure loop/ITERATE.md)
-Iteration: 684   Batch: (none-left)   Consecutive empty: 0   Done: 30/30   Parked: 0
+Iteration: 685   Batch: (none-left)   Consecutive empty: 0   Done: 30/30   Parked: 0
 Batches, in order: tribal, farmer, ancient, north, east, night, fantasy, sim_a, sim_b
 <!-- Marks per a checks, b setting, c match, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked. -->
 
@@ -17,6 +17,7 @@ sim_b: defend_the_castle ++++ D | high_ground ++++ D | low_ground ++++ D
 home: tribal_hills ++++ D
 
 ## Focus
+- 685: user-asked tortoise pass on tribal_hills (5af15848): opaque joined head, scute rim, legs, tail; settings, match 3/3, pairs 3/3 vs 684, kept. Thumbnail re-rendered.
 - 684: wood made the default map art; the sandbox picker in faction order; Tribal Hills (sandbox.tribal, key tribal_hills) wired into dressMap and designed: ff2d6bbe kept (settings, match, pairs 3/3). Picker thumbnails re-rendered in wood.
 - 683: BASE 936d09da; defend_the_castle (A) 7c48cf30, high_ground (B) a0ab2fa4, low_ground (C) b86c8c72, all kept. sim_b batch done: every map is D. STOP written (step 7).
 - 682: bridge 454ba165, hill daf6da77, corridor 12283cb8, all kept (sim_a done).
