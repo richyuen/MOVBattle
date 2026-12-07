@@ -107,9 +107,22 @@ Results (one run, our solver at 2 iterations, ms per 1/60 s mean, 200 bodies):
   every sleeper had a point on the ground.
 - **Capture ratio:** 1.01–1.02.
 
-**What it means for the iPhone.** The iPhone ran about 8–9x slower than this PC. Scaled by that, all 200 bodies being shoved at once
-still costs about 40–55 ms, but a settled field should drop to about 10–20 ms, and to about 10 ms once nearly everything sleeps. That is
-an estimate: the iPhone run needs repeating with the settled figure.
+**On the iPhone, with sleeping** (Safari, the user's second run):
+
+| | settled (mean 9–12 s) | live figure at 12 s | shoves |
+|---|---|---|---|
+| lines | **13 ms** | about 4 ms | higher than settled (not recorded) |
+| heap | **29 ms** | about 27 ms | higher than settled (not recorded) |
+
+- **That's 6–8x this PC's settled figures,** the same gap as before sleeping, so sleeping works the same in Safari. The phone is simply
+  that much slower.
+  - The pile isn't fragile either. Seven heap seeds on this PC all settle at 3.5–5.0 ms, with 152–189 of 200 asleep at 12 s.
+- **Lines:** settling battle lines fit a phone's budget (13 ms, falling to about 4 ms as the field sleeps).
+- **Heap:** a dense pile of 200 is still over budget at 12 s. All 200 bodies shoved at once stays over budget on a phone in both scenes.
+- **For the later phases:**
+  - Phases 1–3 can cap active ragdolls on phones.
+  - Phase 4 needs more before it can run on phones: no work at all for sleeping bodies (their shapes and pairs are still rechecked every
+    other substep), a Web Worker, and profiling in Safari.
 
 ## How the numbers were made fair
 
@@ -171,6 +184,7 @@ Each of these was fixed before the clean run:
 
 Before phase 1 builds `physics/world.ts` on it:
 1. ~~Sleeping for settled bodies.~~ Done (above).
-2. ~~A real-device phone run of the bench.~~ Done: it failed at 200 active bodies. Repeat it with sleeping and read the settled figure.
+2. ~~A real-device phone run of the bench.~~ Done twice: it failed at 200 active bodies. With sleeping, settled lines fit (13 ms) and a
+   settled heap doesn't (29 ms).
 3. Timing the full desktop frame once physics is hooked into the game.
-4. For phase 4 on phones: running physics in a Web Worker, and profiling in Safari.
+4. For phase 4 on phones: no work for sleeping bodies, running physics in a Web Worker, and profiling in Safari.
