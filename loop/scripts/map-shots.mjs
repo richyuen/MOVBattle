@@ -96,6 +96,9 @@ const chromePath = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 
+// Map keys that are not TABS maps (`map.<key>`): the sandbox's own default map
+const MAP_IDS = { tribal_hills: "sandbox.tribal" };
+
 async function openMap(map) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on("pageerror", (err) => errors.push(`${map}: ${err.message}`));
@@ -119,7 +122,7 @@ async function openMap(map) {
     document.body.classList.add("capture-mode");
     window.advanceTime(50);
     return window.game.describeMapLayout();
-  }, `map.${map}`);
+  }, MAP_IDS[map] ?? `map.${map}`);
   return { page, layout };
 }
 

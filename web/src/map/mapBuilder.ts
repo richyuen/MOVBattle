@@ -3494,10 +3494,11 @@ const battleMapEntries: Array<[BattleMapId, BattleMapDefinition]> = [
   [DEFAULT_BATTLE_MAP_ID, {
     id: DEFAULT_BATTLE_MAP_ID,
     displayName: "Tribal Hills",
-    build: (scene) => trackMapBuild(scene, DEFAULT_BATTLE_MAP_ID, "Tribal Hills", () => {
+    // Its map-art design key is `tribal_hills` (the TABS maps use their own keys)
+    build: (scene) => trackMapBuild(scene, DEFAULT_BATTLE_MAP_ID, "Tribal Hills", () => dressMap(scene, "tribal_hills", () => {
       restoreSandboxSceneLook(scene);
       return new TribalSandboxMapBuilder(scene).build();
-    }),
+    })),
   }],
   ...Object.entries(campaignThemes).map(([id, theme]) => [
     id as BattleMapId,
