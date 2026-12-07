@@ -61,7 +61,8 @@ ms per 1/60 s frame, mean of the first 3 s / last 3 s (p95 in brackets), and the
 | Pass line | B. own solver (2 it.) | A. Havok (6DoF) |
 |---|---|---|
 | **Desktop, 60 fps with 200 humanoids** | Physics alone takes 5–9 ms of the 16.7 ms frame. **Open:** today's frame cost isn't measured (below). | Physics alone takes 18–21 ms, which is over the whole frame. ✗ |
-| **Phone, at least 30 fps** (proxy: 4x CPU throttle, not a real phone) | lines 20–24 ms (p95 30) ✓ for physics alone; heap 34–37 ms ✗ | lines 105–117 ms ✗, heap 119–125 ms ✗ |
+| **Phone, at least 30 fps** (proxy: 4x CPU throttle) | lines 20–24 ms (p95 30) ✓ for physics alone; heap 34–37 ms ✗ | lines 105–117 ms ✗, heap 119–125 ms ✗ |
+| **Phone, at least 30 fps** (a real iPhone, Safari; the user's run) | **lines about 45 ms, heap about 55 ms ✗** (by the end of the run, physics alone) | not run |
 | **Headless capture at most 1.5x slower** (today: 19.6 s per simulated second, 100 v 100) | 1.02 ✓ | 1.06 ✓ |
 | **Same positions on two runs** (pose hash after 6 s) | ✓ identical across two fresh loads and under jittered frame times | ✓ identical across loads, under jitter, and across two separate script runs |
 
@@ -73,6 +74,42 @@ Other numbers:
   about 3.5 ms per substep around Havok's own step, which alone is about our solver's whole frame.
 - **Babylon's `Ragdoll` helper can't be used as it is.** It takes a `Skeleton` (`ragdoll.d.ts`), and our bodies are TransformNode joint
   trees. That holds with either engine.
+
+## Sleeping (added after the iPhone run, 2026-12-07)
+
+**Why it was needed:** the iPhone missed the phone line, and sleeping was the first fix.
+
+**How it works** (`xpbd.ts`):
+- Each body keeps a smoothed speed for its fastest point. A body that stays under 0.12 m/s for a quarter of a second sleeps.
+- A sleeping body isn't stepped. In contacts it acts as a fixed obstacle.
+- It wakes when shoved, when a contact presses into it deeper than 3 cm, or when an awake neighbour moves faster than 0.5 m/s.
+- The speed is smoothed because a settled body's hand or foot spikes to 0.5–0.9 m/s now and then (the median is 0.04 m/s). Without
+  smoothing, those spikes kept almost every body awake.
+
+**Bench changes:** the run is now 12 s. Its last 3 s are a **settled** window, and the corner display shows the bodies asleep and the
+settled cost.
+
+Results (one run, our solver at 2 iterations, ms per 1/60 s mean, 200 bodies):
+
+| | start 0–3 s | shoves 3–6 s | settled 9–12 s | asleep at 12 s | overlap / joint gap at 12 s |
+|---|---|---|---|---|---|
+| lines, sleeping | 3.7 | 4.6 | **2.1** | 183 | 0.45 / 1.3 cm |
+| lines, no sleeping | 3.8 | 4.8 | 4.7 | 0 | 0.66 / 1.3 cm |
+| heap, sleeping | 6.9 | 6.7 | **3.6** | 168 | 0.47 / 1.4 cm |
+| heap, no sleeping | 6.3 | 6.5 | 6.2 | 0 | 0.55 / 1.3 cm |
+
+- **The settled window costs about half.** Bodies are still falling asleep during it. Once 191 of 200 sleep, a frame costs about 1.1 ms.
+- **The shoves cost the same,** because the bench wakes every body at once. A real battle rarely does.
+- **At 4x throttle,** settled costs 12 ms (lines) and 19 ms (heap), against 27 and 34 without sleeping.
+- **Scaling, lines, with sleeping:** 0.9 ms in the shoves and 0.1 ms settled at 50 bodies; 2.6 and 1.0 at 100.
+- **Determinism holds.** Hashes are identical across loads and under jitter, with sleeping on and off.
+- **No sleeper is left floating.** After waking every sleeper at 12 s, the biggest pelvis drop was 9.5 cm, a slumped body settling, and
+  every sleeper had a point on the ground.
+- **Capture ratio:** 1.01–1.02.
+
+**What it means for the iPhone.** The iPhone ran about 8–9x slower than this PC. Scaled by that, all 200 bodies being shoved at once
+still costs about 40–55 ms, but a settled field should drop to about 10–20 ms, and to about 10 ms once nearly everything sleeps. That is
+an estimate: the iPhone run needs repeating with the settled figure.
 
 ## How the numbers were made fair
 
@@ -95,16 +132,21 @@ Each of these was fixed before the clean run:
   tool failed on the large spawn.
   - Our solver needs today's frame to stay under about 8–11 ms to keep 60 fps with 200 ragdolls active. That has to be measured with
     physics hooked into the live game.
-- **Phone is a proxy only.** Our solver passes the lines scene for physics alone and fails the heap, and in both cases leaves no room for
-  the game's own frame.
+- **The phone line fails at 200 active bodies.** On a real iPhone in Safari (2026-12-07), our solver took about 45 ms per 1/60 s on the
+  lines and about 55 ms on the heap. That is over the whole 33 ms frame of 30 fps before the game draws anything, and 2.5–3x over the
+  15–20 ms that would leave the game room.
+  - The 4x CPU throttle underestimated the iPhone by about 2x, so throttled figures are not a stand-in for a phone.
+  - The iPhone was about 8x slower than this PC per body. At that rate a phone's budget is roughly 70–90 active bodies in a pile.
+  - Phases 1–3 keep their ragdolls cosmetic, so a phone can run fewer at once. Phase 4, where physics decides the battle for every unit,
+    can't do that, and needs the cost brought down first (sleeping, a Web Worker, profiling in Safari).
   - Phones need the plan's fallbacks: sleeping settled bodies, the active-ragdoll cap (phase 3), and a lower step rate far from the
     camera.
   - A real-device run is the user's to do, before phase 3 sets its caps:
     1. On the PC, run `npm --prefix web run dev -- --host`.
     2. On a phone on the same Wi-Fi, open `<Network address>/physics-bench.html?scenario=lines&iters=2`, then the same with
        `scenario=heap`.
-    3. Read the corner: physics ms per 1/60 s of game time (the unit of the tables above), its worst value during the shoves, and fps.
-       About 15–20 ms or less leaves the game room in a 33 ms phone frame.
+    3. Read the corner: physics ms per 1/60 s of game time (the unit of the tables above), its worst value during the shoves, the
+       settled value (9–12 s, with sleeping), and fps. About 15–20 ms or less leaves the game room in a 33 ms phone frame.
 - **Quality differs.** Havok holds joints about 1.5x tighter and overlaps about 2x shallower. Our 1–3 cm is within a capsule radius and
   reads as the springy TABS feel, but feel was only seen in short pane runs.
 - **Determinism is per browser.** Ours is deterministic by construction only within one JavaScript engine: `Math.hypot` and `sin`/`cos`
@@ -127,7 +169,8 @@ Each of these was fixed before the clean run:
 - It is the only candidate with a path to phones. Havok's physics alone is over a desktop frame at 200 bodies and about 4x over the phone
   budget.
 
-Before phase 1 builds `physics/world.ts` on it, three tasks are worth doing:
-1. Sleeping for settled bodies.
-2. A real-device phone run of the bench.
+Before phase 1 builds `physics/world.ts` on it:
+1. ~~Sleeping for settled bodies.~~ Done (above).
+2. ~~A real-device phone run of the bench.~~ Done: it failed at 200 active bodies. Repeat it with sleeping and read the settled figure.
 3. Timing the full desktop frame once physics is hooked into the game.
+4. For phase 4 on phones: running physics in a Web Worker, and profiling in Safari.

@@ -1,7 +1,7 @@
 // Our own position-based solver, phase 0's pick. Each body is 15 points; its 10 capsules run between them. Distance constraints hold the bones
 // and a stiff torso, minimum distances stand in for joint limits, and capsules of different bodies push apart by their closest points.
-// Broadphase: a 2D spatial hash of bodies (pelvis + fixed reach), then capsule boxes. Everything iterates in index order and draws no random
-// numbers, so a run is the same every time.
+// Broadphase: a 2D spatial hash of bodies (pelvis + fixed reach), then capsule boxes. Bodies at rest sleep (see SLEEP_SPEED). Everything
+// iterates in index order and draws no random numbers, so a run is the same every time.
 import {
   BenchWorld, PARTS, PART_COUNT, POINTS, POINT_COUNT, SUBSTEP, Spawn, placePoint, shoveVelocity,
 } from "./rig";
@@ -35,6 +35,16 @@ const HASH_SIZE = 4096;
 const MARGIN = 0.08;
 const GROUND_FRICTION = 0.6;
 const DAMPING = 0.999;
+// Sleeping. Each body keeps a smoothed speed: its fastest point's speed squared, averaged over about 10 substeps, so the solver's own
+// jitter (a hand or foot of a settled body spikes to 0.5-0.9 m/s now and then; the median is 0.04 m/s) neither keeps it awake nor wakes
+// others. Below SLEEP_SPEED for SLEEP_STEPS substeps, it sleeps: it is not integrated or solved, and in contacts it is a fixed obstacle.
+// It wakes when shoved, when a contact pushes into it deeper than WAKE_DEPTH, or when an awake body in its pair list has a smoothed speed
+// over WAKE_SPEED (it may be hitting it, or leaving it unsupported).
+const SLEEP_SPEED = 0.12;
+const SLEEP_STEPS = 30;
+const WAKE_SPEED = 0.5;
+const WAKE_DEPTH = 0.03;
+const SMOOTH = 0.1;
 
 export class XpbdWorld implements BenchWorld {
   readonly name = "xpbd";
@@ -58,8 +68,16 @@ export class XpbdWorld implements BenchWorld {
   private candCount = 0;
   private markCounter = 0;
   lastPairs = 0;
+  // Sleeping, per body
+  private asleep: Uint8Array;
+  private calm: Int32Array; // substeps in a row below SLEEP_SPEED
+  private speed2: Float64Array; // smoothed squared speed (m²/s²) of the body's fastest point
+  private wakeNext: Uint8Array; // woken by a contact or a fast neighbour; applied at the start of the next substep
 
-  constructor(spawns: Spawn[], seed: number, iterations = 4) {
+  private sleeping: boolean;
+
+  constructor(spawns: Spawn[], seed: number, iterations = 4, sleeping = true) {
+    this.sleeping = sleeping;
     this.bodyCount = spawns.length;
     this.seed = seed;
     this.iterations = iterations;
@@ -73,6 +91,11 @@ export class XpbdWorld implements BenchWorld {
     this.stamp = new Int32Array(spawns.length).fill(-1);
     this.box = new Float64Array(spawns.length * PART_COUNT * 6);
     this.bodyBox = new Float64Array(spawns.length * 6);
+    this.asleep = new Uint8Array(spawns.length);
+    this.calm = new Int32Array(spawns.length);
+    // Above the sleep line at the start, so a body dropped from rest falls before it can sleep
+    this.speed2 = new Float64Array(spawns.length).fill(4 * SLEEP_SPEED * SLEEP_SPEED);
+    this.wakeNext = new Uint8Array(spawns.length);
     const mass = new Float64Array(POINT_COUNT);
     const rad = new Float64Array(POINT_COUNT);
     for (const part of PARTS) {
@@ -98,9 +121,16 @@ export class XpbdWorld implements BenchWorld {
     const dt = SUBSTEP;
     const { p, q } = this;
     const np = this.bodyCount * POINT_COUNT;
-    // Integrate: velocity from the last substep's motion, gravity, and any shove due now
+    const { asleep, calm, wakeNext } = this;
+    // Integrate: velocity from the last substep's motion, gravity, and any shove due now. Sleeping bodies stay put.
     for (let b = 0; b < this.bodyCount; b++) {
       const shove = shoveVelocity(this.stepIndex, b, p[b * POINT_COUNT * 3], this.seed);
+      if (wakeNext[b] || shove) {
+        // Woken bodies start their smoothed speed above the sleep line, so they stay up at least a few substeps
+        if (asleep[b]) this.speed2[b] = 4 * SLEEP_SPEED * SLEEP_SPEED;
+        asleep[b] = 0; calm[b] = 0; wakeNext[b] = 0;
+      }
+      if (asleep[b]) continue;
       for (let k = 0; k < POINT_COUNT; k++) {
         const i = (b * POINT_COUNT + k) * 3;
         let vx = (p[i] - q[i]) / dt * DAMPING;
@@ -126,12 +156,42 @@ export class XpbdWorld implements BenchWorld {
         p[i + 2] = q[i + 2] + (p[i + 2] - q[i + 2]) * (1 - GROUND_FRICTION);
       }
     }
+    // Who goes to sleep: the smoothed speed of the body's fastest point
+    const calmLimit = SLEEP_SPEED * SLEEP_SPEED;
+    for (let b = 0; b < this.bodyCount; b++) {
+      if (asleep[b]) { this.speed2[b] = 0; continue; }
+      let worst = 0;
+      for (let k = 0; k < POINT_COUNT; k++) {
+        const i = (b * POINT_COUNT + k) * 3;
+        const dx = p[i] - q[i], dy = p[i + 1] - q[i + 1], dz = p[i + 2] - q[i + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > worst) worst = d2;
+      }
+      this.speed2[b] += (worst / (dt * dt) - this.speed2[b]) * SMOOTH;
+      calm[b] = this.speed2[b] < calmLimit ? calm[b] + 1 : 0;
+      if (this.sleeping && calm[b] >= SLEEP_STEPS) {
+        asleep[b] = 1;
+        // Asleep with no velocity: when it wakes it starts from rest
+        for (let k = 0; k < POINT_COUNT; k++) {
+          const i = (b * POINT_COUNT + k) * 3;
+          q[i] = p[i]; q[i + 1] = p[i + 1]; q[i + 2] = p[i + 2];
+        }
+      }
+    }
     this.stepIndex++;
   }
 
+  /** Bodies asleep now */
+  sleepingBodies(): number {
+    let n = 0;
+    for (let b = 0; b < this.bodyCount; b++) n += this.asleep[b];
+    return n;
+  }
+
   private solveLinks(): void {
-    const { p, w, links } = this;
+    const { p, w, links, asleep } = this;
     for (let b = 0; b < this.bodyCount; b++) {
+      if (asleep[b]) continue;
       const base = b * POINT_COUNT;
       for (let c = 0; c < links.length; c++) {
         const L = links[c];
@@ -206,9 +266,15 @@ export class XpbdWorld implements BenchWorld {
           // every pass, so a mark left by an earlier pass never skips a pair
           if (o <= b || stamp[o] === mark) continue;
           stamp[o] = mark;
+          // Two sleeping bodies don't move, so they can't push each other
+          if (this.asleep[b] && this.asleep[o]) continue;
           const A = b * 6, B = o * 6;
           if (bbox[A] > bbox[B + 3] || bbox[B] > bbox[A + 3] || bbox[A + 1] > bbox[B + 4] || bbox[B + 1] > bbox[A + 4] || bbox[A + 2] > bbox[B + 5] || bbox[B + 2] > bbox[A + 5]) continue;
           pairs++;
+          // A fast awake neighbour wakes a sleeper it is near: it may be hitting it or leaving it unsupported
+          const fast = WAKE_SPEED * WAKE_SPEED;
+          if (this.asleep[b] && this.speed2[o] > fast) this.wakeNext[b] = 1;
+          if (this.asleep[o] && this.speed2[b] > fast) this.wakeNext[o] = 1;
           this.capsulePairs(b, o);
         }
       }
@@ -274,11 +340,13 @@ export class XpbdWorld implements BenchWorld {
   }
 
   private solveContacts(): void {
-    const { p, w, cand } = this;
+    const { p, w, cand, asleep } = this;
     for (let c = 0; c < this.candCount; c++) {
       const ca = cand[c * 2], cb = cand[c * 2 + 1];
       const b1 = (ca / PART_COUNT) | 0, k1 = ca - b1 * PART_COUNT;
       const b2 = (cb / PART_COUNT) | 0, k2 = cb - b2 * PART_COUNT;
+      const s1 = asleep[b1], s2 = asleep[b2];
+      if (s1 && s2) continue;
       const P1 = PARTS[k1], P2 = PARTS[k2];
       const ia = b1 * POINT_COUNT + P1.a, ib = b1 * POINT_COUNT + P1.b;
       const ic = b2 * POINT_COUNT + P2.a, id = b2 * POINT_COUNT + P2.b;
@@ -291,7 +359,10 @@ export class XpbdWorld implements BenchWorld {
       let nx = 0, ny = 1, nz = 0;
       if (dist > 1e-9) { nx = nx0 / dist; ny = ny0 / dist; nz = nz0 / dist; }
       const pen = rr - dist;
-      const wa = w[ia] * (1 - s), wb = w[ib] * s, wc = w[ic] * (1 - t), wd = w[id] * t;
+      // A sleeping side is a fixed obstacle (no inverse mass); pushed into hard enough, it wakes for the next substep
+      if (pen > WAKE_DEPTH) { if (s1) this.wakeNext[b1] = 1; if (s2) this.wakeNext[b2] = 1; }
+      const w1 = s1 ? 0 : 1, w2 = s2 ? 0 : 1;
+      const wa = w[ia] * w1 * (1 - s), wb = w[ib] * w1 * s, wc = w[ic] * w2 * (1 - t), wd = w[id] * w2 * t;
       const sum = wa * (1 - s) + wb * s + wc * (1 - t) + wd * t;
       if (sum < 1e-12) continue;
       const lam = pen / sum;
@@ -345,15 +416,9 @@ export class XpbdWorld implements BenchWorld {
     return worst;
   }
 
+  /** Parts of bodies that are awake */
   awakeParts(): number {
-    let n = 0;
-    const np = this.bodyCount * POINT_COUNT;
-    for (let g = 0; g < np; g++) {
-      const i = g * 3;
-      const dx = this.p[i] - this.q[i], dy = this.p[i + 1] - this.q[i + 1], dz = this.p[i + 2] - this.q[i + 2];
-      if (dx * dx + dy * dy + dz * dz > (0.05 * SUBSTEP) ** 2) n++;
-    }
-    return Math.round((n / POINT_COUNT) * PART_COUNT);
+    return (this.bodyCount - this.sleepingBodies()) * PART_COUNT;
   }
 
   dispose(): void {}

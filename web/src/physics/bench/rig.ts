@@ -7,8 +7,11 @@ export const SUBSTEP = 1 / 120;
 export const SHOVE_AT = 360;
 /** The second shove: every body kicked in its own seeded direction */
 export const KICK_AT = 540;
-/** The run's length in substeps (6 s) */
+/** The test's shoves are over by here (6 s) */
 export const RUN_STEPS = 720;
+/** The full run (12 s): its last 3 s, from SETTLED_FROM, are the settled window, where bodies at rest can sleep */
+export const FULL_STEPS = 1440;
+export const SETTLED_FROM = 1080;
 
 /** Seeded generator (mulberry32). Physics never touches Math.random. */
 export function makeRng(seed: number): () => number {

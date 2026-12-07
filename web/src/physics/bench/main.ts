@@ -13,7 +13,7 @@ import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { BenchWorld, PARTS, PART_COUNT, POINTS, RUN_STEPS, SUBSTEP, Scenario, scenarioSpawns, hashNumbers, makeRng, penetration } from "./rig";
+import { BenchWorld, FULL_STEPS, PARTS, PART_COUNT, POINTS, RUN_STEPS, SETTLED_FROM, SUBSTEP, Scenario, scenarioSpawns, hashNumbers, makeRng, penetration } from "./rig";
 import { XpbdWorld } from "./xpbd";
 
 const params = new URLSearchParams(location.search);
@@ -26,15 +26,15 @@ let pose = new Float64Array(0);
 
 /**
  * A fresh world. `kind` names the engine: only "xpbd" now (Havok was the other candidate; it lives in this folder's history at the
- * phase 0 commit). `iters` is the solver's iterations per substep.
+ * phase 0 commit). `iters` is the solver's iterations per substep; `sleeping` lets bodies at rest sleep.
  */
-async function makeWorld(kind: string, n: number, seed: number, iters: number, scenario: Scenario = "heap"): Promise<{ setupMs: number; loadMs: number }> {
+async function makeWorld(kind: string, n: number, seed: number, iters: number, scenario: Scenario = "heap", sleeping = true): Promise<{ setupMs: number; loadMs: number }> {
   if (kind !== "xpbd") throw new Error(`unknown engine ${kind}`);
   if (world) world.dispose();
   scene.dispose();
   scene = new Scene(engine);
   const t0 = performance.now();
-  world = new XpbdWorld(scenarioSpawns(scenario, n, seed), seed, iters);
+  world = new XpbdWorld(scenarioSpawns(scenario, n, seed), seed, iters, sleeping);
   pose = new Float64Array(n * PART_COUNT * 7);
   return { setupMs: performance.now() - t0, loadMs: 0 };
 }
@@ -86,6 +86,7 @@ function runJitter(steps: number, jitterSeed: number): number {
     const pen = penetration(pose, world!.bodyCount);
     return { penMax: +pen.max.toFixed(4), penMean: +pen.mean.toFixed(4), penPairs: pen.pairs, jointGap: +world!.jointGap().toFixed(4) };
   },
+  asleep: () => (world as XpbdWorld | null)?.sleepingBodies() ?? 0,
   /** The world itself, for inspecting it from the console */
   world: () => world,
 };
@@ -153,6 +154,9 @@ if (!headless) {
   // substeps in one drawn frame to catch up; dividing by the substeps run keeps that catch-up from inflating the figure.
   let physMs = 0;
   let worstShoves = 0;
+  // The settled window's mean, from its total time and substeps
+  let settledMs = 0;
+  let settledSteps = 0;
   let frameMs = 16;
   let last = performance.now();
   let busy = false;
@@ -162,6 +166,8 @@ if (!headless) {
     acc = 0;
     physMs = 0;
     worstShoves = 0;
+    settledMs = 0;
+    settledSteps = 0;
     busy = false;
   };
   window.addEventListener("keydown", (e) => { if (e.key === "r") void restart(); });
@@ -180,15 +186,19 @@ if (!headless) {
       acc -= SUBSTEP;
       steps++;
     }
-    if (steps > 0) physMs = physMs * 0.9 + ((performance.now() - t0) / steps) * 2 * 0.1;
-    const phase = world.stepIndex < 360 ? "start" : world.stepIndex < RUN_STEPS ? "shoves" : "settle";
+    const spent = performance.now() - t0;
+    if (steps > 0) physMs = physMs * 0.9 + (spent / steps) * 2 * 0.1;
+    const phase = world.stepIndex < 360 ? "start" : world.stepIndex < RUN_STEPS ? "shoves" : world.stepIndex < SETTLED_FROM ? "settling" : "settled";
     if (phase === "shoves") worstShoves = Math.max(worstShoves, physMs);
+    if (phase === "settled") { settledMs += spent; settledSteps += steps; }
     draw();
     scene.render();
+    const asleep = (world as XpbdWorld).sleepingBodies();
+    const settled = settledSteps ? `${((settledMs / settledSteps) * 2).toFixed(1)}` : "-";
     // fps below 60 with a small physics figure means drawing, not physics, is the limit on this device
-    hud.textContent = `${world.name}  ${scenario}  ${world.bodyCount} bodies  ${phase}  t=${(world.stepIndex * SUBSTEP).toFixed(1)}s  ` +
-      `physics ${physMs.toFixed(1)} ms per 1/60 s (worst in shoves ${worstShoves.toFixed(1)})  ${(1000 / frameMs).toFixed(0)} fps  [r] restart`;
-    if (world.stepIndex >= RUN_STEPS + 360) void restart();
+    hud.textContent = `${world.name}  ${scenario}  ${world.bodyCount} bodies (${asleep} asleep)  ${phase}  t=${(world.stepIndex * SUBSTEP).toFixed(1)}s  ` +
+      `physics ${physMs.toFixed(1)} ms per 1/60 s (worst in shoves ${worstShoves.toFixed(1)}, settled ${settled})  ${(1000 / frameMs).toFixed(0)} fps  [r] restart`;
+    if (world.stepIndex >= FULL_STEPS) void restart();
   });
   window.addEventListener("resize", () => engine.resize());
 }
