@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // Map art styles (map redesign pilot, December 2026). A style redraws a map's scenery and keeps its layout: the map's own builder still runs and
 // returns every zone, obstacle, hazard and height the battle uses, its meshes are hidden, and the style's design draws new scenery over the same
-// layout. So a style can never change a battle. `?mapart=<file in styles/>` picks the style; with none (the default) every map draws as before.
+// layout. So a style can never change a battle. Turned wood is the default; `?mapart=<file in styles/>` picks another, `?mapart=none` the old look.
 import { Color3, MeshBuilder, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
 import type { HeightField } from "../terrain";
@@ -28,7 +28,8 @@ export interface MapStyle {
 }
 
 const styles = import.meta.glob<{ default: MapStyle }>("./styles/*.ts", { eager: true });
-const styleId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mapart");
+// Turned wood (`styles/wood.ts`) by default; `?mapart=<file in styles/>` picks another, `?mapart=none` draws the old look
+const styleId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mapart") ?? "wood";
 const active: MapStyle | null = (styleId && styles[`./styles/${styleId}.ts`]?.default) || null;
 
 /** The active map style's name, or null for the old look */
