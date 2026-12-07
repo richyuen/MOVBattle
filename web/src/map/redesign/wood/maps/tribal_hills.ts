@@ -30,6 +30,8 @@ const TOP = { hx: 57, hz: 51, r: 10 };
 /** The shell's side: how far out and down it curves from the meadow's edge */
 const SHELL = { d: 10, h: 8 };
 const BENCH_Y = -17;
+/** The glossy rim bead round the felt: how far out it reaches and the height its outer foot meets the shell's side at */
+const BEAD_D = 3, BEAD_Y = 0.5;
 
 interface Edge { x: number; z: number; nx: number; nz: number; s: number }
 
@@ -112,7 +114,7 @@ class Strips {
 // ---- paints ---------------------------------------------------------------------------------------------------------
 
 interface Paints extends HousePaints {
-  grass: Paint; grassEdge: Paint; grassSide: Paint; marginFelt: Paint; seam: Paint; shell: Paint; skin: Paint; nail: Paint; eyeWhite: Paint; ink: Paint;
+  skinFold: Paint; grass: Paint; grassEdge: Paint; grassSide: Paint; marginFelt: Paint; seam: Paint; seamPale: Paint; mossPad: Paint; lip: Paint; shell: Paint; skin: Paint; nail: Paint; eyeWhite: Paint; ink: Paint;
   canvas: Paint; terra: Paint; teal: Paint; ochreP: Paint; cord: Paint; feather: Paint; clay: Paint;
   granite: Paint; slate: Paint; sandstone: Paint; hillock: Paint;
   spring: Paint; amberLeaf: Paint; goldLeaf: Paint; pineGreen: Paint;
@@ -127,8 +129,12 @@ function meadowPaints(shop: SetShop): Paints {
     grassSide: shop.paint("backMeadowSide", rgb(0.56, 0.76, 0.3), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.08 }),
     marginFelt: shop.paint("backMeadowMargin", rgb(0.44, 0.66, 0.27), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.08 }),
     seam: shop.paint("plateSeam", rgb(0.86, 0.7, 0.4), { rough: 0.8, texture: h.felt, tile: 2, glow: 0.08 }),
+    mossPad: shop.paint("mossPad", rgb(0.36, 0.56, 0.22), { rough: 1, texture: h.felt, tile: 2.5, glow: 0.07 }),
+    seamPale: shop.paint("plateSeamPale", rgb(0.86, 0.9, 0.66), { rough: 0.8, texture: h.felt, tile: 2, glow: 0.1 }),
+    lip: shop.paint("shellLip", rgb(1, 1, 1), { rough: 0.22, glow: 0.05 }),
     shell: shop.paint("shellPaint", rgb(1, 1, 1), { rough: 0.35, texture: h.grain, tile: 7, glow: 0.06 }),
-    skin: shop.paint("tortoiseSkin", rgb(0.6, 0.66, 0.3), { rough: 0.35, grain: 0.2, glow: 0.07 }),
+    skin: shop.paint("tortoiseSkin", rgb(0.46, 0.66, 0.2), { rough: 0.3, grain: 0.15, glow: 0.05 }),
+    skinFold: shop.paint("tortoiseFold", rgb(0.34, 0.52, 0.16), { rough: 0.3, glow: 0.04 }),
     nail: shop.paint("toenail", rgb(0.95, 0.88, 0.7), { rough: 0.3, glow: 0.08 }),
     eyeWhite: shop.paint("eyeWhite", rgb(0.98, 0.97, 0.93), { rough: 0.2, glow: 0.15 }),
     ink: shop.paint("ink", rgb(0.1, 0.07, 0.05), { rough: 0.2, glow: 0 }),
@@ -174,8 +180,8 @@ function tree(shop: SetShop, p: Paints, kind: string, x: number, y: number, z: n
     return;
   }
   if (kind === "bush") {
-    // a low round shrub: a squat ball on a short peg
-    shop.put(leaf, turn(new Profile([[0, 0], [0.15, 0.75], [0.5, 1], [0.85, 0.7], [1, 0]].map(([t, rr]) => [t * h * 0.8, rr * h * 0.42] as Pt)), 14, 2), at(x, y + h * 0.12, z, yaw));
+    // a low broad shrub sat right on the felt: neighbours overlap into one tidy hedge-like grove
+    shop.put(leaf, turn(new Profile([[0, h * 0.55], [0.15, h * 0.66], [0.5, h * 0.66], [0.85, h * 0.42], [1, 0]].map(([t, rr]) => [t * h * 0.62, rr] as Pt)), 14, 2), at(x, y - 0.05, z, yaw));
     return;
   }
   const trunkH = h * (kind === "poplar" ? 0.24 : 0.36), crownH = h * 0.6, crownR = h * (kind === "poplar" ? 0.3 : 0.25) * (0.9 + hash(seed, 3) * 0.2);
@@ -326,14 +332,16 @@ const design: MapDesign = {
       const e = loop[Math.round((k / nMarg) * loop.length) % loop.length];
       seams.line([[e.x - e.nx * MARGIN, e.z - e.nz * MARGIN], [e.x - e.nx * 0.4, e.z - e.nz * 0.4]], SW, SY);
     }
-    // the middle row of hexagonal plates along the field and the side plates either side of it
+    // the dividers between the side plates
     for (const side of [-1, 1]) {
-      const zig: Pt[] = zigX.map((x, j) => [x, zigZ[j] * side] as Pt);
-      seams.line(zig, SW, SY);
       for (const [x0, x1] of [[-35, -38], [0, 0], [35, 38]]) seams.line([[x0, 14 * side], [x1, HZI * side]], SW, SY);
     }
-    for (const x of [-19, 19]) seams.line([[x, -10], [x * 1.04, 0], [x, 10]], SW, SY);
     shop.put(p.seam, seams.geo());
+    // the middle row's seams, where the armies meet: thinner and pale, so a figure never stands on a dark line
+    const midSeams = new Strips();
+    for (const side of [-1, 1]) midSeams.line(zigX.map((x, j) => [x, zigZ[j] * side] as Pt), 0.14, SY);
+    for (const x of [-19, 19]) midSeams.line([[x, -10], [x * 1.04, 0], [x, 10]], 0.14, SY);
+    shop.put(p.seamPale, midSeams.geo());
 
     // ---- the shell's sides: honey scutes with walnut seams, curving out and down to a rolled rim
     {
@@ -350,7 +358,40 @@ const design: MapDesign = {
         const f = facing({ p: g.p.slice(base * 3), i: [0, 1, 2, 0, 2, 3] }, (x, _y, z) => [x, 0.4, z]);
         g.i.push(...f.i.map((q) => q + base));
       };
-      const pt = (e: Edge, t: number) => new Vector3(e.x + e.nx * dOf(t), yOf(t), e.z + e.nz * dOf(t));
+      // the sides start just outside the raised rim bead
+      const pt = (e: Edge, t: number) => new Vector3(e.x + e.nx * (BEAD_D + dOf(t)), BEAD_Y + yOf(t), e.z + e.nz * (BEAD_D + dOf(t)));
+      // ---- the rim bead: a glossy domed row of marginal scutes standing a little proud of the felt all round, dark grooves between them
+      {
+        const B: Array<[number, number]> = [[0, -0.05], [0.12, 0.7], [0.55, 1.2], [1.3, 1.45], [2.1, 1.3], [2.7, 0.95], [BEAD_D, BEAD_Y]];
+        const nB = Math.round(per / 11);
+        const amber = rgb(0.8, 0.42, 0.1), honey = rgb(0.96, 0.62, 0.18), groove = rgb(0.22, 0.1, 0.03);
+        const bead: Geo = { p: [], i: [], c: [] };
+        const segLen = per / nB;
+        const bq = (a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color3, ref: [number, number, number]) => {
+          const base = bead.p.length / 3;
+          bead.p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+          for (let q = 0; q < 4; q++) bead.c!.push(col.r, col.g, col.b, 1);
+          const f = facing({ p: bead.p.slice(base * 3), i: [0, 1, 2, 0, 2, 3] }, () => ref);
+          bead.i.push(...f.i.map((q) => q + base));
+        };
+        const uOf = (s: number) => ((s / segLen) % 1 + 1) % 1;
+        // each scute domes up between its grooves
+        const bp = (e: Edge, s: number, k: number) => {
+          const u = uOf(s), dome = Math.sin(Math.PI * u) ** 0.5;
+          const [d, y] = B[k], inner = k === 0 || k === B.length - 1;
+          return new Vector3(e.x + e.nx * d, inner ? y : y * (0.55 + 0.45 * dome), e.z + e.nz * d);
+        };
+        for (let j = 0; j < loop.length; j++) {
+          const e0 = loop[j], e1 = loop[(j + 1) % loop.length];
+          const s0 = e0.s, s1 = j + 1 < loop.length ? e1.s : per;
+          const um = uOf((s0 + s1) / 2), distG = Math.min(um, 1 - um) * segLen;
+          for (let k = 0; k < B.length - 1; k++) {
+            const col = distG < 0.5 ? groove : k >= 2 && k <= 3 ? honey : amber;
+            bq(bp(e0, s0, k), bp(e1, s1, k), bp(e1, s1, k + 1), bp(e0, s0, k + 1), col, k === 0 ? [-e0.nx, 0.2, -e0.nz] : [e0.nx * 0.5, 1, e0.nz * 0.5]);
+          }
+        }
+        shop.put(p.lip, bead);
+      }
       const seamW = 0.55;
       for (let j = 0; j < loop.length; j++) {
         const e0 = loop[j], e1 = loop[(j + 1) % loop.length];
@@ -381,7 +422,8 @@ const design: MapDesign = {
       shop.put(p.shell, g);
       // the rolled rim and the pale plastron underneath
       const rim: Vector3[][] = [[], [], [], []];
-      const lip: Array<[number, number]> = [[SHELL.d, -SHELL.h], [SHELL.d + 0.5, -SHELL.h - 0.6], [SHELL.d - 0.3, -SHELL.h - 1.4], [SHELL.d - 2.5, -SHELL.h - 1.6]];
+      const D = SHELL.d + BEAD_D, H = SHELL.h - BEAD_Y;
+      const lip: Array<[number, number]> = [[D, -H], [D + 0.5, -H - 0.6], [D - 0.3, -H - 1.4], [D - 2.5, -H - 1.6]];
       for (const e of loop) lip.forEach(([d, y], k) => rim[k].push(new Vector3(e.x + e.nx * d, y, e.z + e.nz * d)));
       const rows = rim.map((row) => row);
       const lipGeo: Geo = { p: [], i: [] };
@@ -392,15 +434,16 @@ const design: MapDesign = {
         lipGeo.i.push(e + b, f + b, e + c, e + c, f + b, f + c);
       }
       shop.put(p.walnut, facing(lipGeo, (x, _y, z) => [x, 0, z]));
-      shop.put(p.nail, cap(offsetPts(loop, SHELL.d - 2.5), -SHELL.h - 1.6, true));
+      shop.put(p.nail, cap(offsetPts(loop, D - 2.5), -H - 1.6, true));
     }
 
     // ---- the legs: four stumpy turned legs splayed out to the bench, three pale toenails on each foot
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const top = new Vector3(sx * 47, -SHELL.h - 1.2, sz * 40), foot = new Vector3(sx * 63, BENCH_Y, sz * 55);
+      // splayed out past the shell's ends, so the feet stand on the bench beside it where the high camera sees them
+      const top = new Vector3(sx * 52, -SHELL.h - 1.5, sz * 36), foot = new Vector3(sx * 74, BENCH_Y, sz * 45);
       const dir = top.subtract(foot), len = dir.length();
       shop.put(p.skin, turn(new Profile([[0, 6.2], [0.8, 6.0], [2.2, 5.0], [len * 0.55, 4.6], [len + 1, 5.4]]), 22, 2), along(foot, dir));
-      const out = new Vector3(sx, 0, sz).normalize();
+      const out = new Vector3(sx, 0, sz * 0.45).normalize();
       for (const k of [-1, 0, 1]) {
         const a = Math.atan2(out.z, out.x) + k * 0.45;
         shop.put(p.nail, ballGeo(1, 10), at(foot.x + Math.cos(a) * 5.6, BENCH_Y + 0.6, foot.z + Math.sin(a) * 5.6, -a, 1.3, 0.9, 1.1));
@@ -410,9 +453,15 @@ const design: MapDesign = {
     // ---- the head: out of the left end, on a thick neck, big eyes and a smile, a beaded headband with two feathers
     {
       // out of the back-left corner of the shell, craned round to look over the field at whoever is at the bench
-      const neck0 = new Vector3(-50, -6, 44), neck1 = new Vector3(-58.5, 3.5, 52.5);
-      shop.put(p.skin, turn(new Profile([[0, 5.6], [neck1.subtract(neck0).length() * 0.6, 4.6], [neck1.subtract(neck0).length() + 1, 4.8]]), 22, 2), along(neck0, neck1.subtract(neck0)));
-      const hc = new Vector3(-62.5, 7.5, 57);
+      // a thick neck out from under the shell's rolled rim, bending up to the head; a collar of skin folds where it leaves the shell
+      const hc = new Vector3(-66.5, 8, 61);
+      const neckPath = [new Vector3(-52, -8.5, 46), new Vector3(-59, -9.2, 53), new Vector3(-64.5, -6.5, 58.5), new Vector3(-66.6, -0.5, 60.8), new Vector3(-66.6, 5.5, 61)];
+      shop.put(p.skin, tube(neckPath, (t) => 5.2 - t * 1.0, 18, 4));
+      for (const [k, r] of [[1.7, 6.0], [2.05, 5.6]] as const) {
+        const a = neckPath[Math.floor(k)], b = neckPath[Math.min(neckPath.length - 1, Math.floor(k) + 1)], f = k % 1;
+        const c = Vector3.Lerp(a, b, f), d = b.subtract(a);
+        shop.put(p.skinFold, turn(new Profile([[-0.5, r * 0.96], [0, r], [0.5, r * 0.96]]), 20, 1), along(c, d));
+      }
       const HX = 6.6, HY = 5.8, HZ = 6.6;
       shop.put(p.skin, ballGeo(1, 22), at(hc.x, hc.y, hc.z, 0, HX, HY, HZ));
       // the face turns out to the front-left, toward the cameras
@@ -456,8 +505,8 @@ const design: MapDesign = {
 
     // ---- the tail: a little turned point out of the right end
     {
-      const t0 = new Vector3(TOP.hx + SHELL.d - 3, -SHELL.h + 0.5, 0);
-      shop.put(p.skin, turn(new Profile([[0, 2.2], [2.5, 1.6], [6, 0]]), 16, 2), along(t0, new Vector3(1, -0.45, 0)));
+      const t0 = new Vector3(TOP.hx + SHELL.d, -SHELL.h + 1, 0);
+      shop.put(p.skin, turn(new Profile([[0, 3.4], [3, 2.6], [7, 1.2], [9, 0]]), 18, 2), along(t0, new Vector3(1, -0.3, 0.12)));
     }
 
     // ---- name the colliders and put a prop on each
@@ -511,10 +560,24 @@ const design: MapDesign = {
       const front = deg > 220 && deg < 320; // the camera side stays low
       const bump = 0.72 + 0.42 * Math.sin(u * Math.PI);
       const h = grove.h * bump * (0.85 + hash(t, 42) * 0.3) * (front && grove.kind !== "bush" ? 0.72 : 1);
-      tree(shop, p, grove.kind, x, 0, z, Math.max(h, grove.kind === "bush" ? 1.6 : 3.4), grove.leaves[Math.floor(hash(t, 43) * grove.leaves.length)], 900 + t);
+      if (grove.kind === "bush") {
+        // a shrub grove: one green per grove, low broad shrubs that run together, on a pad of moss felt
+        tree(shop, p, "bush", x, 0, z, 1.9 + hash(t, 44) * 0.5, grove.leaves[sector % grove.leaves.length], 900 + t);
+        shop.put(p.mossPad, cap(Array.from({ length: 16 }, (_, j): Pt => [x + Math.cos((j / 16) * Math.PI * 2) * 2.3, z + Math.sin((j / 16) * Math.PI * 2) * 2.3]), 0.09));
+        return;
+      }
+      tree(shop, p, grove.kind, x, 0, z, Math.max(h, 3.4), grove.leaves[Math.floor(hash(t, 43) * grove.leaves.length)], 900 + t);
     });
 
-    shop.finish();
+    // the tortoise stands outside the room's haze: opaque, full colour, never fogged pale
+    const clear = new Set([p.skin, p.skinFold, p.eyeWhite, p.ink, p.teal, p.ochreP, p.feather, p.terra, p.nail, p.lip, p.shell, p.walnut].map((q) => q.mat));
+    for (const mesh of shop.finish()) {
+      if (!clear.has(mesh.material as never)) continue;
+      mesh.applyFog = false;
+      mesh.hasVertexAlpha = false;
+      mesh.visibility = 1;
+    }
+    for (const q of [p.skin, p.skinFold]) { q.mat.alpha = 1; q.mat.transparencyMode = 0; }
     return undo;
   },
 };
