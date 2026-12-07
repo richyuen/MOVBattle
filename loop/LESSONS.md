@@ -34,3 +34,4 @@ Read at step 1; merge near cap. The unit loop's lessons are archived in loop/arc
 - Night floors in team colours cost legibility: legacy's navy skirt and spooky_1's navy checks hid the blue army; legacy went 2-1 before 3/3 (680).
 - Old builders leave colliders far outside the playing area (fantasy_good: 8 at z +-96-101): designers skip those, or props land on the bench; coplanar floors z-fight (681).
 - A tall wall beside the fight hides it from map-shots' battle and ground cameras (682 corridor's 7 m books): judges only saw the slot from above.
+- Sampling ctx.height exactly on a sheet edge hits old builders' strict lane tests (z > a && z < b) and drew a 40 m fin (683 defend_the_castle): clamp samples a hair inside.
