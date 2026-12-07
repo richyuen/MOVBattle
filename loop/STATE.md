@@ -1,5 +1,5 @@
 # Loop state (v13: map redesign as Turned wood toy dioramas, one batch at a time; procedure loop/ITERATE.md)
-Iteration: 683   Batch: (none-left)   Consecutive empty: 0   Done: 29/29   Parked: 0
+Iteration: 684   Batch: (none-left)   Consecutive empty: 0   Done: 30/30   Parked: 0
 Batches, in order: tribal, farmer, ancient, north, east, night, fantasy, sim_a, sim_b
 <!-- Marks per a checks, b setting, c match, d better: + pass, - fail, . not judged yet. Status q queued (no item file), o open, D done, p parked. -->
 
@@ -14,8 +14,10 @@ night: spooky_1 ++++ D | legacy ++++ D | fantasy_evil ++++ D
 fantasy: fantasy_good ++++ D | simulation ++++ D
 sim_a: bridge ++++ D | hill ++++ D | corridor ++++ D
 sim_b: defend_the_castle ++++ D | high_ground ++++ D | low_ground ++++ D
+home: tribal_hills ++++ D
 
 ## Focus
+- 684: wood made the default map art; the sandbox picker in faction order; Tribal Hills (sandbox.tribal, key tribal_hills) wired into dressMap and designed: ff2d6bbe kept (settings, match, pairs 3/3). Picker thumbnails re-rendered in wood.
 - 683: BASE 936d09da; defend_the_castle (A) 7c48cf30, high_ground (B) a0ab2fa4, low_ground (C) b86c8c72, all kept. sim_b batch done: every map is D. STOP written (step 7).
 - 682: bridge 454ba165, hill daf6da77, corridor 12283cb8, all kept (sim_a done).
 - 681: fantasy_good f37ce665, simulation e50b3464, both kept (fantasy done).
@@ -27,7 +29,7 @@ sim_b: defend_the_castle ++++ D | high_ground ++++ D | low_ground ++++ D
 - checks: defend_the_castle 40 meshes 71k (78 hits), high_ground 40 meshes 96k (83 hits), low_ground 31 meshes 34k (83 hits); all same layout and battle
 
 ## Notes for next iteration (max 5 lines)
-- Loop v13 is finished: 29/29 maps have a Turned wood diorama behind ?mapart=wood. The user decides whether wood becomes the default; if so, re-render the picker thumbnails (map-thumbs.mjs) for every map.
+- Loop v13 is finished: all 30 sandbox maps (29 TABS + Tribal Hills) have a Turned wood diorama, and wood is the default map art (user, 2026-12-06; ?mapart=none for the old look). Re-run map-thumbs.mjs after any map change.
 - Polish candidates from craft notes (charm 2/5): simulation (empty mat, teal grid hides blue), defend_the_castle (plain pleats, ground camera into a wall); armies weak on hill, corridor, low_ground, legacy, fantasy_evil, fantasy_good.
 - Helper promotion into set.ts is overdue (mat kit copied across 7 sim maps; along(), rayExit, stick, uprightFace, drawers, gridGeo); it needs someone allowed to read design files.
 - map-shots' battle and ground cameras can be blocked by tall walls or pleats (corridor, defend_the_castle): a camera pass like 680.0's groundView for the battle shot would help any re-judging.
