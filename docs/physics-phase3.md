@@ -136,8 +136,8 @@ root a few metres beyond. Phase 4 decides where the dead lie.
     - **What's left:** two outcomes, the second seen only in runs that step ragdolls, and only when the machine is busy. The step reads
       poses and no clock, so the likeliest cause is something in the game that depends on real time, which the step's extra CPU time tips.
       That something hasn't been found, and 12 `hits` runs under load never showed the second outcome.
-    - **Found in phase 4 (2026-12-08):** a frame drawn after a real-time pause drew the battle's `Math.random` (Babylon's particles). Fixed
-      under `hits` and after; see [physics-phase4.md](physics-phase4.md).
+    - **Rerun in phase 4 (2026-12-08):** it no longer shows (ragdoll matched hits 9 of 9 under load), with or without phase 4's fix for
+      frames drawing the battle's random numbers; the cause stays unknown. See [physics-phase4.md](physics-phase4.md).
   - `debug == off` still holds.
 - **Scenarios under `?physics=ragdoll` (wood):** 98/108, the same 10 failures as under `off` and `hits`.
 - **Round trip:** every living humanoid handed over as he stands and drawn without a step lands his joints back where the animation had
