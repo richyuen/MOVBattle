@@ -195,3 +195,18 @@ are among those lines.
    neighbours, it should read the links; whether the slot snap itself stays scripted is not settled.
 6. **Shadow and accumulator rows** (runtimeUnit 1953, 1957, 1981) only matter off `full`. Marked by what they do; under `full` they may
    simply be dead paths.
+
+## First port tried: blasts weighed by the stance (2026-12-08, not kept)
+
+The "physics" rows for launches were tried first: under `full`, a blast on a living man became a push into his balance as big as a crowd
+shove of the throw's momentum, and his stance (phase 4b) decided whether it threw him, toppled him or left him standing. Measured in
+shadow (seeded, 24 blast units of eight kinds against 60 men, 15 s, `blast-shadow.mjs`):
+- **By the horizontal push alone, almost no blast throws a man:** of 58 weighed, 1 would launch, 15 topple, 42 leave him standing. The
+  throws are only 0.5–5 m/s sideways (0.2–2.1 in pressure, against launch thresholds the stance scales to 0.7–2.45).
+- **But every blast lifts him 3.2–11 m/s,** enough to take his feet a good half metre off the ground. A man whose feet leave the ground has
+  no stance to keep, so physics throws him, which is what the script already does.
+- **The heavy blow's throw** (`staggerFromBlow`) is the same: its lift is never under `BLOW_THROW_LIFT_MIN`, 5 m/s.
+
+So a blast launch and a blow throw already are impulses (a velocity and a lift), and the topple they force is the one physics gives. The
+stance check changed nothing that should change, and was taken out. Those rows stay as they are. What is still scripted in them is
+the clocks that follow (toppled, downed, recovering), which wait on open question 1: the getters read from the free-body world.

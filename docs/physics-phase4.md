@@ -355,3 +355,9 @@ the last blow). The weapon's speed stays in the shadow log (`PartHits.strikeSpee
 - **Survivors** aren't compared: the 80 against 80s in `impact-totals.mjs` run one after another on one page, so each draws different random
   numbers and is a different battle (11/80, 13/78, 16/79 alive). A side-by-side on fresh seeded pages belongs to 4e.
 
+## Phase 4d: the port (2026-12-08)
+
+The list of every topple and downed use is [physics-port.md](physics-port.md). First port tried: blasts weighed by the stance. Not kept:
+every blast and heavy-blow throw lifts the man clear of the ground (3.2–11 m/s and at least 5 m/s), so the script's forced throw is
+already what physics gives; see the port list. The next step is the one every "read" row waits on: the toppled, downed and recovering
+states read from the ragdoll, once the free-body world is shown deterministic under load.
