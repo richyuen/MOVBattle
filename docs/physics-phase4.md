@@ -355,9 +355,27 @@ the last blow). The weapon's speed stays in the shadow log (`PartHits.strikeSpee
 - **Survivors** aren't compared: the 80 against 80s in `impact-totals.mjs` run one after another on one page, so each draws different random
   numbers and is a different battle (11/80, 13/78, 16/79 alive). A side-by-side on fresh seeded pages belongs to 4e.
 
+### Phase 3's "one corpse 1 cm off under load": found (2026-12-08)
+
+A frame drawn after a real-time pause draws from the battle's `Math.random`. Babylon's particles emit by the real time since the last
+frame and draw random numbers as they do. Measured (`render-random.mjs`): mid-battle, a frame drawn straight after another drew none, but
+one drawn 120 ms later drew 10. Every number the battle drew after that was shifted. On a busy machine (or with `renderWhenReady`, which
+waits in real time) the pauses differ from run to run, so the battle did too. Ragdoll runs show it more because their steps take longer.
+- **Fix:** under `hits`, `ragdoll` and `full`, `scene.render` runs inside `withOwnRandom` with a frame generator of its own (`main.ts`).
+  `off` and `debug` are left drawing from the battle's numbers, so their battles stay byte-for-byte what they were.
+- **Checked:**
+  - the same count under `ragdoll` now draws none (under `off` still 10);
+  - one seeded battle with 0, 150 and 400 ms real-time pauses before each frame ends in the same state, under `off`, `ragdoll` and `full`
+    (`pause-battle.mjs`; in that battle the frames happened to draw nothing under `off` either);
+  - `ragdoll == hits` still holds, and `full` gives the state it gave before this change.
+- **Still real-time:** the camera's shake (`cameraController.update`, run by the live frame loop) draws `Math.random`, and the impact
+  shake's cooldown is on `performance.now`. Tests don't run that loop (`renderFrames` and `renderWhenReady` call `scene.render` only), and
+  live play steps by the frame's real length anyway.
+
 ## Phase 4d: the port (2026-12-08)
 
 The list of every topple and downed use is [physics-port.md](physics-port.md). First port tried: blasts weighed by the stance. Not kept:
 every blast and heavy-blow throw lifts the man clear of the ground (3.2–11 m/s and at least 5 m/s), so the script's forced throw is
 already what physics gives; see the port list. The next step is the one every "read" row waits on: the toppled, downed and recovering
-states read from the ragdoll, once the free-body world is shown deterministic under load.
+states read from the ragdoll, now that the one known cause of a
+battle moving under load is fixed (above).

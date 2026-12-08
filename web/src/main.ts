@@ -52,6 +52,7 @@ import { RuntimeUnit } from "./units/runtimeUnit";
 import { balanceFor, crowdPartsFor, impactFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
 import { balance } from "./physics/balance";
 import { impact } from "./physics/impact";
+import { seededRandom, withOwnRandom } from "./physics/random";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -155,6 +156,14 @@ const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: 
 const BASE_SCALE = engine.getHardwareScalingLevel();
 const scene = new Scene(engine);
 scene.clearColor = new Color4(0.14, 0.62, 0.46, 1);
+// Under the physics modes that change the battle (hits and after), a frame draws from its own random numbers, not the battle's: Babylon's
+// particles emit by real elapsed time and draw Math.random as they do, so a frame drawn after a busy pause shifted every number the battle
+// drew next (the phase 3 "one corpse 1 cm off under load" case, docs/physics-phase4.md). Off and debug keep drawing from the battle's.
+if (partHitsOn(physicsMode)) {
+  const renderScene = scene.render.bind(scene);
+  const frameRandom = seededRandom(0xf4a3e);
+  scene.render = (...args: Parameters<Scene["render"]>) => withOwnRandom(() => renderScene(...args), frameRandom);
+}
 
 // Material factory (PBR cache — must init before any unit/map creation)
 initMaterialFactory(scene);
