@@ -351,4 +351,4 @@ the last blow). The weapon's speed stays in the shadow log (`PartHits.strikeSpee
 ### Not done in 4c
 
 - **How much 4c moves total damage and survivors** in the 80 against 80 is not measured yet (`impact-totals.mjs`, `game.impactLog().totals`).
-- **AGENTS.md and the plan** still describe 4c as planned.
+

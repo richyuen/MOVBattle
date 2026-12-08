@@ -122,6 +122,7 @@ In this phase physics takes charge of the body, and the simulation reads its sta
 - **The timers stay as limits only:** a minimum time downed, and a maximum after which recovery is forced, so a unit can never be stuck.
 
 ### 4c. Impact damage
+Done 2026-12-08 with one change: the factor comes from the closing speed of the two men along the blow, not the weapon part's speed, which the scripted land moment makes noise ([physics-phase4.md](physics-phase4.md)).
 - Melee damage = base damage × a factor from the weapon part's speed at contact (clamped to 0.6–1.4).
 - Blunt weapons add an impulse that grows with that speed.
 - Hitting the head multiplies damage, by a value set per profile.
@@ -133,7 +134,7 @@ List every place that reads or sets the topple and downed states (about 110 foun
 - **become physics**: blast sprawl, the headbutt dive, scythe fling and bo shove become impulses.
 - **become a constraint**: the shield-wall brace becomes joint stiffness plus a link between neighbours in the wall.
 
-Track the list in `docs/physics-port.md`, one row per place it's used, with its outcome.
+Track the list in `docs/physics-port.md`, one row per place it's used, with its outcome. The list is taken ([physics-port.md](physics-port.md), 2026-12-08): 14 keep, 63 physics, 8 constraint, 45 read; the getters themselves wait on the free-body world.
 
 ### 4e. New expected results and balance
 - The topple, crowd and impact scenarios get new expected values under `full`, and every change is written down along with its reason. Scenarios that check structure (linked actors, damage ownership, cleanup) must pass unchanged.
