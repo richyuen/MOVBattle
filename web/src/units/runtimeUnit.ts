@@ -443,6 +443,10 @@ export class RuntimeUnit {
   get horizontalSpeed(): number { return Math.sqrt(this._velocity.x * this._velocity.x + this._velocity.z * this._velocity.z); }
   get isStaggered(): boolean { return this._staggerTimer > 0.02; }
   get isToppled(): boolean { return !this._isDead && RuntimeUnit.timeNowSeconds() < this._toppledUntil; }
+  /** Pinned by hangAt (the Reaper's tendril), alive or dead */
+  get isHung(): boolean { return RuntimeUnit.timeNowSeconds() < this._hungUntil; }
+  /** Drawn limp: toppled, down, blasted and still in the air, or hung (the animator's setLimp in update) */
+  get isLimp(): boolean { return this.isToppled || this.isDowned || this._pendingBlastSprawlSeconds > 0 || this.isHung; }
   get isRecovering(): boolean {
     const now = RuntimeUnit.timeNowSeconds();
     return !this._isDead && now >= this._downedUntil && now < this._recoveringUntil;

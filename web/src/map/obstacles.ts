@@ -6,6 +6,8 @@ export interface BoxObstacle {
   center: Vector3;
   halfX: number;
   halfZ: number;
+  /** Drawn height in metres, for physics ragdolls only (the battle has no height); unset means an assumed one */
+  height?: number;
 }
 
 /** Cylinder obstacle for unit collision */
@@ -13,6 +15,8 @@ export interface CylinderObstacle {
   type: "cylinder";
   center: Vector3;
   radius: number;
+  /** Drawn height in metres, for physics ragdolls only; unset means an assumed one */
+  height?: number;
 }
 
 export type Obstacle = BoxObstacle | CylinderObstacle;

@@ -1,0 +1,629 @@
+// Phase 3 (?physics=ragdoll): men who fall are ragdolls (docs/physics-phase3.md).
+// - The dead are free bodies; a living man toppled or down is tied to the battle by his pelvis; a man getting up is pulled back into his pose
+//   and let go.
+// - Physics only draws, still. The bodies step with the battle (step, from SimulationSystem.update after the units are posed) and read the
+//   animated pose with physics' own PoseReader. Just before a frame is drawn their pose is written onto the joints below the unit's root;
+//   right after, the joints get back what the animation gave them. The battle never sees a ragdoll, so a battle under ragdoll is the battle
+//   under hits.
+// - Humanoid rigs only (bodyBuilder's joints, hip straight under the root). Machines, beasts and riders keep the old fall.
+import { Matrix, Quaternion, Scene, TransformNode, Vector3 } from "@babylonjs/core";
+import type { RuntimeUnit } from "../units/runtimeUnit";
+import { isVehicleUnit } from "../units/vehicleBuilder";
+import type { Obstacle } from "../map/obstacles";
+import { groundHeightAt } from "../map/terrain";
+import { PoseReader } from "./pose";
+import { BENCH_TRUNK, POINT_COUNT, RagdollWorld, SUBSTEP, type StaticShape } from "./world";
+
+/** At most this many substeps per battle step: a long hitch is dropped rather than caught up */
+const MAX_SUBSTEPS = 24;
+/** A dead body asleep this long (substeps) is frozen: a collider that never wakes */
+const FREEZE_AFTER = 240;
+/** Beyond this many bodies in the world the oldest frozen corpse leaves it and is drawn as it lies */
+export const MAX_BODIES = 160;
+/**
+ * The dead are drawn toward where the battle has the body, across the ground only and gently (a time constant near 0.7 s), so a corpse
+ * comes to rest where the battle thinks it lies: the canned death slides a body on several metres after the ragdoll has stopped
+ */
+const CORPSE_PULL = 0.003;
+/** A sleeping corpse this far (m) across the ground from where the battle has it is woken to be drawn over */
+const CORPSE_GAP = 0.4;
+/** A dead man's root this high (m, above the battle's flat ground) is in flight: his body is tied to it as a man down is */
+const AIRBORNE = 0.05;
+/** A man down is tied by his pelvis: this share of the gap closed per iteration */
+const PELVIS_PULL = 0.25;
+/** A man getting up: his points are pulled into his pose, harder over RISE_TIME, and he is let go once standing */
+const RISE_TIME = 0.5;
+const RISE_PULL = 0.5;
+/** Obstacle heights the battle doesn't know (it has none): a wall or a crate comes to the waist; a tree or a pillar is tall */
+const BOX_HEIGHT = 1.1;
+const CYLINDER_HEIGHT = 3;
+
+/**
+ * Humanoid rigs that carry a machine on the root, outside the hip (loop listing of root children over the roster): the man would fall out of
+ * his hull. They keep the canned fall. Auras, the dark peasant's hands and a planted pavise also hang off the root; they just stay put.
+ */
+const KEEP_CANNED = new Set(["legacy.tank", "legacy.chariot", "legacy.barrel_roller"]);
+
+type Want = "free" | "tied" | "rise" | "none";
+
+// The joints written, each turned by the ragdoll: [rig key, parent's index here (-1 the root), from point, to point (-1: turns with the torso)]
+const NODE_KEYS = ["hip", "torso", "neck", "leftShoulder", "leftElbow", "rightShoulder", "rightElbow", "leftHip", "leftKnee", "rightHip", "rightKnee"] as const;
+const NODE_PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9];
+const NODE_FROM = [-1, -1, 1, 3, 4, 6, 7, 9, 10, 12, 13];
+const NODE_TO = [-1, -1, 2, 4, 5, 7, 8, 10, 11, 13, 14];
+const NODES = NODE_KEYS.length;
+
+interface Rig {
+  nodes: TransformNode[];
+  /** The 15 point nodes (the feet are their knees, with an offset) */
+  points: TransformNode[];
+  footL: Vector3;
+  footR: Vector3;
+  /** Joints that only ride along (hands, head top): their offsets are pinned to the handover's, since an animation may move them (a bow draw) */
+  riders: TransformNode[];
+}
+
+interface Doll {
+  unit: RuntimeUnit;
+  rig: Rig;
+  slot: number;
+  /** Handover: each written node's world rotation (x y z w) and its local position, and the points then */
+  q0: Float64Array;
+  local0: Vector3[];
+  riderLocal0: Vector3[];
+  localScale0: Vector3[];
+  scale0: Vector3[];
+  p0: Float64Array;
+  want: Want;
+  /** When the current want began (battle seconds) */
+  since: number;
+  /** Dead and his root has been on the ground since: a bounce after landing doesn't count as flight */
+  landed: boolean;
+  /** Out of the world (too many bodies): drawn from these points as it lies */
+  baked: Float64Array | null;
+  seen: number;
+  /** The locals last written (position, rotation per joint) and the root's world matrix they were made against */
+  cacheT: Float64Array;
+  cacheQ: Float64Array;
+  cacheRoot: Float32Array | null;
+}
+
+interface Pending { unit: RuntimeUnit; points: Float64Array; at: number }
+
+export class Ragdolls {
+  enabled = false;
+  readonly world = new RagdollWorld();
+  private reader = new PoseReader();
+  private drawReader = new PoseReader();
+  private rigs = new WeakMap<RuntimeUnit, Rig | null>();
+  private dolls: Doll[] = [];
+  private byUnit = new Map<RuntimeUnit, Doll>();
+  private pending = new Map<RuntimeUnit, Pending>();
+  private acc = 0;
+  private now = 0;
+  private stepCount = 0;
+  /** Counts for the report */
+  stats = { handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
+
+  constructor() {
+    this.world.groundAt = groundHeightAt;
+  }
+
+  /** The map's obstacles, as colliders with an assumed height */
+  setObstacles(obstacles: readonly Obstacle[]): void {
+    const shapes: StaticShape[] = obstacles.map((o) =>
+      o.type === "box"
+        ? { type: "box", x: o.center.x, z: o.center.z, halfX: o.halfX, halfZ: o.halfZ, base: groundHeightAt(o.center.x, o.center.z), height: o.height ?? BOX_HEIGHT }
+        : { type: "cylinder", x: o.center.x, z: o.center.z, radius: o.radius, base: groundHeightAt(o.center.x, o.center.z), height: o.height ?? CYLINDER_HEIGHT },
+    );
+    this.world.setStatics(shapes);
+  }
+
+  clear(): void {
+    for (const k of Object.keys(this.stats) as (keyof typeof this.stats)[]) this.stats[k] = 0;
+    this.dolls = [];
+    this.byUnit.clear();
+    this.pending.clear();
+    this.world.clear();
+    this.acc = 0;
+  }
+
+  get count(): number { return this.dolls.length; }
+
+  private rigOf(unit: RuntimeUnit): Rig | null {
+    let rig = this.rigs.get(unit);
+    if (rig !== undefined) return rig;
+    rig = null;
+    const b = unit.body;
+    const humanoid = !isVehicleUnit(unit.definition.id) && !KEEP_CANNED.has(unit.definition.id) && unit.animator.walkStyle !== "quadruped" && !!b.leftKnee && !!b.rightKnee && !!b.headTop;
+    if (humanoid && b.hip.parent === b.root) {
+      const nodes = NODE_KEYS.map((k) => b[k]);
+      const parents = [b.root, ...nodes];
+      // Every written joint must hang straight from the one this table says, or writing it would move the wrong thing
+      const straight = nodes.every((n, i) => n.parent === parents[NODE_PARENT[i] + 1]) && b.leftHand.parent === b.leftElbow && b.rightHand.parent === b.rightElbow && b.headTop.parent === b.neck;
+      if (straight) {
+        rig = {
+          nodes,
+          points: [b.hip, b.neck, b.headTop, b.leftShoulder, b.leftElbow, b.leftHand, b.rightShoulder, b.rightElbow, b.rightHand, b.leftHip, b.leftKnee, b.leftKnee, b.rightHip, b.rightKnee, b.rightKnee],
+          footL: new Vector3(0, b.leftLowerLeg.position.y * 2, 0),
+          footR: new Vector3(0, b.rightLowerLeg.position.y * 2, 0),
+          riders: [b.leftHand, b.rightHand, b.headTop],
+        };
+      }
+    }
+    if (!rig) this.stats.skipped++;
+    this.rigs.set(unit, rig);
+    return rig;
+  }
+
+  /** The animated pose's 15 points in the ragdoll's world (the battle's, raised onto the drawn ground under the unit) */
+  private animatedPoints(unit: RuntimeUnit, rig: Rig, out: Float64Array): void {
+    const lift = groundHeightAt(unit.body.root.position.x, unit.body.root.position.z);
+    const v = new Vector3();
+    for (let k = 0; k < POINT_COUNT; k++) {
+      const m = this.reader.world(rig.points[k]);
+      if (k === 11 || k === 14) Vector3.TransformCoordinatesToRef(k === 11 ? rig.footL : rig.footR, m, v);
+      else m.getTranslationToRef(v);
+      out[k * 3] = v.x;
+      out[k * 3 + 1] = v.y + lift;
+      out[k * 3 + 2] = v.z;
+    }
+  }
+
+  private wantOf(unit: RuntimeUnit): Want {
+    if (!unit.body.root.isEnabled() || unit.body.root.isDisposed()) return "none";
+    if (unit.isHung) return "tied";
+    if (unit.isDead) return "free";
+    if (unit.isLimp) return "tied";
+    if (unit.isRecovering) return "rise";
+    return "none";
+  }
+
+  /** One battle step, after the units have moved and been posed */
+  step(units: readonly RuntimeUnit[], dt: number, now: number): void {
+    if (!this.enabled) return;
+    this.now = now;
+    this.stepCount++;
+    this.reader.invalidate();
+    const pts = new Float64Array(POINT_COUNT * 3);
+    for (const unit of units) {
+      const doll = this.byUnit.get(unit);
+      if (doll) { doll.seen = this.stepCount; continue; }
+      const want = this.wantOf(unit);
+      if (want !== "free" && want !== "tied") { this.pending.delete(unit); continue; }
+      const rig = this.rigOf(unit);
+      if (!rig) continue;
+      this.animatedPoints(unit, rig, pts);
+      const before = this.pending.get(unit);
+      if (!before) {
+        // Handed over a step later, so the body starts at the speed the animation was moving it (a topple's tip or a death throw)
+        this.pending.set(unit, { unit, points: pts.slice(), at: now });
+        continue;
+      }
+      this.pending.delete(unit);
+      this.handOver(unit, rig, before, pts, now);
+    }
+    for (const unit of [...this.pending.keys()]) if (!units.includes(unit)) this.pending.delete(unit);
+    // Wants, targets and leaving
+    const keep: Doll[] = [];
+    for (const doll of this.dolls) {
+      const unit = doll.unit;
+      if (doll.seen !== this.stepCount || unit.body.root.isDisposed()) { this.drop(doll); continue; }
+      // Wanting nothing more, a man is brought back into his pose before he is let go
+      const raw = this.wantOf(unit);
+      const want: Want = raw === "none" ? "rise" : raw;
+      if (want !== doll.want) { doll.want = want; doll.since = now; doll.landed = false; }
+      if (doll.baked) {
+        // Out of the world and alive again (a reset in place): the animation has him back
+        if (want !== "free") { this.drop(doll); this.stats.released++; continue; }
+        keep.push(doll);
+        continue;
+      }
+      if (want === "free") {
+        this.animatedPoints(unit, doll.rig, pts);
+        const pulls = new Float64Array(POINT_COUNT);
+        // Killed in flight, the battle flies his root on (a blast's arc): the body is tied to it until it lands, or it falls short, into a
+        // wall the battle carried him over, and lies there for good. On the ground, the gentle pull across it alone; a dead root bounces as
+        // it lands, and that pull on a 2 m gap threw the body through the fence it had caught on
+        if (unit.body.root.position.y <= AIRBORNE) doll.landed = true;
+        const flying = !doll.landed;
+        pulls[0] = flying ? PELVIS_PULL : CORPSE_PULL;
+        this.world.setTargets(doll.slot, pts, pulls, !flying);
+        // Asleep away from where the battle has him (his root slid on): wake him to be drawn over; settled there, freeze him
+        this.world.readPoints(doll.slot, this.points);
+        const gap = Math.hypot(this.points[0] - pts[0], this.points[2] - pts[2]);
+        if (gap > CORPSE_GAP && !this.world.isFrozen(doll.slot)) this.world.wake(doll.slot);
+        else if (!this.world.isFrozen(doll.slot) && this.world.isAsleep(doll.slot) && this.world.calmSteps(doll.slot) >= FREEZE_AFTER) {
+          this.world.freeze(doll.slot);
+          this.stats.frozen++;
+        }
+      } else {
+        const t = (now - doll.since) / RISE_TIME;
+        if (raw === "none" && t >= 1) { this.drop(doll); this.stats.released++; continue; }
+        this.animatedPoints(unit, doll.rig, pts);
+        const pulls = new Float64Array(POINT_COUNT);
+        if (want === "tied") pulls[0] = PELVIS_PULL;
+        else pulls.fill(RISE_PULL * Math.min(1, Math.max(0.05, t)));
+        this.world.setTargets(doll.slot, pts, pulls);
+      }
+      keep.push(doll);
+    }
+    this.dolls = keep;
+    this.capBodies();
+    this.runSubsteps(dt);
+  }
+
+  private runSubsteps(dt: number): void {
+    this.acc += dt;
+    let n = Math.floor(this.acc / SUBSTEP);
+    this.acc -= n * SUBSTEP;
+    if (n > MAX_SUBSTEPS) n = MAX_SUBSTEPS;
+    if (n === 0 || this.world.bodies === 0) return;
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) this.world.step();
+    this.stats.stepMs += performance.now() - t0;
+    this.stats.mostAwake = Math.max(this.stats.mostAwake, this.world.awakeBodies());
+  }
+
+  /** After the battle: the bodies settle where they are, tied ones to where they were last pulled */
+  settle(dt: number): void {
+    if (!this.enabled || this.dolls.length === 0) return;
+    this.runSubsteps(dt);
+  }
+
+  private handOver(unit: RuntimeUnit, rig: Rig, before: Pending, pts: Float64Array, now: number): void {
+    const dt = Math.max(1e-3, now - before.at);
+    const vel = new Float64Array(POINT_COUNT * 3);
+    for (let i = 0; i < vel.length; i++) vel[i] = (pts[i] - before.points[i]) / dt;
+    for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i]) || !Number.isFinite(vel[i])) { this.stats.nonFinite++; return; }
+    const size = Math.max(0.2, Math.hypot(pts[3] - pts[0], pts[4] - pts[1], pts[5] - pts[2]) / BENCH_TRUNK);
+    const slot = this.world.add(pts, vel, size);
+    const q0 = new Float64Array(NODES * 4);
+    const scale = new Vector3(), rot = new Quaternion(), tr = new Vector3();
+    const scale0: Vector3[] = [];
+    rig.nodes.forEach((n, i) => {
+      this.reader.world(n).decompose(scale, rot, tr);
+      q0[i * 4] = rot.x; q0[i * 4 + 1] = rot.y; q0[i * 4 + 2] = rot.z; q0[i * 4 + 3] = rot.w;
+      scale0.push(scale.clone());
+    });
+    const doll: Doll = {
+      unit, rig, slot, q0, scale0,
+      local0: rig.nodes.map((n) => n.position.clone()),
+      riderLocal0: rig.riders.map((n) => n.position.clone()),
+      localScale0: rig.nodes.map((n) => n.scaling.clone()),
+      p0: pts.slice(), want: this.wantOf(unit), since: now, landed: false, baked: null, seen: this.stepCount,
+      cacheT: new Float64Array(NODES * 3), cacheQ: new Float64Array(NODES * 4), cacheRoot: null,
+    };
+    this.dolls.push(doll);
+    this.byUnit.set(unit, doll);
+    this.stats.handed++;
+  }
+
+  private drop(doll: Doll): void {
+    if (!doll.baked) this.world.remove(doll.slot);
+    this.byUnit.delete(doll.unit);
+    doll.slot = -1;
+  }
+
+  /** Too many bodies: the oldest frozen corpses leave the world and stay drawn as they lie */
+  private capBodies(): void {
+    if (this.world.bodies <= MAX_BODIES) return;
+    for (const doll of this.dolls) {
+      if (this.world.bodies <= MAX_BODIES) break;
+      if (doll.baked || !this.world.isFrozen(doll.slot)) continue;
+      doll.baked = new Float64Array(POINT_COUNT * 3);
+      this.world.readPoints(doll.slot, doll.baked);
+      this.world.remove(doll.slot);
+      this.stats.baked++;
+    }
+  }
+
+  // ─── Drawing ───
+
+  /** What each written joint held: its own quaternion object (or none) and the values, so the same objects are refilled on restore */
+  private saved: Array<{ node: TransformNode; pos: Vector3; qObj: Quaternion | null; q: Quaternion; rot: Vector3; scl: Vector3 }> = [];
+
+  /** Once: writes the ragdolls onto their joints before each frame and puts the joints back after. Install before the terrain lift. */
+  install(scene: Scene): void {
+    scene.onBeforeRenderObservable.add(() => this.drawPose());
+    scene.onAfterRenderObservable.add(() => this.restorePose());
+  }
+
+  private points = new Float64Array(POINT_COUNT * 3);
+
+  /** Writes every ragdoll's pose onto its joints, remembering what they held; also for tests (restorePose undoes it) */
+  drawPose(): void {
+    if (!this.enabled || this.dolls.length === 0) return;
+    const t0 = performance.now();
+    this.drawReader.invalidate();
+    for (const doll of this.dolls) {
+      if (doll.slot < 0 && !doll.baked) continue;
+      if (doll.unit.body.root.isDisposed() || !doll.unit.body.root.isEnabled()) continue;
+      if (doll.baked) this.points.set(doll.baked);
+      else this.world.readPoints(doll.slot, this.points);
+      this.write(doll, this.points);
+    }
+    this.stats.drawMs += performance.now() - t0;
+  }
+
+  restorePose(): void {
+    if (this.saved.length === 0) return;
+    const t0 = performance.now();
+    for (let i = this.saved.length - 1; i >= 0; i--) {
+      const s = this.saved[i];
+      s.node.position.copyFrom(s.pos);
+      s.node.scaling.copyFrom(s.scl);
+      // The animation may hold on to its quaternion: give the node back that very object, refilled
+      if (s.qObj) s.qObj.copyFrom(s.q);
+      s.node.rotationQuaternion = s.qObj;
+      s.node.rotation.copyFrom(s.rot);
+    }
+    this.saved.length = 0;
+    // The frame's world matrices hold the ragdoll, and Babylon hands a cached one back until the next frame: recompute them from the
+    // animation now, so a hand or a blade the battle reads before then is where the animation has it (as the terrain lift does)
+    // Only the living: they fight again, so the battle reads their hands and blades. A corpse's joints aren't read (ragdoll == hits checks it),
+    // and recomputing every node of 150 wood corpses cost 176 ms a frame.
+    for (const doll of this.dolls) {
+      const root = doll.unit.body.root;
+      if (root.isDisposed() || doll.want === "free") continue;
+      root.computeWorldMatrix(true);
+      for (const child of root.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
+    }
+    this.stats.restoreMs += performance.now() - t0;
+    this.stats.frames++;
+  }
+
+  /**
+   * For tests: draws every ragdoll, then measures how far its drawn joints are from its points (the drawn pose plus the lift the terrain will
+   * add), and puts the joints back. Millimetres if the turns are right.
+   */
+  drawError(): { worst: number; at: string; dolls: number; errs?: number[] } {
+    this.drawPose();
+    const reader = new PoseReader();
+    const p = new Float64Array(POINT_COUNT * 3);
+    const v = new Vector3();
+    let worst = 0, at = "";
+    let errs: number[] = [];
+    for (const doll of this.dolls) {
+      const mine: number[] = [];
+      if (doll.slot < 0 && !doll.baked) continue;
+      if (doll.baked) p.set(doll.baked); else this.world.readPoints(doll.slot, p);
+      const root = doll.unit.body.root;
+      const lift = groundHeightAt(root.position.x, root.position.z);
+      for (let k = 0; k < POINT_COUNT; k++) {
+        const m = reader.world(doll.rig.points[k]);
+        if (k === 11 || k === 14) Vector3.TransformCoordinatesToRef(k === 11 ? doll.rig.footL : doll.rig.footR, m, v);
+        else m.getTranslationToRef(v);
+        const e = Math.hypot(v.x - p[k * 3], v.y + lift - p[k * 3 + 1], v.z - p[k * 3 + 2]);
+        mine.push(+e.toFixed(3));
+        if (e > worst) { worst = e; at = `${doll.unit.definition.id} point ${k}`; errs = mine; }
+      }
+    }
+    this.restorePose();
+    return { worst, at, dolls: this.dolls.length, errs };
+  }
+
+  private delta = new Float64Array(NODES * 4);
+  private worldQ = new Float64Array(NODES * 4);
+  private m1 = new Matrix();
+  private m2 = new Matrix();
+  private q = new Quaternion();
+  private t = new Vector3();
+  private s = new Vector3();
+
+  /** The pose in `p` onto the doll's joints. Each joint is turned from its handover rotation by how its bone has turned since. */
+  write(doll: Doll, p: Float64Array): void {
+    const root = doll.unit.body.root;
+    const rootW = this.drawReader.world(root);
+    // A frozen or baked corpse doesn't move: its joints get what they got last frame, unless the root it hangs from has moved
+    const still = doll.baked !== null || this.world.isFrozen(doll.slot);
+    if (still && doll.cacheRoot && sameMatrix(doll.cacheRoot, rootW.m)) { this.apply(doll); return; }
+    const lift = groundHeightAt(root.position.x, root.position.z);
+    // The torso's turn: the frame of pelvis, neck and shoulders now against at handover
+    const f = frame(p), f0 = frame(doll.p0);
+    // delta = F · F0ᵀ as a quaternion
+    const r = mul3(f, transpose3(f0));
+    const dq = quatFromMat(r);
+    const d = this.delta;
+    for (let i = 0; i < NODES; i++) {
+      const parent = NODE_PARENT[i];
+      if (NODE_FROM[i] < 0) { d.set(dq, i * 4); continue; }
+      const pq = d.subarray(parent * 4, parent * 4 + 4);
+      const a = NODE_FROM[i], b = NODE_TO[i];
+      const d0 = rotate(pq, [doll.p0[b * 3] - doll.p0[a * 3], doll.p0[b * 3 + 1] - doll.p0[a * 3 + 1], doll.p0[b * 3 + 2] - doll.p0[a * 3 + 2]]);
+      const d1: V3 = [p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]];
+      d.set(qmul(fromTo(d0, d1), pq), i * 4);
+    }
+    const q = this.q, t = this.t, s = this.s;
+    const w = this.worldQ;
+    for (let i = 0; i < NODES; i++) {
+      const tq = qmul(d.subarray(i * 4, i * 4 + 4), doll.q0.subarray(i * 4, i * 4 + 4));
+      w.set(tq, i * 4);
+      let lx: number, ly: number, lz: number, lw: number;
+      if (i === 0) {
+        // The hip hangs from the root: local = world · rootWorld⁻¹, the one matrix inverse
+        q.set(tq[0], tq[1], tq[2], tq[3]);
+        t.set(p[0], p[1] - lift, p[2]);
+        Matrix.ComposeToRef(doll.scale0[0], q, t, this.m2);
+        rootW.invertToRef(this.m1);
+        this.m2.multiplyToRef(this.m1, this.m2);
+        this.m2.decompose(s, q, t);
+        lx = q.x; ly = q.y; lz = q.z; lw = q.w;
+        doll.cacheT[0] = t.x; doll.cacheT[1] = t.y; doll.cacheT[2] = t.z;
+      } else {
+        // Joints scale evenly, so a child's turn is its parent's world turn undone, then its own; it stays where it hung at handover
+        const pi = NODE_PARENT[i] * 4;
+        const lq = qmul([-w[pi], -w[pi + 1], -w[pi + 2], w[pi + 3]], tq);
+        [lx, ly, lz, lw] = lq;
+        const l0 = doll.local0[i];
+        doll.cacheT[i * 3] = l0.x; doll.cacheT[i * 3 + 1] = l0.y; doll.cacheT[i * 3 + 2] = l0.z;
+      }
+      if (!Number.isFinite(lx + ly + lz + lw + doll.cacheT[i * 3] + doll.cacheT[i * 3 + 1] + doll.cacheT[i * 3 + 2])) { this.stats.nonFinite++; doll.cacheRoot = null; return; }
+      doll.cacheQ[i * 4] = lx; doll.cacheQ[i * 4 + 1] = ly; doll.cacheQ[i * 4 + 2] = lz; doll.cacheQ[i * 4 + 3] = lw;
+    }
+    doll.cacheRoot ??= new Float32Array(16);
+    doll.cacheRoot.set(rootW.m);
+    this.apply(doll);
+  }
+
+  /** The doll's last computed locals onto its joints, remembering what they held */
+  private apply(doll: Doll): void {
+    for (let i = 0; i < NODES; i++) {
+      const node = doll.rig.nodes[i];
+      const qObj = node.rotationQuaternion;
+      this.saved.push({ node, pos: node.position.clone(), qObj, q: qObj ? qObj.clone() : new Quaternion(), rot: node.rotation.clone(), scl: node.scaling.clone() });
+      node.position.set(doll.cacheT[i * 3], doll.cacheT[i * 3 + 1], doll.cacheT[i * 3 + 2]);
+      // and the size it had then: an animation's squash would move the joints below it off the ragdoll's points
+      node.scaling.copyFrom(doll.localScale0[i]);
+      // Drawn through a quaternion of our own, so the animation's object is never written
+      node.rotationQuaternion = new Quaternion(doll.cacheQ[i * 4], doll.cacheQ[i * 4 + 1], doll.cacheQ[i * 4 + 2], doll.cacheQ[i * 4 + 3]);
+    }
+    doll.rig.riders.forEach((node, i) => {
+      const qObj = node.rotationQuaternion;
+      this.saved.push({ node, pos: node.position.clone(), qObj, q: qObj ? qObj.clone() : new Quaternion(), rot: node.rotation.clone(), scl: node.scaling.clone() });
+      node.position.copyFrom(doll.riderLocal0[i]);
+    });
+  }
+
+  /** For tests: hand every living humanoid in `units` over as it stands, without stepping, so drawing it must leave it where it is */
+  handOverNow(units: readonly RuntimeUnit[], now: number): number {
+    this.reader.invalidate();
+    let n = 0;
+    const pts = new Float64Array(POINT_COUNT * 3);
+    for (const unit of units) {
+      if (this.byUnit.has(unit)) continue;
+      const rig = this.rigOf(unit);
+      if (!rig) continue;
+      this.animatedPoints(unit, rig, pts);
+      this.handOver(unit, rig, { unit, points: pts.slice(), at: now - 1 }, pts, now);
+      const doll = this.byUnit.get(unit);
+      if (doll) { doll.seen = this.stepCount; n++; }
+    }
+    return n;
+  }
+
+  /** Each body: whose, what it wants, where its pelvis is against the unit's root, and whether it sleeps */
+  dollInfo(): Array<Record<string, unknown>> {
+    const p = new Float64Array(POINT_COUNT * 3);
+    return this.dolls.map((d) => {
+      if (d.baked) p.set(d.baked); else this.world.readPoints(d.slot, p);
+      const r = d.unit.body.root.position;
+      return {
+        id: d.unit.definition.id, runtimeId: d.unit.runtimeId, want: d.want, raw: this.wantOf(d.unit), state: d.unit.physicsState, since: +(this.now - d.since).toFixed(2), baked: !!d.baked,
+        pelvis: [p[0], p[1], p[2]].map((v) => +v.toFixed(2)), root: [r.x, r.y, r.z].map((v) => +v.toFixed(2)),
+        head: [p[6], p[7], p[8]].map((v) => +v.toFixed(2)),
+        asleep: d.baked ? true : this.world.isAsleep(d.slot), frozen: d.baked ? true : this.world.isFrozen(d.slot),
+      };
+    });
+  }
+
+  /** For tests: every body turned by `angle` about the axis (ax, ay, az) through its pelvis, as a rigid whole */
+  turnAll(angle: number, ax: number, ay: number, az: number): void {
+    const l = Math.hypot(ax, ay, az), h = angle / 2, sn = Math.sin(h) / l;
+    const q: [number, number, number, number] = [ax * sn, ay * sn, az * sn, Math.cos(h)];
+    const p = new Float64Array(POINT_COUNT * 3);
+    for (const d of this.dolls) {
+      if (d.baked) continue;
+      this.world.readPoints(d.slot, p);
+      const out = new Float64Array(POINT_COUNT * 3);
+      for (let k = 0; k < POINT_COUNT; k++) {
+        const r = rotate(q, [p[k * 3] - p[0], p[k * 3 + 1] - p[1], p[k * 3 + 2] - p[2]]);
+        out[k * 3] = p[0] + r[0]; out[k * 3 + 1] = p[1] + r[1]; out[k * 3 + 2] = p[2] + r[2];
+      }
+      this.world.setPoints(d.slot, out);
+    }
+  }
+
+  report(): Record<string, number> {
+    return { dolls: this.dolls.length, bodies: this.world.bodies, awake: this.world.awakeBodies(), inBake: this.dolls.filter((d) => d.baked).length, ...this.stats };
+  }
+}
+
+function sameMatrix(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// ─── Small rotation math (Hamilton quaternions x y z w, column vectors; Babylon's Quaternion is the same rotation) ───
+
+type V3 = [number, number, number];
+type Q = ArrayLike<number>;
+
+function qmul(a: Q, b: Q): [number, number, number, number] {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+
+function rotate(q: Q, v: V3): V3 {
+  const [x, y, z, w] = [q[0], q[1], q[2], q[3]];
+  // t = 2 q×v; v' = v + w t + q×t
+  const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+}
+
+/** The shortest turn taking direction a onto direction b */
+function fromTo(a: V3, b: V3): [number, number, number, number] {
+  const la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]);
+  if (la < 1e-9 || lb < 1e-9) return [0, 0, 0, 1];
+  const ax = a[0] / la, ay = a[1] / la, az = a[2] / la, bx = b[0] / lb, by = b[1] / lb, bz = b[2] / lb;
+  const dot = ax * bx + ay * by + az * bz;
+  if (dot < -0.999999) {
+    // Opposite: half a turn about any axis square to a
+    let px = 0, py = -az, pz = ay;
+    if (Math.hypot(px, py, pz) < 1e-6) { px = az; py = 0; pz = -ax; }
+    const l = Math.hypot(px, py, pz);
+    return [px / l, py / l, pz / l, 0];
+  }
+  const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+  const w = 1 + dot, l = Math.hypot(cx, cy, cz, w);
+  return [cx / l, cy / l, cz / l, w / l];
+}
+
+/** 3×3, row-major: rows are... columns are the frame's x (shoulders, left to right), y (pelvis to neck), z */
+function frame(p: ArrayLike<number>): number[] {
+  let yx = p[3] - p[0], yy = p[4] - p[1], yz = p[5] - p[2];
+  let l = Math.hypot(yx, yy, yz) || 1;
+  yx /= l; yy /= l; yz /= l;
+  let xx = p[18] - p[9], xy = p[19] - p[10], xz = p[20] - p[11];
+  const k = xx * yx + xy * yy + xz * yz;
+  xx -= k * yx; xy -= k * yy; xz -= k * yz;
+  l = Math.hypot(xx, xy, xz) || 1;
+  xx /= l; xy /= l; xz /= l;
+  const zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx;
+  return [xx, yx, zx, xy, yy, zy, xz, yz, zz];
+}
+
+function transpose3(m: number[]): number[] {
+  return [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+}
+
+function mul3(a: number[], b: number[]): number[] {
+  const o = new Array(9).fill(0);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) o[i * 3 + j] += a[i * 3 + k] * b[k * 3 + j];
+  return o;
+}
+
+/** A rotation matrix (row-major, column vectors) as a quaternion */
+function quatFromMat(m: number[]): [number, number, number, number] {
+  const tr = m[0] + m[4] + m[8];
+  let x: number, y: number, z: number, w: number;
+  if (tr > 0) {
+    const s = Math.sqrt(tr + 1) * 2;
+    w = s / 4; x = (m[7] - m[5]) / s; y = (m[2] - m[6]) / s; z = (m[3] - m[1]) / s;
+  } else if (m[0] > m[4] && m[0] > m[8]) {
+    const s = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2;
+    w = (m[7] - m[5]) / s; x = s / 4; y = (m[1] + m[3]) / s; z = (m[2] + m[6]) / s;
+  } else if (m[4] > m[8]) {
+    const s = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2;
+    w = (m[2] - m[6]) / s; x = (m[1] + m[3]) / s; y = s / 4; z = (m[5] + m[7]) / s;
+  } else {
+    const s = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2;
+    w = (m[3] - m[1]) / s; x = (m[2] + m[6]) / s; y = (m[5] + m[7]) / s; z = s / 4;
+  }
+  const l = Math.hypot(x, y, z, w) || 1;
+  return [x / l, y / l, z / l, w / l];
+}

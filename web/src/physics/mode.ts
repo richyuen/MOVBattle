@@ -17,3 +17,8 @@ export const physicsMode: PhysicsMode = readMode();
 export function partHitsOn(mode: PhysicsMode): boolean {
   return mode === "hits" || mode === "ragdoll" || mode === "full";
 }
+
+/** Whether men who fall are ragdolls (physics/ragdolls.ts): under ragdoll and full */
+export function ragdollsOn(mode: PhysicsMode): boolean {
+  return mode === "ragdoll" || mode === "full";
+}

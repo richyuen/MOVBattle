@@ -21,7 +21,7 @@ Decided (2026-12-07): all four phases, including phase 4, which changes battle o
 
 ## Ground rules (all phases)
 
-1. **Switched by a URL flag.** `?physics=off|debug|hits|ragdoll|full` follows the pattern of `?art` and `?mapart`. `hits` (added in phase 2) turns on part hits only; `ragdoll` and `full` include it.
+1. **Switched by a URL flag.** `?physics=off|debug|hits|ragdoll|full` follows the pattern of `?art` and `?mapart`. `hits` (added in phase 2) turns on part hits only; `ragdoll` and `full` include it. `ragdoll` (phase 3, [physics-phase3.md](physics-phase3.md)) adds ragdolls that only draw.
    - The default stays `off` until phase 4 passes its gate.
    - The loops' saved battles and captures don't change before then.
 2. **Fixed physics step.** Physics runs at a fixed sub-step (1/120 s) with a time accumulator, separate from frame time. `advanceTime` and the live loop then step it the same way.

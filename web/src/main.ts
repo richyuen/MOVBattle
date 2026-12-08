@@ -49,8 +49,10 @@ import {
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
 import { RuntimeUnit } from "./units/runtimeUnit";
-import { partHitsOn, physicsMode } from "./physics/mode";
+import { partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
+import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
+import { PoseReader } from "./physics/pose";
 import { checkFit, recordSpawn, unitFit } from "./physics/unitShapes";
 import { ShapeOverlay } from "./physics/debugView";
 import { measureCoverage, unshapedMeshes } from "./physics/shapes";
@@ -417,6 +419,12 @@ const partHits = new PartHits((unit) => unitFit(unitFactory, unit).shapes);
 partHits.enabled = partHitsOn(physicsMode);
 simulation.partHits = partHits;
 projectileSystem.partHits = partHits;
+// ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
+const ragdolls = new Ragdolls();
+ragdolls.enabled = ragdollsOn(physicsMode);
+simulation.ragdolls = ragdolls;
+ragdolls.install(scene);
+(window as any).__ragdolls = ragdolls; // for timing scripts
 unitFactory.shadowGenerator = shadowGen;
 let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_MAP_ID);
 // Visual terrain height (map/terrain.ts): everything in the scene so far is fixed; units, missiles and effects made from here on are drawn on the
@@ -424,6 +432,7 @@ let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_M
 installTerrainLift(scene);
 setActiveHeightField(activeMapInstance.height ?? null);
 RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
+ragdolls.setObstacles(RuntimeUnit.obstacles);
 RuntimeUnit.hazards = activeMapInstance.hazards;
 let placementValidator = new PlacementValidator(activeMapInstance.placementZones ?? activeMapInstance.zones, activeMapInstance.obstacles, activeMapInstance.hazards);
 simulation.configureNavigation(
@@ -716,6 +725,7 @@ function loadMapById(mapId: BattleMapId): void {
   activeMapInstance = loadBattleMap(scene, mapId);
   setActiveHeightField(activeMapInstance.height ?? null);
   RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
+  ragdolls.setObstacles(RuntimeUnit.obstacles);
   RuntimeUnit.hazards = activeMapInstance.hazards;
   placementValidator = new PlacementValidator(activeMapInstance.placementZones ?? activeMapInstance.zones, activeMapInstance.obstacles, activeMapInstance.hazards);
   simulation.configureNavigation(
@@ -1530,6 +1540,8 @@ function resetBattle(options: {
 } = {}): void {
   // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
   partHits.enabled = partHitsOn(physicsMode);
+  ragdolls.enabled = ragdollsOn(physicsMode);
+  ragdolls.clear();
   dismissTitleIntro();
   lastBattleRecap = null;
   clearPendingCampaignResolution();
@@ -1809,6 +1821,7 @@ function showResult(result: BattleResult): void {
 
 function playAgain(): void {
   lastBattleRecap = null;
+  ragdolls.clear();
   if (campaignSession) {
     reloadCurrentCampaignScenario("Campaign battle reloaded.");
     return;
@@ -4178,6 +4191,40 @@ const gameApi = {
     return out;
   },
   // Fits every unit on the field now (physics/unitShapes.ts) without reading any body's matrices: to check that fitting mid-battle moves nothing
+  // Phase 3: ragdolls on or off for the next battle; their counts; and every living humanoid on the field handed over as he stands, then drawn
+  // and put back, returning how far the drawn joints moved (0 when the handover and the drawing agree)
+  setRagdolls: (on: boolean) => {
+    ragdolls.enabled = on;
+  },
+  ragdollReport: () => ragdolls.report(),
+  ragdollDolls: () => ragdolls.dollInfo(),
+  ragdollDrawError: () => ragdolls.drawError(),
+  // Draws n frames now, with no time passing: for tests that must not depend on how long shaders take (renderWhenReady waits on them)
+  renderFrames: (n: number) => { for (let i = 0; i < n; i++) scene.render(); },
+  ragdollRoundTrip: (turn?: [number, number, number, number]) => {
+    const was = ragdolls.enabled;
+    ragdolls.enabled = true;
+    ragdolls.clear();
+    const units = placedUnits.filter((u) => !u.isDead);
+    const n = ragdolls.handOverNow(units, worldTimeSeconds);
+    const reader = new PoseReader();
+    const nodes = units.flatMap((u) => u.body.allJoints);
+    const before = nodes.map((node) => reader.world(node).clone());
+    if (turn) ragdolls.turnAll(turn[0], turn[1], turn[2], turn[3]);
+    const drawn = turn ? ragdolls.drawError() : null;
+    ragdolls.drawPose();
+    reader.invalidate();
+    let worst = 0, worstName = "";
+    nodes.forEach((node, i) => {
+      const m = reader.world(node).m, b = before[i].m;
+      for (let k = 0; k < 16; k++) if (Math.abs(m[k] - b[k]) > worst) { worst = Math.abs(m[k] - b[k]); worstName = node.name; }
+    });
+    ragdolls.restorePose();
+    const skipped = ragdolls.stats.skipped;
+    ragdolls.clear();
+    ragdolls.enabled = was;
+    return { handed: n, of: units.length, worst, worstName, skipped, drawn };
+  },
   physicsPrefit: () => placedUnits.forEach((unit) => unitFit(unitFactory, unit)),
   physicsCheck: () => placedUnits.map((unit) => ({ id: unit.definition.id, runtimeId: unit.runtimeId, ...checkFit(unitFactory, unit) })),
   getGalleryCamera: (name: string) => {
@@ -4260,6 +4307,9 @@ function tick(dt: number, nowSeconds: number): void {
     visualEffects.update(dt);
     if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
+  } else if (stateMachine.currentState === GameState.Result) {
+    // The battle is over; the fallen still come to rest
+    ragdolls.settle(dt);
   } else if (stateMachine.currentState === GameState.Placement) {
     // Still update units for idle animation if needed
     for (const unit of placedUnits) {

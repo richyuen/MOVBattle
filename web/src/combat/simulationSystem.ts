@@ -13,6 +13,7 @@ import type { ImpactPresentation } from "./impactPresentation";
 import type { LinkedRelation, RuntimeSpawnRole } from "../units/runtimeUnit";
 import type { UnitVisualConfig } from "../units/unitVisuals";
 import { shieldBlockOf, type PartHits } from "../physics/hits";
+import type { Ragdolls } from "../physics/ragdolls";
 import type { PartTag } from "../physics/shapes";
 import { HARPOON_MUZZLE, launchRingSword } from "../units/propBuilder";
 import { buildGroundSnake, type GroundSnake } from "../units/ancientDress";
@@ -990,6 +991,8 @@ export class SimulationSystem {
   projectileSystem: ProjectileSystem | null = null;
   /** Part hits (?physics=hits, physics/hits.ts): set by main.ts; does nothing while not enabled */
   partHits: PartHits | null = null;
+  /** ?physics=ragdoll: the fallen as ragdolls, stepped with the battle (they only draw) */
+  ragdolls: Ragdolls | null = null;
   visualEffects: VisualEffects | null = null;
   impactPresentation: ImpactPresentation | null = null;
   spawnUnitById: ((unitId: string, team: number, position: Vector3, options?: SpawnUnitOptions) => RuntimeUnit | null) | null = null;
@@ -1202,6 +1205,7 @@ export class SimulationSystem {
     }
     // ?physics=hits: every body's parts placed as this step has posed it (physics/hits.ts)
     if (this.partHits?.enabled) this.partHits.beginStep(this._units);
+    if (this.ragdolls?.enabled) this.ragdolls.step(this._units, dt, now);
     if (this._superFlights.size > 0) this._stepSuperFlights(now);
     if (this._boxerDashes.size > 0) this._stepBoxerDashes(now);
     // After the animation step, so the frame a blow lands on is the frame its club is down on the man

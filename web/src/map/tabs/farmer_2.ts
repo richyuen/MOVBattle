@@ -99,6 +99,8 @@ function cobbleWall(scene: Scene, mat: StandardMaterial, [x0, z0, x1, z1, gapAt]
       center: new Vector3(x0 + ux * mid, 0, z0 + uz * mid),
       halfX: Math.abs(ux) * (b - a) / 2 + Math.abs(uz) * THICK / 2,
       halfZ: Math.abs(uz) * (b - a) / 2 + Math.abs(ux) * THICK / 2,
+      // For ragdolls only: the top course as drawn in wood (about 1.6 in the old look)
+      height: 1.5,
     });
   }
 }
@@ -269,8 +271,9 @@ function leftPathway(scene: Scene, built: Set<unknown>, obstacles: Obstacle[]): 
   }
   // The alley floor is the meadow itself ([R] 565: the whole field is one yellow-olive tone; the darker green strip went)
   // The fence blocks except at its missing stretch
-  kept.push({ type: "box", center: new Vector3(FENCE.x, 0, (FENCE.z0 + 2) / 2), halfX: 0.2, halfZ: (2 - FENCE.z0) / 2 });
-  kept.push({ type: "box", center: new Vector3(FENCE.x, 0, (7 + FENCE.z1) / 2), halfX: 0.2, halfZ: (FENCE.z1 - 7) / 2 });
+  // (height, for ragdolls only: the top rail)
+  kept.push({ type: "box", center: new Vector3(FENCE.x, 0, (FENCE.z0 + 2) / 2), halfX: 0.2, halfZ: (2 - FENCE.z0) / 2, height: 1.15 });
+  kept.push({ type: "box", center: new Vector3(FENCE.x, 0, (7 + FENCE.z1) / 2), halfX: 0.2, halfZ: (FENCE.z1 - 7) / 2, height: 1.15 });
   return kept;
 }
 
