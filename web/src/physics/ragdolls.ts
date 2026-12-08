@@ -92,6 +92,12 @@ interface Pending { unit: RuntimeUnit; points: Float64Array; at: number }
 
 export class Ragdolls {
   enabled = false;
+  /**
+   * Phase 4a (?physics=full): every living humanoid is a kinematic body in the world, its points on his animated pose, so ragdolls land on
+   * and are pushed by the men standing. Only the drawing changes: the battle still reads nothing from the world.
+   */
+  living = false;
+  private alive = new Map<RuntimeUnit, number>();
   readonly world = new RagdollWorld();
   private reader = new PoseReader();
   private drawReader = new PoseReader();
@@ -103,7 +109,7 @@ export class Ragdolls {
   private now = 0;
   private stepCount = 0;
   /** Counts for the report */
-  stats = { handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
+  stats = { handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
 
   constructor() {
     this.world.groundAt = groundHeightAt;
@@ -124,6 +130,7 @@ export class Ragdolls {
     this.dolls = [];
     this.byUnit.clear();
     this.pending.clear();
+    this.alive.clear();
     this.world.clear();
     this.acc = 0;
   }
@@ -186,6 +193,7 @@ export class Ragdolls {
     this.stepCount++;
     this.reader.invalidate();
     const pts = new Float64Array(POINT_COUNT * 3);
+    if (this.living) { const t0 = performance.now(); this.driveLiving(units, dt, pts); this.stats.livingMs += performance.now() - t0; }
     for (const unit of units) {
       const doll = this.byUnit.get(unit);
       if (doll) { doll.seen = this.stepCount; continue; }
@@ -253,6 +261,33 @@ export class Ragdolls {
     this.runSubsteps(dt);
   }
 
+  /** The living, as kinematic bodies on their animated pose; a man about to be handed over keeps his until the handover takes it */
+  private driveLiving(units: readonly RuntimeUnit[], dt: number, pts: Float64Array): void {
+    const substeps = Math.min(MAX_SUBSTEPS, Math.floor((this.acc + dt) / SUBSTEP));
+    const seen = new Set<RuntimeUnit>();
+    for (const unit of units) {
+      if (this.byUnit.has(unit)) continue;
+      // Killed this step, a man keeps his body till his handover next step; dead and never in, he has none
+      if (unit.isDead && !this.alive.has(unit)) continue;
+      if (!unit.body.root.isEnabled() || unit.body.root.isDisposed()) continue;
+      const rig = this.rigOf(unit);
+      if (!rig) continue;
+      this.animatedPoints(unit, rig, pts);
+      let finite = true;
+      for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i])) { finite = false; break; }
+      if (!finite) continue;
+      seen.add(unit);
+      const slot = this.alive.get(unit);
+      if (slot === undefined) this.alive.set(unit, this.world.addKinematic(pts, bodySize(pts)));
+      else this.world.drive(slot, pts, substeps);
+    }
+    for (const [unit, slot] of [...this.alive]) {
+      if (seen.has(unit)) continue;
+      this.world.remove(slot);
+      this.alive.delete(unit);
+    }
+  }
+
   private runSubsteps(dt: number): void {
     this.acc += dt;
     let n = Math.floor(this.acc / SUBSTEP);
@@ -276,8 +311,10 @@ export class Ragdolls {
     const vel = new Float64Array(POINT_COUNT * 3);
     for (let i = 0; i < vel.length; i++) vel[i] = (pts[i] - before.points[i]) / dt;
     for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i]) || !Number.isFinite(vel[i])) { this.stats.nonFinite++; return; }
-    const size = Math.max(0.2, Math.hypot(pts[3] - pts[0], pts[4] - pts[1], pts[5] - pts[2]) / BENCH_TRUNK);
-    const slot = this.world.add(pts, vel, size);
+    // A living man's kinematic body gives way to his ragdoll
+    const kin = this.alive.get(unit);
+    if (kin !== undefined) { this.world.remove(kin); this.alive.delete(unit); }
+    const slot = this.world.add(pts, vel, bodySize(pts));
     const q0 = new Float64Array(NODES * 4);
     const scale = new Vector3(), rot = new Quaternion(), tr = new Vector3();
     const scale0: Vector3[] = [];
@@ -307,9 +344,10 @@ export class Ragdolls {
 
   /** Too many bodies: the oldest frozen corpses leave the world and stay drawn as they lie */
   private capBodies(): void {
-    if (this.world.bodies <= MAX_BODIES) return;
+    const living = this.alive.size;
+    if (this.world.bodies - living <= MAX_BODIES) return;
     for (const doll of this.dolls) {
-      if (this.world.bodies <= MAX_BODIES) break;
+      if (this.world.bodies - living <= MAX_BODIES) break;
       if (doll.baked || !this.world.isFrozen(doll.slot)) continue;
       doll.baked = new Float64Array(POINT_COUNT * 3);
       this.world.readPoints(doll.slot, doll.baked);
@@ -537,6 +575,11 @@ export class Ragdolls {
   report(): Record<string, number> {
     return { dolls: this.dolls.length, bodies: this.world.bodies, awake: this.world.awakeBodies(), inBake: this.dolls.filter((d) => d.baked).length, ...this.stats };
   }
+}
+
+/** A body's size against the bench man's, from its trunk */
+function bodySize(pts: ArrayLike<number>): number {
+  return Math.max(0.2, Math.hypot(pts[3] - pts[0], pts[4] - pts[1], pts[5] - pts[2]) / BENCH_TRUNK);
 }
 
 function sameMatrix(a: ArrayLike<number>, b: ArrayLike<number>): boolean {

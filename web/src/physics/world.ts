@@ -83,6 +83,11 @@ export class RagdollWorld {
   private pull = new Float64Array(0);
   private tied = new Uint8Array(0);
   private flat = new Uint8Array(0); // pulled across the ground only
+  // Kinematic bodies (the living, phase 4a): their points go where the animation puts them, at no mass; they push the free bodies and are
+  // never pushed. kto is where they are headed and kleft the substeps left to get there.
+  private kin = new Uint8Array(0);
+  private kto = new Float64Array(0);
+  private kleft = new Int32Array(0);
   // Broadphase
   private cellStart = new Int32Array(HASH_SIZE + 1);
   private cellOf = new Int32Array(0);
@@ -135,6 +140,9 @@ export class RagdollWorld {
     this.pull = g(this.pull, POINT_COUNT);
     this.tied = g(this.tied, 1);
     this.flat = g(this.flat, 1);
+    this.kin = g(this.kin, 1);
+    this.kto = g(this.kto, POINT_COUNT * 3);
+    this.kleft = g(this.kleft, 1);
     this.cellOf = g(this.cellOf, 1);
     this.sorted = g(this.sorted, 1);
     this.stamp = g(this.stamp, 1);
@@ -161,6 +169,8 @@ export class RagdollWorld {
     this.calm[b] = 0;
     this.wakeNext[b] = 0;
     this.tied[b] = 0;
+    this.kin[b] = 0;
+    this.kleft[b] = 0;
     this.move[b] = 0.1; // a slot may be reused: no stale slack
     this.speed2[b] = 4 * SLEEP_SPEED * SLEEP_SPEED;
     const base = b * POINT_COUNT;
@@ -197,6 +207,26 @@ export class RagdollWorld {
     }
     return b;
   }
+
+  /**
+   * A kinematic body: a living man, whose points follow his animated pose (drive) and push the free bodies without being pushed. It never
+   * sleeps, and nothing but contacts is solved for it.
+   */
+  addKinematic(points: ArrayLike<number>, size: number): number {
+    const b = this.add(points, new Float64Array(POINT_COUNT * 3), size);
+    this.kin[b] = 1;
+    this.kleft[b] = 0;
+    for (let i = 0; i < POINT_COUNT * 3; i++) this.kto[b * POINT_COUNT * 3 + i] = points[i];
+    return b;
+  }
+
+  /** A kinematic body's next pose, reached evenly over the next `substeps` substeps */
+  drive(b: number, points: ArrayLike<number>, substeps: number): void {
+    for (let i = 0; i < POINT_COUNT * 3; i++) this.kto[b * POINT_COUNT * 3 + i] = points[i];
+    this.kleft[b] = Math.max(1, substeps);
+  }
+
+  isKinematic(b: number): boolean { return this.kin[b] === 1; }
 
   remove(b: number): void {
     if (!this.used[b]) return;
@@ -274,6 +304,15 @@ export class RagdollWorld {
       }
       wakeNext[b] = 0;
       if (asleep[b]) { calm[b]++; continue; }
+      if (this.kin[b]) {
+        const left = this.kleft[b], base = b * POINT_COUNT * 3;
+        for (let i = base; i < base + POINT_COUNT * 3; i++) {
+          q[i] = p[i];
+          if (left > 0) p[i] += (this.kto[i] - p[i]) / left;
+        }
+        if (left > 0) this.kleft[b] = left - 1;
+        continue;
+      }
       for (let k = 0; k < POINT_COUNT; k++) {
         const i = (b * POINT_COUNT + k) * 3;
         const vx = (p[i] - q[i]) * DAMPING;
@@ -294,7 +333,7 @@ export class RagdollWorld {
     }
     // Ground friction
     for (let b = 0; b < cap; b++) {
-      if (!used[b] || asleep[b]) continue;
+      if (!used[b] || asleep[b] || this.kin[b]) continue;
       for (let k = 0; k < POINT_COUNT; k++) {
         const g = b * POINT_COUNT + k, i = g * 3;
         if (p[i + 1] <= this.groundY[g] + this.r[g] + 1e-3 || this.onTop[g]) {
@@ -307,7 +346,7 @@ export class RagdollWorld {
     // Sleep: a tied body never sleeps (its targets move)
     const calmLimit = SLEEP_SPEED * SLEEP_SPEED;
     for (let b = 0; b < cap; b++) {
-      if (!used[b] || asleep[b]) continue;
+      if (!used[b] || asleep[b]) continue; // the living too: their speed pads their boxes and wakes what they walk into
       let worst = 0;
       for (let k = 0; k < POINT_COUNT; k++) {
         const i = (b * POINT_COUNT + k) * 3;
@@ -318,7 +357,7 @@ export class RagdollWorld {
       this.move[b] = Math.sqrt(worst);
       this.speed2[b] += (worst / (dt * dt) - this.speed2[b]) * SMOOTH;
       calm[b] = this.speed2[b] < calmLimit ? calm[b] + 1 : 0;
-      if (calm[b] >= SLEEP_STEPS && (!this.tied[b] || this.flat[b])) {
+      if (calm[b] >= SLEEP_STEPS && (!this.tied[b] || this.flat[b]) && !this.kin[b]) {
         asleep[b] = 1;
         this.move[b] = 0;
         for (let k = 0; k < POINT_COUNT; k++) {
@@ -333,7 +372,7 @@ export class RagdollWorld {
   private solveTargets(): void {
     const { p, pull, target, tied, used, asleep } = this;
     for (let b = 0; b < this.capacity; b++) {
-      if (!used[b] || !tied[b] || asleep[b]) continue;
+      if (!used[b] || !tied[b] || asleep[b] || this.kin[b]) continue;
       for (let k = 0; k < POINT_COUNT; k++) {
         const g = b * POINT_COUNT + k, s = pull[g];
         if (s <= 0) continue;
@@ -351,7 +390,7 @@ export class RagdollWorld {
   private solveLinks(): void {
     const { p, w, rest, used, asleep } = this;
     for (let b = 0; b < this.capacity; b++) {
-      if (!used[b] || asleep[b]) continue;
+      if (!used[b] || asleep[b] || this.kin[b]) continue;
       const base = b * POINT_COUNT;
       for (let c = 0; c < LINK_COUNT; c++) {
         const L = LINKS[c];
@@ -372,7 +411,7 @@ export class RagdollWorld {
   private solveGround(): void {
     const { p, r, groundY, used, asleep } = this;
     for (let b = 0; b < this.capacity; b++) {
-      if (!used[b] || asleep[b]) continue;
+      if (!used[b] || asleep[b] || this.kin[b]) continue;
       for (let k = 0; k < POINT_COUNT; k++) {
         const g = b * POINT_COUNT + k, floor = groundY[g] + r[g];
         if (p[g * 3 + 1] < floor) p[g * 3 + 1] = floor;
@@ -385,7 +424,7 @@ export class RagdollWorld {
     if (this.statics.length === 0) return;
     const { p, used, asleep, bodyBox } = this;
     for (let b = 0; b < this.capacity; b++) {
-      if (!used[b] || asleep[b]) continue;
+      if (!used[b] || asleep[b] || this.kin[b]) continue;
       const B = b * 6;
       for (const s of this.statics) {
         const ex = s.type === "box" ? s.halfX : s.radius, ez = s.type === "box" ? s.halfZ : s.radius;
@@ -470,6 +509,8 @@ export class RagdollWorld {
           if (o <= b || stamp[o] === mark) continue;
           stamp[o] = mark;
           if (this.asleep[b] && this.asleep[o]) continue;
+          // Two living men pass through each other here: the battle keeps them apart
+          if (this.kin[b] && this.kin[o]) continue;
           const A = b * 6, B = o * 6;
           if (bbox[A] > bbox[B + 3] || bbox[B] > bbox[A + 3] || bbox[A + 1] > bbox[B + 4] || bbox[B + 1] > bbox[A + 4] || bbox[A + 2] > bbox[B + 5] || bbox[B + 2] > bbox[A + 5]) continue;
           if (this.asleep[b] && !this.frozen[b] && this.speed2[o] > fast) this.wakeNext[b] = 1;
@@ -563,7 +604,7 @@ export class RagdollWorld {
         if (s1 && !this.frozen[b1]) this.wakeNext[b1] = 1;
         if (s2 && !this.frozen[b2]) this.wakeNext[b2] = 1;
       }
-      const w1 = s1 ? 0 : 1, w2 = s2 ? 0 : 1;
+      const w1 = s1 || this.kin[b1] ? 0 : 1, w2 = s2 || this.kin[b2] ? 0 : 1;
       const wa = w[ia] * w1 * (1 - s), wb = w[ib] * w1 * s, wc = w[ic] * w2 * (1 - t), wd = w[id] * w2 * t;
       const sum = wa * (1 - s) + wb * s + wc * (1 - t) + wd * t;
       if (sum < 1e-12) continue;

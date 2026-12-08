@@ -22,3 +22,8 @@ export function partHitsOn(mode: PhysicsMode): boolean {
 export function ragdollsOn(mode: PhysicsMode): boolean {
   return mode === "ragdoll" || mode === "full";
 }
+
+/** Whether the living stand in the ragdolls' world as kinematic bodies (phase 4a): under full */
+export function livingInWorld(mode: PhysicsMode): boolean {
+  return mode === "full";
+}

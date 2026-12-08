@@ -1,0 +1,108 @@
+# Physics phase 4: physics drives the battle (started 2026-12-08)
+
+Plan: [physics-plan.md](physics-plan.md), phase 4. Ragdolls: [physics-phase3.md](physics-phase3.md).
+
+Phase 4a (crowd contact) is being built in three slices, each with its own check:
+1. **Measure** what living bodies cost in the solver. Done; it decided slice 2's design and is why slice 3 needs a cheaper body.
+2. **The living in the world, pose-driven.** Done:
+   - ragdolls land on and are pushed by the men standing;
+   - the battle still reads nothing from physics.
+3. **The battle reads the contacts:** separation from part contacts, the root following the pelvis, under `full` only. Not started.
+
+## Slice 1: what living bodies cost
+
+The costs below are from `world.ts` alone, headless desktop, in ms per 1/120 s substep (`living-bench.mjs`, scratch):
+- The 200 living men are the bench's battle lines, two blocks marching through each other.
+- The 60 dead are dropped lying among them.
+- The test's own posing of the 200, about 0.7 ms, is taken out.
+
+| In the world | ms per substep |
+|---|---|
+| 60 dead alone (they settle and sleep) | 0.24 falling, 0.05 at rest |
+| 200 living, kinematic | about 0.3 |
+| 200 living, kinematic, + 60 dead | about 2.1 (the men walk through the dead, so they never sleep) |
+| 200 living as free bodies tied to their pose (what slice 3 would be) + 60 dead | 3.5 to 6 |
+
+- **A kinematic body is cheap:** about 1.5 µs a body per substep, against about 21 µs for an awake ragdoll in the heap. Two kinematic bodies are never paired.
+  - The cost is the corpses the living keep awake by walking through them.
+- **Free living bodies for all 200 are too dear.**
+  - Phase 0 put an iPhone at about 70–90 awake ragdolls, and its 150-body heap took 3.2 ms per substep here.
+  - 260 free bodies take 6 ms here, about twice that.
+  - So slice 3 can't make every living man a full 15-point free body. It needs one of:
+    - a cheaper living body (a few points: pelvis, neck, feet);
+    - full bodies only for men in contact with something.
+- **The same adds give the same hash,** kinematic bodies included.
+
+## Slice 2: the living in the world (`?physics=full`)
+
+- **`world.ts`: kinematic bodies.**
+  - `addKinematic(points, size)` adds one and `drive(b, points, substeps)` moves it. The new pose is reached evenly over the battle step's
+    substeps.
+  - Its points carry no mass in contacts: they push free bodies and are never pushed.
+  - It skips integration, links, ground, obstacles, pulls, friction and sleep, but its speed is still measured. That speed pads its boxes,
+    and it wakes a sleeping body it walks into fast enough.
+  - Two kinematic bodies are never paired: the battle keeps the living apart, as before.
+- **`ragdolls.ts`: `living` (on under `full`, `mode.ts` `livingInWorld`).**
+  - Every living humanoid with a ragdoll rig gets a kinematic body on his animated pose, read with the same `PoseReader` as the handover.
+  - A man killed this step keeps his until his handover next step. The handover removes it and adds the ragdoll.
+  - The cap of 160 bodies counts ragdolls only.
+- **Hooks:**
+  - `main.ts` sets `ragdolls.living` from the mode at start and on reset;
+  - `window.game.setLivingInWorld(on)` switches it for the next battle.
+
+### Results
+
+- **Same battle.** At fixed steps (`renderFrames`, `same-battle16.mjs`), seeded 6-against-6:
+  - `full == hits` and `full == ragdoll`, on the flat map;
+  - `full == hits` on farmer 2.
+- **Same ragdolls run to run.** Hashed over every doll's points, two `full` runs match each other, and so does a `full` run drawn at 3
+  frames in a row each second (`same-battle18.mjs`). The hash differs from `ragdoll`'s, since the living now push the bodies.
+- **Dead fall against the living, not through them.** Staged (`fall-into.mjs`):
+  - a 4 × 4 block of squires; the second rank is killed at 0.2 s and thrown forward into the front rank;
+  - measured over the next second, against the living men's animated part capsules.
+
+  | | deepest a dead capsule sat in a living one | summed overlap, per frame |
+  |---|---|---|
+  | `ragdoll` | 17 cm | 22 cm |
+  | `full` | 8 cm | 4 cm |
+
+  Under `ragdoll` the thrown bodies pass through the front rank and lie beyond it. Under `full` they pile against it, at the men's feet.
+- **In a battle** (80 against 80, 20 s, wood, headless, `full-check.mjs`):
+  - The solver takes 1.7–1.9 s under `full`, against 1.1–1.3 s under `ragdoll`.
+  - Reading the living men's poses (`livingMs` in the report) takes another 1.6–2.0 s. That is as much as the solver.
+  - In all, `full` adds about 2 ms per 1/60 s step here. Slice 3 has to budget for both costs.
+  - 74–84 living men were in the world at the end.
+  - At most 2–5 cm of corpse sat inside a living man at the end, in one or two places.
+  - Whole runs vary too much here (20–27 s) to see the difference in them.
+  - **No pops.** A man rising inside a pile, or summoned onto a corpse, could have flung it, since contact correction is uncapped. It doesn't
+    show:
+    - the fastest a ragdoll point moved in one substep is 0.64–0.69 m under `full`, against 0.73–0.75 m under `ragdoll` (blast flights);
+    - substeps with a point moving over 5 cm are about as common under both (27–31 thousand).
+- **Scenarios under `full` (wood):** 98/108. These are the same 10 failures as under `off` and `ragdoll`. The `off` and `ragdoll` lists
+  are from before this change.
+- **Ragdolls alone unchanged:** with no living bodies in it, `world-test.mjs` gives the same hash as before (`fb83569d`), and the drapes come
+  out the same.
+  - Its heap timings ran slightly slower on a quiet machine: 3.5 ms per substep settling and 0.80 ms at rest, against 3.2 and 0.68 before.
+  - The new kinematic checks in the loops may cost a little; run-to-run noise may also explain it.
+
+### Not done in slice 2
+
+- **A frozen corpse is never woken,** so men walk through the oldest dead. The freeze keeps the cost down. A walker could wake one, at the
+  price of a woken heap.
+- **The residual 8 cm is unexplained.** It isn't lag: the test reads the pose the kinematic body has already reached by the end of the step.
+  The likelier cause is a body still tied, in flight, to a root that the battle carries through the rank. Not checked.
+- **A corpse held more than `CORPSE_GAP` from its root** (by the living, now) is woken every step and never freezes.
+- **Not in the world:** vehicles, quadrupeds, the units kept on the canned death, and props (shields, weapons).
+- **A failed handover** (non-finite pose) leaves a dead man's kinematic body standing.
+- **`mostAwake` counts the living** under `full`.
+- **Phone:** about 0.5 ms more per step on the desktop. Not measured on a phone.
+
+## Baselines under `off` that phase 4 will meet
+
+Both of these fail under `off` today. They also failed in the baseline taken before phase 1, so they predate the physics work. Phase 4e gives
+them new values under `full` only; their `off` expectations are not edited.
+- **`physics_mammoth_shove_line`:**
+  - The mammoth's blows knock all three men down (the farmer dies; the squire and hoplite are downed) before any body touches the mammoth.
+  - So every collision push reads 0 against the expected 0.6–0.9.
+  - The position shifts pass: the men are moved by the blows.
+- **`crowd_topple_clubber_vs_protector`:** the clubber moves 0.29 m against the expected 0.3.

@@ -49,7 +49,7 @@ import {
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
 import { RuntimeUnit } from "./units/runtimeUnit";
-import { partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
+import { livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -421,7 +421,7 @@ simulation.partHits = partHits;
 projectileSystem.partHits = partHits;
 // ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
 const ragdolls = new Ragdolls();
-ragdolls.enabled = ragdollsOn(physicsMode);
+ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode);
 simulation.ragdolls = ragdolls;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
@@ -1540,7 +1540,7 @@ function resetBattle(options: {
 } = {}): void {
   // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
   partHits.enabled = partHitsOn(physicsMode);
-  ragdolls.enabled = ragdollsOn(physicsMode);
+  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode);
   ragdolls.clear();
   dismissTitleIntro();
   lastBattleRecap = null;
@@ -4195,6 +4195,10 @@ const gameApi = {
   // and put back, returning how far the drawn joints moved (0 when the handover and the drawing agree)
   setRagdolls: (on: boolean) => {
     ragdolls.enabled = on;
+  },
+  // Phase 4a: the living as kinematic bodies in the ragdolls' world, for the next battle
+  setLivingInWorld: (on: boolean) => {
+    ragdolls.living = on;
   },
   ragdollReport: () => ragdolls.report(),
   ragdollDolls: () => ragdolls.dollInfo(),

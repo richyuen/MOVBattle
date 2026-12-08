@@ -103,7 +103,7 @@ The existing scenarios still pass under `?physics=off`.
 
 ## Phase 4: physics drives the battle (`?physics=full`)
 
-In this phase physics takes charge of the body, and the simulation reads its state from the physics.
+In this phase physics takes charge of the body, and the simulation reads its state from the physics. Progress: [physics-phase4.md](physics-phase4.md).
 
 ### 4a. Crowd contact
 - Unit-to-unit separation (`simulationSystem` local avoidance and crowd push) comes from contacts between part shapes. A unit's root follows its pelvis.
