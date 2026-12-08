@@ -27,3 +27,8 @@ export function ragdollsOn(mode: PhysicsMode): boolean {
 export function livingInWorld(mode: PhysicsMode): boolean {
   return mode === "full";
 }
+
+/** Crowd contact from part shapes (phase 4a slice 3, combat/simulationSystem.ts crowdParts): measured beside the circles under full */
+export function crowdPartsFor(mode: PhysicsMode): "off" | "shadow" | "on" {
+  return mode === "full" ? "shadow" : "off";
+}

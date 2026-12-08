@@ -1,0 +1,125 @@
+// Phase 4a slice 3 (docs/physics-phase4.md): crowd contact from part shapes. Two living men touch where their part capsules touch, not where
+// their circles do. Each man's capsules are his animated pose as the ragdolls' world last had it (ragdolls.ts keeps it with the root's
+// position then), shifted by how far his root has moved since. The battle's crowd resolver asks one pair at a time, in its own order.
+import { PARTS, PART_COUNT, POINT_COUNT } from "./bench/rig";
+import type { PartShape } from "./shapes";
+
+/** A living man's shape: his 15 points, his root's x and z when they were read, and each part's radius */
+export interface LivingShape {
+  pts: Float64Array;
+  rootX: number;
+  rootZ: number;
+  radii: Float64Array;
+  /** Farthest any point is across the ground from his root, plus the widest radius: for a quick reject */
+  reach: number;
+}
+
+export interface PartContact {
+  /** How deep the deepest pair of capsules sits in each other (m) */
+  overlap: number;
+  /** Across the ground, from the first man toward the second, unit length */
+  nx: number;
+  nz: number;
+  /** Which parts touched deepest (PARTS index), for the logs */
+  partA: number;
+  partB: number;
+}
+
+/** Parts that count: by default all of them */
+export const ALL_PARTS: readonly number[] = PARTS.map((_, i) => i);
+/** Torso, head and legs: arms swing with every stride and blow */
+export const TRUNK_AND_LEGS: readonly number[] = PARTS.map((p, i) => (p.name.includes("Arm") ? -1 : i)).filter((i) => i >= 0);
+
+/** Into `into` (reused when given): the shape of a man posed at `pts`, his root at rootX, rootZ */
+export function shapeOf(pts: ArrayLike<number>, rootX: number, rootZ: number, radii: Float64Array, into?: LivingShape): LivingShape {
+  const out = into ?? { pts: new Float64Array(POINT_COUNT * 3), rootX: 0, rootZ: 0, radii, reach: 0 };
+  out.pts.set(pts);
+  out.rootX = rootX;
+  out.rootZ = rootZ;
+  out.radii = radii;
+  let reach = 0;
+  for (let k = 0; k < POINT_COUNT; k++) reach = Math.max(reach, Math.hypot(pts[k * 3] - rootX, pts[k * 3 + 2] - rootZ));
+  let widest = 0;
+  for (let i = 0; i < PART_COUNT; i++) widest = Math.max(widest, radii[i]);
+  out.reach = reach + widest;
+  return out;
+}
+
+const TAG_OF_PART = PARTS.map((p) => (p.name === "torso" ? "torso" : p.name === "head" ? "head" : p.name.includes("Arm") ? "arm" : "leg"));
+
+/**
+ * Each part's radius for a unit type: the widest of its fitted capsules with that part's tag (physics/unitShapes.ts, fitted to the rig the
+ * unit is drawn on), or the bench man's scaled by `size` where it has none
+ */
+export function partRadii(shapes: readonly PartShape[] | null, size: number): Float64Array {
+  const widest = new Map<string, number>();
+  for (const s of shapes ?? []) if (s.kind === "capsule") widest.set(s.part, Math.max(widest.get(s.part) ?? 0, s.r));
+  return Float64Array.from(PARTS.map((p, i) => widest.get(TAG_OF_PART[i]) ?? p.radius * size));
+}
+
+/**
+ * The deepest contact between two men's capsules, their radii scaled by `scale` (the resolver's closeness for allies), or null if none
+ * touch. `ax, az` and `bx, bz` are their roots now.
+ */
+export function partContact(
+  a: LivingShape, ax: number, az: number,
+  b: LivingShape, bx: number, bz: number,
+  scale = 1, parts: readonly number[] = ALL_PARTS,
+): PartContact | null {
+  const sax = ax - a.rootX, saz = az - a.rootZ, sbx = bx - b.rootX, sbz = bz - b.rootZ;
+  const dx0 = bx - ax, dz0 = bz - az;
+  const far = (a.reach + b.reach) * Math.max(1, scale);
+  if (dx0 * dx0 + dz0 * dz0 > far * far) return null;
+  let best: PartContact | null = null;
+  const A = a.pts, B = b.pts;
+  for (const i of parts) {
+    const P = PARTS[i];
+    const ra = a.radii[i] * scale;
+    const a0x = A[P.a * 3] + sax, a0y = A[P.a * 3 + 1], a0z = A[P.a * 3 + 2] + saz;
+    const a1x = A[P.b * 3] + sax, a1y = A[P.b * 3 + 1], a1z = A[P.b * 3 + 2] + saz;
+    for (const j of parts) {
+      const Q = PARTS[j];
+      const rr = ra + b.radii[j] * scale;
+      const b0x = B[Q.a * 3] + sbx, b0y = B[Q.a * 3 + 1], b0z = B[Q.a * 3 + 2] + sbz;
+      const b1x = B[Q.b * 3] + sbx, b1y = B[Q.b * 3 + 1], b1z = B[Q.b * 3 + 2] + sbz;
+      closest(a0x, a0y, a0z, a1x, a1y, a1z, b0x, b0y, b0z, b1x, b1y, b1z);
+      const d2 = cx * cx + cy * cy + cz * cz;
+      if (d2 >= rr * rr) continue;
+      const pen = rr - Math.sqrt(d2);
+      if (best && pen <= best.overlap) continue;
+      // Across the ground, from a to b; straight above each other, the roots say which way
+      let nx = -cx, nz = -cz;
+      let l = Math.hypot(nx, nz);
+      if (l < 1e-4) { nx = dx0; nz = dz0; l = Math.hypot(nx, nz); }
+      if (l < 1e-6) { nx = 1; nz = 0; l = 1; }
+      best = { overlap: pen, nx: nx / l, nz: nz / l, partA: i, partB: j };
+    }
+  }
+  return best;
+}
+
+// Closest points of two segments (Ericson 5.1.9): leaves the gap from the second's point to the first's in cx, cy, cz
+let cx = 0, cy = 0, cz = 0;
+function closest(
+  ax: number, ay: number, az: number, bx: number, by: number, bz: number,
+  qx: number, qy: number, qz: number, ex: number, ey: number, ez: number,
+): void {
+  const d1x = bx - ax, d1y = by - ay, d1z = bz - az;
+  const d2x = ex - qx, d2y = ey - qy, d2z = ez - qz;
+  const rx = ax - qx, ry = ay - qy, rz = az - qz;
+  const a = d1x * d1x + d1y * d1y + d1z * d1z;
+  const e = d2x * d2x + d2y * d2y + d2z * d2z;
+  const f = d2x * rx + d2y * ry + d2z * rz;
+  const c = d1x * rx + d1y * ry + d1z * rz;
+  const bb = d1x * d2x + d1y * d2y + d1z * d2z;
+  const denom = a * e - bb * bb;
+  let s = denom > 1e-12 ? Math.min(1, Math.max(0, (bb * f - c * e) / denom)) : 0;
+  let t = e > 1e-12 ? (bb * s + f) / e : 0;
+  if (t < 0) { t = 0; s = a > 1e-12 ? Math.min(1, Math.max(0, -c / a)) : 0; }
+  else if (t > 1) { t = 1; s = a > 1e-12 ? Math.min(1, Math.max(0, (bb - c) / a)) : 0; }
+  cx = ax + d1x * s - (qx + d2x * t);
+  cy = ay + d1y * s - (qy + d2y * t);
+  cz = az + d1z * s - (qz + d2z * t);
+}
+
+export { PART_COUNT };

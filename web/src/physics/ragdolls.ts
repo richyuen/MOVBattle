@@ -12,6 +12,8 @@ import { isVehicleUnit } from "../units/vehicleBuilder";
 import type { Obstacle } from "../map/obstacles";
 import { groundHeightAt } from "../map/terrain";
 import { PoseReader } from "./pose";
+import { partRadii, shapeOf, type LivingShape } from "./crowd";
+import type { PartShape } from "./shapes";
 import { BENCH_TRUNK, POINT_COUNT, RagdollWorld, SUBSTEP, type StaticShape } from "./world";
 
 /** At most this many substeps per battle step: a long hitch is dropped rather than caught up */
@@ -98,6 +100,11 @@ export class Ragdolls {
    */
   living = false;
   private alive = new Map<RuntimeUnit, number>();
+  /** Each living man's posed points as last driven, with his root then: the crowd resolver's shapes (physics/crowd.ts) */
+  private shapes = new Map<RuntimeUnit, LivingShape>();
+  /** A unit type's fitted shapes (main.ts: physics/unitShapes.ts unitFit), for each part's radius in crowd contact */
+  fitOf: ((unit: RuntimeUnit) => readonly PartShape[]) | null = null;
+  private radii = new WeakMap<RuntimeUnit, Float64Array>();
   readonly world = new RagdollWorld();
   private reader = new PoseReader();
   private drawReader = new PoseReader();
@@ -131,6 +138,7 @@ export class Ragdolls {
     this.byUnit.clear();
     this.pending.clear();
     this.alive.clear();
+    this.shapes.clear();
     this.world.clear();
     this.acc = 0;
   }
@@ -277,15 +285,25 @@ export class Ragdolls {
       for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i])) { finite = false; break; }
       if (!finite) continue;
       seen.add(unit);
+      const size = bodySize(pts);
       const slot = this.alive.get(unit);
-      if (slot === undefined) this.alive.set(unit, this.world.addKinematic(pts, bodySize(pts)));
+      if (slot === undefined) this.alive.set(unit, this.world.addKinematic(pts, size));
       else this.world.drive(slot, pts, substeps);
+      let radii = this.radii.get(unit);
+      if (!radii) { radii = partRadii(this.fitOf ? this.fitOf(unit) : null, size); this.radii.set(unit, radii); }
+      this.shapes.set(unit, shapeOf(pts, unit.position.x, unit.position.z, radii, this.shapes.get(unit)));
     }
     for (const [unit, slot] of [...this.alive]) {
       if (seen.has(unit)) continue;
       this.world.remove(slot);
       this.alive.delete(unit);
+      this.shapes.delete(unit);
     }
+  }
+
+  /** A living man's shape for crowd contact, if he has a kinematic body */
+  livingShape(unit: RuntimeUnit): LivingShape | undefined {
+    return this.living && this.alive.has(unit) ? this.shapes.get(unit) : undefined;
   }
 
   private runSubsteps(dt: number): void {
@@ -313,7 +331,7 @@ export class Ragdolls {
     for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i]) || !Number.isFinite(vel[i])) { this.stats.nonFinite++; return; }
     // A living man's kinematic body gives way to his ragdoll
     const kin = this.alive.get(unit);
-    if (kin !== undefined) { this.world.remove(kin); this.alive.delete(unit); }
+    if (kin !== undefined) { this.world.remove(kin); this.alive.delete(unit); this.shapes.delete(unit); }
     const slot = this.world.add(pts, vel, bodySize(pts));
     const q0 = new Float64Array(NODES * 4);
     const scale = new Vector3(), rot = new Quaternion(), tr = new Vector3();

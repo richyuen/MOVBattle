@@ -49,7 +49,7 @@ import {
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
 import { RuntimeUnit } from "./units/runtimeUnit";
-import { livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
+import { crowdPartsFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -421,8 +421,8 @@ simulation.partHits = partHits;
 projectileSystem.partHits = partHits;
 // ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
 const ragdolls = new Ragdolls();
-ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode);
-simulation.ragdolls = ragdolls;
+ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode);
+simulation.ragdolls = ragdolls; ragdolls.fitOf = (unit) => unitFit(unitFactory, unit).shapes;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
 unitFactory.shadowGenerator = shadowGen;
@@ -1540,7 +1540,7 @@ function resetBattle(options: {
 } = {}): void {
   // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
   partHits.enabled = partHitsOn(physicsMode);
-  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode);
+  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode);
   ragdolls.clear();
   dismissTitleIntro();
   lastBattleRecap = null;
@@ -4199,6 +4199,16 @@ const gameApi = {
   // Phase 4a: the living as kinematic bodies in the ragdolls' world, for the next battle
   setLivingInWorld: (on: boolean) => {
     ragdolls.living = on;
+  },
+  // Slice 3: crowd contact from part shapes (off | shadow | on), whether arms count, and the shadow's counts
+  setCrowdParts: (mode: "off" | "shadow" | "on", arms = true) => {
+    simulation.crowdParts = mode;
+    simulation.crowdArms = arms;
+  },
+  crowdLog: (clear = false) => {
+    const out = { ...simulation.crowdLog };
+    if (clear) for (const k of Object.keys(simulation.crowdLog) as (keyof typeof simulation.crowdLog)[]) simulation.crowdLog[k] = 0;
+    return out;
   },
   ragdollReport: () => ragdolls.report(),
   ragdollDolls: () => ragdolls.dollInfo(),

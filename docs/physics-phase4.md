@@ -7,7 +7,10 @@ Phase 4a (crowd contact) is being built in three slices, each with its own check
 2. **The living in the world, pose-driven.** Done:
    - ragdolls land on and are pushed by the men standing;
    - the battle still reads nothing from physics.
-3. **The battle reads the contacts:** separation from part contacts, the root following the pelvis, under `full` only. Not started.
+3. **The battle reads the contacts,** under `full` only. In progress; see Slice 3.
+   - Changed from the plan: the living stay kinematic, and the crowd resolver takes its overlap and direction from part capsules instead of
+     circles. Its rules stay: resistance, shield walls, colossus, plain meets.
+   - The root doesn't follow the pelvis yet. That needs free bodies, which slice 1 showed are too dear for all 200; it waits for 4b.
 
 ## Slice 1: what living bodies cost
 
@@ -106,3 +109,35 @@ them new values under `full` only; their `off` expectations are not edited.
   - So every collision push reads 0 against the expected 0.6–0.9.
   - The position shifts pass: the men are moved by the blows.
 - **`crowd_topple_clubber_vs_protector`:** the clubber moves 0.29 m against the expected 0.3.
+
+## Slice 3: crowd contact from part shapes
+
+- **`physics/crowd.ts`: `partContact(a, b)`.** It gives the deepest touch between two living men's part capsules, as overlap and a direction
+  across the ground, or null.
+  - Each man's capsules are his animated pose as `ragdolls.ts` last drove it, with his root then, shifted by how far his root has moved since.
+    So the battle reads the previous step's pose.
+  - Radii are each type's fitted capsules (`unitShapes.ts`, the widest per tag: torso, head, arm, leg). The bench man's, scaled, are used only
+    where a tag has none.
+  - Allies' radii are scaled by 0.9, or 0.8 for two bracers, as the circles are.
+- **`simulationSystem.ts` `crowdParts`:** off | shadow | on, plus `crowdArms`.
+  - In shadow the circles decide and `crowdLog` counts where the two disagree. In on the parts decide.
+  - It stays on circles when either man has no kinematic body (vehicles, quadrupeds, ragdolls) or stands in a shield wall, since boards have
+    no shapes.
+  - Pairs are asked in the resolver's own order. Nothing is gathered by world slot.
+- **`full` runs shadow,** so the battle is unchanged: `full == hits == ragdoll` at fixed steps, and 1 frame against 3 match.
+
+### Shadow results (80 against 80, 20 s, wood, headless, `crowd-shadow.mjs`)
+
+| | pairs touching by circle only | by parts only | by both | allies' nearest | enemies' nearest |
+|---|---|---|---|---|---|
+| circles (today) | | | | 1.03 m | 1.91 m |
+| parts, arms in (switched on) | 5,119 | 9,805 | 1,046 | 0.96 m | 1.82 m |
+| parts, trunk and legs only (switched on) | 6,528 | 1,266 | 163 | 0.91 m | 1.90 m |
+
+The touch counts come from the shadow runs, the distances from the runs switched on.
+
+- **Arms touch where circles don't.** An arm swung at an enemy, or reaching past a neighbour, makes most of the parts-only contacts. Without
+  arms, men touch far less often than their circles do and stand closer.
+- **Cost:** the circle resolver alone takes 4.8 s of the 20 s here (every pair, every pass). The part test adds 4.7 s with arms and 1.9 s
+  without. That has to come down before it can be switched on.
+- With the bench man's radii (first try), allies stood at 0.88 m. The fitted radii are used now.

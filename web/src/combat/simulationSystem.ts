@@ -14,6 +14,7 @@ import type { LinkedRelation, RuntimeSpawnRole } from "../units/runtimeUnit";
 import type { UnitVisualConfig } from "../units/unitVisuals";
 import { shieldBlockOf, type PartHits } from "../physics/hits";
 import type { Ragdolls } from "../physics/ragdolls";
+import { ALL_PARTS, TRUNK_AND_LEGS, partContact } from "../physics/crowd";
 import type { PartTag } from "../physics/shapes";
 import { HARPOON_MUZZLE, launchRingSword } from "../units/propBuilder";
 import { buildGroundSnake, type GroundSnake } from "../units/ancientDress";
@@ -993,6 +994,14 @@ export class SimulationSystem {
   partHits: PartHits | null = null;
   /** ?physics=ragdoll: the fallen as ragdolls, stepped with the battle (they only draw) */
   ragdolls: Ragdolls | null = null;
+  /**
+   * Phase 4a slice 3 (docs/physics-phase4.md): two living men with kinematic bodies touch where their part capsules do (physics/crowd.ts).
+   * off: circles, as always. shadow: circles decide, the part contact is only counted in crowdLog. on: the part contact decides.
+   */
+  crowdParts: "off" | "shadow" | "on" = "off";
+  /** Arms count in crowd contact, or only torso, head and legs */
+  crowdArms = true;
+  crowdLog = { pairs: 0, both: 0, circleOnly: 0, partsOnly: 0, ms: 0, overlapCircle: 0, overlapParts: 0 };
   visualEffects: VisualEffects | null = null;
   impactPresentation: ImpactPresentation | null = null;
   spawnUnitById: ((unitId: string, team: number, position: Vector3, options?: SpawnUnitOptions) => RuntimeUnit | null) | null = null;
@@ -2326,6 +2335,12 @@ export class SimulationSystem {
     const roots = this._units.filter((unit) => !unit.isDead && !unit.linkedParent && !this._clings.has(unit) && !this._latches.has(unit) && !this._impales.has(unit));
     if (roots.length < 2) return;
 
+    const t0 = performance.now();
+    this._resolvePasses(roots);
+    this.crowdLog.ms += performance.now() - t0;
+  }
+
+  private _resolvePasses(roots: RuntimeUnit[]): void {
     for (let pass = 0; pass < this.collisionResolutionPasses; pass++) {
       for (let i = 0; i < roots.length; i++) {
         const a = roots[i];
@@ -2352,13 +2367,38 @@ export class SimulationSystem {
               ? (a.collisionBodyRadius + b.collisionBodyRadius) * (bracedRank ? 0.8 : 0.9)
               : reach(a) + reach(b);
           const distanceSq = delta.lengthSquared();
-          if (distanceSq > minDistance * minDistance) continue;
-
-          const distance = Math.sqrt(Math.max(distanceSq, 0.000001));
-          const normal = distanceSq > 0.000001
-            ? delta.scale(1 / distance)
-            : new Vector3(((a.runtimeId + b.runtimeId) % 2 === 0) ? 1 : -1, 0, 0);
-          const overlap = minDistance - distance + this.collisionResolutionPadding;
+          // Two men with kinematic bodies, neither behind a wall's board (boards have no shapes): their part capsules, radii scaled like the circles
+          let parts: ReturnType<typeof partContact> | undefined;
+          if (this.crowdParts !== "off" && !sameWall && !this._shieldSlots.has(a) && !this._shieldSlots.has(b)) {
+            const sa = this.ragdolls?.livingShape(a), sb = sa ? this.ragdolls?.livingShape(b) : undefined;
+            const far = sa && sb ? Math.max(minDistance, sa.reach + sb.reach) : 0;
+            if (sa && sb && distanceSq <= far * far) {
+              const scale = sameTeam ? (bracedRank ? 0.8 : 0.9) : 1;
+              parts = partContact(sa, a.position.x, a.position.z, sb, b.position.x, b.position.z, scale, this.crowdArms ? ALL_PARTS : TRUNK_AND_LEGS);
+              const log = this.crowdLog;
+              const circle = distanceSq <= minDistance * minDistance;
+              log.pairs++;
+              if (circle && parts) log.both++;
+              else if (circle) log.circleOnly++;
+              else if (parts) log.partsOnly++;
+              if (circle) log.overlapCircle += minDistance - Math.sqrt(distanceSq);
+              if (parts) log.overlapParts += parts.overlap;
+              if (this.crowdParts === "shadow") parts = undefined;
+            }
+          }
+          let normal: Vector3, overlap: number;
+          if (parts !== undefined) {
+            if (parts === null) continue;
+            normal = new Vector3(parts.nx, 0, parts.nz);
+            overlap = parts.overlap + this.collisionResolutionPadding;
+          } else {
+            if (distanceSq > minDistance * minDistance) continue;
+            const distance = Math.sqrt(Math.max(distanceSq, 0.000001));
+            normal = distanceSq > 0.000001
+              ? delta.scale(1 / distance)
+              : new Vector3(((a.runtimeId + b.runtimeId) % 2 === 0) ? 1 : -1, 0, 0);
+            overlap = minDistance - distance + this.collisionResolutionPadding;
+          }
           if (overlap <= 0) continue;
 
           const contactBias = sameTeam ? 0.55 : 1.0;
