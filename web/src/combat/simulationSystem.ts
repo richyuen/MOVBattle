@@ -15,6 +15,7 @@ import type { UnitVisualConfig } from "../units/unitVisuals";
 import { shieldBlockOf, type PartHits } from "../physics/hits";
 import type { Ragdolls } from "../physics/ragdolls";
 import { ALL_PARTS, TRUNK_AND_LEGS, partContact } from "../physics/crowd";
+import { impact, impactScale } from "../physics/impact";
 import type { PartTag } from "../physics/shapes";
 import { HARPOON_MUZZLE, launchRingSword } from "../units/propBuilder";
 import { buildGroundSnake, type GroundSnake } from "../units/ancientDress";
@@ -1216,7 +1217,7 @@ export class SimulationSystem {
       unit.update(dt, now);
     }
     // ?physics=hits: every body's parts placed as this step has posed it (physics/hits.ts)
-    if (this.partHits?.enabled) this.partHits.beginStep(this._units);
+    if (this.partHits?.enabled) this.partHits.beginStep(this._units, dt);
     if (this.ragdolls?.enabled) this.ragdolls.step(this._units, dt, now);
     if (this._superFlights.size > 0) this._stepSuperFlights(now);
     if (this._boxerDashes.size > 0) this._stepBoxerDashes(now);
@@ -5069,6 +5070,20 @@ export class SimulationSystem {
     if (touch?.part === "shield") {
       damage *= 1 - shieldBlockOf(target);
       this._logAbility(target, "shield_block", now, target.position, "shield");
+    }
+    // Phase 4c (physics/impact.ts): the blow scaled by how fast the two came together along it, more on the head, a blunt one pushing harder.
+    // Before the dwell is judged, which weighs the damage against his health
+    if (impact.mode !== "off" && touch) {
+      const closing = this.partHits!.closingSpeed(attacker, target);
+      if (impact.mode === "shadow") {
+        impact.record(attacker.definition.id, now, this.partHits!.strikeSpeed(attacker), closing, touch.part,
+          `${attacker.physicsState}${attacker.isAirborne ? " air" : ""}`, target.definition.id);
+      }
+      const scale = impactScale(attacker, target, touch.part, touch.touched, closing, damage);
+      if (impact.mode === "on") {
+        damage *= scale.damage;
+        if (scale.push !== 1) knockback = knockback.scale(scale.push);
+      }
     }
     const raptorBite = attacker.startRaptorBite(now, target);
     if (raptorBite) {

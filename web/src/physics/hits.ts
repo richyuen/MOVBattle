@@ -42,6 +42,8 @@ interface Body {
   arms: number[];
   /** Where the striking part was at the start of each of the last three steps, newest first */
   swing: Vector3[][];
+  /** Where the man's root was at the same moments */
+  roots: Vector3[];
 }
 
 export interface PartContact {
@@ -50,6 +52,9 @@ export interface PartContact {
   /** How far along the sweep it touched, 0..1 */
   t: number;
 }
+
+/** How fast a striker's weapon moved over the last step (m/s): in the world, relative to his root, and his root's own travel */
+export interface StrikeMotion { speed: number; rel: number; root: number; /** the faster of the swept window's two steps, relative to the root */ peak: number }
 
 /** What a melee blow met */
 export type MeleeTouch = { part: PartTag; touched: boolean } | "miss";
@@ -76,6 +81,8 @@ export class PartHits {
   private readonly _pose = new PoseReader();
   private readonly _bodies = new WeakMap<RuntimeUnit, Body | null>();
   private _stamp = 0;
+  /** The last step's length (s), for the swing's speed */
+  private _dt = 1 / 60;
 
   /** `fitOf` gives a unit's shapes (physics/unitShapes.ts unitFit), or none for a body that has no fit */
   constructor(private readonly _fitOf: (unit: RuntimeUnit) => readonly PartShape[] | null) {}
@@ -85,7 +92,8 @@ export class PartHits {
    * are dropped (a part is placed the first time it is asked for in a step, and stays there for the step), and each striker's weapon is noted
    * where it is now, for the swing's sweep.
    */
-  beginStep(units: readonly RuntimeUnit[]): void {
+  beginStep(units: readonly RuntimeUnit[], dt = 1 / 60): void {
+    this._dt = dt > 0 ? dt : 1 / 60;
     this._pose.invalidate();
     this._stamp++;
     for (const u of units) {
@@ -96,6 +104,8 @@ export class PartHits {
       for (const p of this._strikers(body)) pts.push(...samples(p));
       body.swing.unshift(pts);
       if (body.swing.length > 3) body.swing.length = 3;
+      body.roots.unshift(u.position.clone());
+      if (body.roots.length > 3) body.roots.length = 3;
     }
   }
 
@@ -199,6 +209,51 @@ export class PartHits {
     return part ? { part, touched: false } : null;
   }
 
+  /**
+   * How fast `attacker`'s striking part moves now (m/s): its fastest sample point's travel over the last step. Read from the swing noted at
+   * the start of this step and the one before, so it is the poses' own speed, not Babylon's. Null with no swing noted yet.
+   */
+  strikeSpeed(attacker: RuntimeUnit): StrikeMotion | null {
+    const ab = this._body(attacker);
+    if (!ab || ab.swing.length < 2 || ab.roots.length < 2) return null;
+    const [now, then] = ab.swing;
+    if (now.length === 0 || now.length !== then.length) return null;
+    const rdx = ab.roots[0].x - ab.roots[1].x, rdy = ab.roots[0].y - ab.roots[1].y, rdz = ab.roots[0].z - ab.roots[1].z;
+    let speed = 0, rel = 0;
+    for (let i = 0; i < now.length; i++) {
+      const dx = now[i].x - then[i].x, dy = now[i].y - then[i].y, dz = now[i].z - then[i].z;
+      speed = Math.max(speed, Math.hypot(dx, dy, dz));
+      rel = Math.max(rel, Math.hypot(dx - rdx, dy - rdy, dz - rdz));
+    }
+    let peak = rel;
+    const old = ab.swing[2];
+    if (old && ab.roots[2] && old.length === then.length) {
+      const qx = ab.roots[1].x - ab.roots[2].x, qy = ab.roots[1].y - ab.roots[2].y, qz = ab.roots[1].z - ab.roots[2].z;
+      for (let i = 0; i < then.length; i++) {
+        peak = Math.max(peak, Math.hypot(then[i].x - old[i].x - qx, then[i].y - old[i].y - qy, then[i].z - old[i].z - qz));
+      }
+    }
+    return { speed: speed / this._dt, rel: rel / this._dt, root: Math.hypot(rdx, rdy, rdz) / this._dt, peak: peak / this._dt };
+  }
+
+  /**
+   * How fast the two men were coming together along the blow (m/s) over the last step: the striker's root travel toward the man plus the
+   * man's toward him, from the roots noted at the start of this step and the one before. Negative when they were parting. Null when either
+   * has no noted roots.
+   */
+  closingSpeed(attacker: RuntimeUnit, target: RuntimeUnit): number | null {
+    const ab = this._body(attacker);
+    const tb = this._body(target);
+    if (!ab || !tb || ab.roots.length < 2 || tb.roots.length < 2) return null;
+    let dx = tb.roots[0].x - ab.roots[0].x, dz = tb.roots[0].z - ab.roots[0].z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) return 0;
+    dx /= len; dz /= len;
+    const av = (ab.roots[0].x - ab.roots[1].x) * dx + (ab.roots[0].z - ab.roots[1].z) * dz;
+    const tv = (tb.roots[0].x - tb.roots[1].x) * dx + (tb.roots[0].z - tb.roots[1].z) * dz;
+    return (av - tv) / this._dt;
+  }
+
   /** How far the weapon (its sample points, `reach` thick) was from the nearest part at its closest */
   private _gap(points: readonly Vector3[], reach: number, parts: readonly Placed[]): number {
     let best = Infinity;
@@ -230,6 +285,7 @@ export class PartHits {
         weapon: shapes.flatMap((s, i) => (s.part === "weapon" ? [i] : [])),
         arms: shapes.flatMap((s, i) => (s.part === "arm" ? [i] : [])),
         swing: [],
+        roots: [],
       };
     }
     this._bodies.set(unit, body);

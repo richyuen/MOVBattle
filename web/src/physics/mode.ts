@@ -36,6 +36,11 @@ export function crowdPartsFor(mode: PhysicsMode): "off" | "shadow" | "on" {
   return mode === "full" ? "on" : "off";
 }
 
+/** Impact damage (phase 4c, physics/impact.ts): blows scaled by closing speed and the head under full */
+export function impactFor(mode: PhysicsMode): "off" | "shadow" | "on" {
+  return mode === "full" ? "on" : "off";
+}
+
 /** Balance from the stance (phase 4b, physics/balance.ts): it decides topples under full */
 export function balanceFor(mode: PhysicsMode): "off" | "shadow" | "on" {
   return mode === "full" ? "on" : "off";

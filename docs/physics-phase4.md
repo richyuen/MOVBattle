@@ -309,3 +309,46 @@ A lumped model, not a free body.
   be the first time the battle reads the free-body world. It waits until that world is shown deterministic under load with
   `renderWhenReady`.
 - **Feet are ankle points,** with a fixed foot length (scaled by nothing). The fit has the feet's drawn shapes; they aren't used.
+
+## Phase 4c: impact damage (2026-12-08)
+
+Under `full` (`physics/impact.ts`, hooked in `SimulationSystem._landMeleeBlow`; `game.setImpact(off|shadow|on)`, `game.impactLog()`):
+- **Damage × a closing-speed factor:** `1 + 0.1 × closing`, clamped to 0.6–1.4. Closing is how fast the two men came together along the
+  blow over the last step (m/s), from the roots the part hits note at each step's start (`PartHits.closingSpeed`). A man run onto a blade
+  takes up to 1.4×; one already flying off it as little as 0.6×.
+- **Head:** a blow the swing swept through his head (not the nearest-part fallback) is multiplied by his hat's `HEAD_MULTIPLIER`
+  (`combatProfiles.ts`): 1.3 bare or cloth, 1.05–1.2 for helms and skull masks.
+- **Blunt push:** a blunt weapon (`BLUNT_WEAPONS`: clubs, maces, hammers, staves, fists...) pushes `1 + 0.15 × closing` harder, up to 1.6×;
+  never softer.
+- Both are applied before the dwell is judged (it weighs damage against health), and the withheld dwell throw takes the scaled push.
+- The `rosterManifest` knobs are in the base damage already and still apply. A body without shapes, or a blow without noted roots, is
+  scaled by nothing.
+
+### Changed from the plan: closing speed, not the weapon's speed
+
+The plan scaled damage by the weapon part's speed at contact. Measured in shadow first (`impact-duels.mjs`: each type against four squires,
+seeded; each blow's weapon speed in the world, relative to the root, and the faster of the swept window's two steps):
+- **The same type's clean blows don't repeat.** A knight's eight blows on a standing man read 0.7–8.9 m/s (0.6–26.6 over the window), a
+  hoplite's alternate 0.1 and 13. The land moment is still scripted, so where the drawn swing happens to be at it is the animation's phase,
+  not the blow's force.
+- **Some props jump.** The captain's weapon reads about 34 m/s every blow, standing still, and peaks at 82 and 142 m/s (1.4–2.4 m in a
+  step): its box's ends trade places or the prop snaps between poses.
+- **A fixed reference would be a hidden stat change.** Medians by type ran from 0.2 (hoplite) to 34 (captain), so one reference speed
+  would pin some types at 0.6 and others at 1.4 for good.
+
+So a factor from it would be a dice roll per blow, and a re-balance by type. Closing speed is physical and steady: in the 80 against 80
+(seeded, 20 s) its median is 0 (men trading blows in place), its 95th percentile +3.1 m/s (a charge), its 5th −6.5 (a man thrown off by
+the last blow). The weapon's speed stays in the shadow log (`PartHits.strikeSpeed`) for when blows land on contact instead of on a clock.
+
+### Results
+
+- **Shadow changes nothing:** the same battle with 4c on shadow is identical to it off (`same-battle21.mjs`, wood, `full:impoff` against
+  `full:impshadow`). With 4c on, `full` gives the same state twice.
+- **`off` suite:** 98/108, the same ten failures.
+- **`full` suite** with 4c on (wood, run alone): 99/108: nine of the ten `off` failures; `battlefeel_impact_projectile_splash_legacy_tank_shell` passes.
+  Under 4b it was 97/108; these pages are unseeded, so ±1–2 is the run.
+
+### Not done in 4c
+
+- **How much 4c moves total damage and survivors** in the 80 against 80 is not measured yet (`impact-totals.mjs`, `game.impactLog().totals`).
+- **AGENTS.md and the plan** still describe 4c as planned.

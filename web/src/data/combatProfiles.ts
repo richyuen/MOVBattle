@@ -291,3 +291,24 @@ export const SHIELD_BLOCK_DEFAULT = 0.6;
 export function shieldBlock(shield: string | undefined): number {
   return (shield ? SHIELD_BLOCK[shield] : undefined) ?? SHIELD_BLOCK_DEFAULT;
 }
+
+/**
+ * ?physics=full (physics/impact.ts, phase 4c): how much more a blow that the swing touched him on the head with does, by the struck man's
+ * hat (unitVisuals HatType). A bare or cloth-covered head takes HEAD_MULTIPLIER_DEFAULT; a metal helm or a skull mask takes less.
+ */
+export const HEAD_MULTIPLIER: Record<string, number> = {
+  helmet: 1.1, viking_helmet: 1.1, horned_helmet: 1.1, great_helm: 1.05, crusader_helm: 1.05, armet: 1.05, crested_helm: 1.1,
+  hoplite_helm: 1.05, legion_helm: 1.1, samurai_helmet: 1.1, morion: 1.1, sallet: 1.1, plume_helmet: 1.1, modius: 1.1, flag_helmet: 1.1,
+  boxer_headgear: 1.15, bull_head: 1.1, dragon_head: 1.1, beast_skull: 1.15, antler_skull: 1.15, bone_mask: 1.2,
+};
+export const HEAD_MULTIPLIER_DEFAULT = 1.3;
+
+export function headMultiplier(hat: string | undefined): number {
+  return (hat ? HEAD_MULTIPLIER[hat] : undefined) ?? HEAD_MULTIPLIER_DEFAULT;
+}
+
+/** ?physics=full (phase 4c): the weapons (unitVisuals WeaponType) that strike with weight rather than an edge or a point; fists among them */
+export const BLUNT_WEAPONS: ReadonlySet<string> = new Set([
+  "none", "club", "mace", "hammer", "frying_pan", "hay_bale", "stick", "tree_club", "boxing_glove", "staff", "bo_staff", "bone_staff",
+  "nunchaku", "flail", "broom", "lute", "lockbox", "present_box",
+]);
