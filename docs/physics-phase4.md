@@ -347,8 +347,11 @@ the last blow). The weapon's speed stays in the shadow log (`PartHits.strikeSpee
 - **`off` suite:** 98/108, the same ten failures.
 - **`full` suite** with 4c on (wood, run alone): 99/108: nine of the ten `off` failures; `battlefeel_impact_projectile_splash_legacy_tank_shell` passes.
   Under 4b it was 97/108; these pages are unseeded, so ±1–2 is the run.
+- **Total damage** (80 against 80, seeded, 20 s, `impact-totals.mjs`): about 720 blows a battle; 4c scales their damage by 0.986 overall
+  in shadow and 0.971 on. Head blows are 4–5% of them; blunt 15–18%. So 4c moves who takes the damage more than how much there is.
 
 ### Not done in 4c
 
-- **How much 4c moves total damage and survivors** in the 80 against 80 is not measured yet (`impact-totals.mjs`, `game.impactLog().totals`).
+- **Survivors** aren't compared: the 80 against 80s in `impact-totals.mjs` run one after another on one page, so each draws different random
+  numbers and is a different battle (11/80, 13/78, 16/79 alive). A side-by-side on fresh seeded pages belongs to 4e.
 
