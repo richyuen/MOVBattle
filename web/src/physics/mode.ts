@@ -29,9 +29,9 @@ export function livingInWorld(mode: PhysicsMode): boolean {
 }
 
 /**
- * Crowd contact from part shapes (phase 4a slice 3, combat/simulationSystem.ts crowdParts): measured beside the circles under full. Not
- * switched on: the fitted parts are thinner than the drawn figures, so men stood inside each other (docs/physics-phase4.md).
+ * Crowd contact from part shapes (phase 4a slice 3, combat/simulationSystem.ts crowdParts): under full, two living men touch where their parts,
+ * as wide as the figures are drawn, do (docs/physics-phase4.md)
  */
 export function crowdPartsFor(mode: PhysicsMode): "off" | "shadow" | "on" {
-  return mode === "full" ? "shadow" : "off";
+  return mode === "full" ? "on" : "off";
 }

@@ -422,7 +422,7 @@ projectileSystem.partHits = partHits;
 // ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
 const ragdolls = new Ragdolls();
 ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode);
-simulation.ragdolls = ragdolls; ragdolls.fitOf = (unit) => unitFit(unitFactory, unit).shapes;
+simulation.ragdolls = ragdolls; ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
 unitFactory.shadowGenerator = shadowGen;

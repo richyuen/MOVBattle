@@ -63,12 +63,16 @@ export function shapeOf(pts: ArrayLike<number>, rootX: number, rootZ: number, ra
 const TAG_OF_PART = PARTS.map((p) => (p.name === "torso" ? "torso" : p.name === "head" ? "head" : p.name.includes("Arm") ? "arm" : "leg"));
 
 /**
- * Each part's radius for a unit type: the widest of its fitted capsules with that part's tag (physics/unitShapes.ts, fitted to the rig the
- * unit is drawn on), or the bench man's scaled by `size` where it has none
+ * Each part's radius for a unit type: the widest of its fitted shapes with that part's tag (physics/unitShapes.ts, fitted to the figure as
+ * drawn), or the bench man's scaled by `size` where it has none. A capsule gives its radius; a box its middle half extent, the width across
+ * its long axis.
  */
 export function partRadii(shapes: readonly PartShape[] | null, size: number): Float64Array {
   const widest = new Map<string, number>();
-  for (const s of shapes ?? []) if (s.kind === "capsule") widest.set(s.part, Math.max(widest.get(s.part) ?? 0, s.r));
+  for (const s of shapes ?? []) {
+    const r = s.kind === "capsule" ? s.r : [...s.h].sort((x, y) => x - y)[1];
+    widest.set(s.part, Math.max(widest.get(s.part) ?? 0, r));
+  }
   return Float64Array.from(PARTS.map((p, i) => widest.get(TAG_OF_PART[i]) ?? p.radius * size));
 }
 

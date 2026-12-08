@@ -56,10 +56,14 @@ function humanoidTags(body: ArticulatedBody): Map<TransformNode, PartTag> {
   return tags;
 }
 
-/** The shapes of `unit`'s type, fitted on first use */
-export function unitFit(factory: UnitFactory, unit: RuntimeUnit): UnitFit {
+/**
+ * The shapes of `unit`'s type, fitted on first use. By default they are fitted to the base rig (built to the art design's proportions); with
+ * `drawn`, to the figure as drawn, the design's own meshes included: phase 4a's crowd contact takes its widths from these, since the
+ * wood figures are much rounder than their rig (docs/physics-phase4.md).
+ */
+export function unitFit(factory: UnitFactory, unit: RuntimeUnit, drawn = false): UnitFit {
   const spawn = spawns.get(unit) ?? { options: {}, standinsSuppressed: false, primaryEmitterOff: false, baseBodyHidden: false };
-  const key = keyOf(unit.definition.id, spawn);
+  const key = keyOf(unit.definition.id, spawn) + (drawn ? ":drawn" : "");
   const known = fits.get(key);
   if (known) return known;
   const shadows = factory.shadowGenerator;
@@ -67,7 +71,7 @@ export function unitFit(factory: UnitFactory, unit: RuntimeUnit): UnitFit {
   try {
     // A generator of its own for each fit, so a type's shapes do not depend on which types were fitted before it
     const fit = withOwnRandom(() => RuntimeUnit.withoutTakingIds(() => {
-      const copy = factory.spawn(unit.definition, 0, Vector3.Zero(), { ...spawn.options, baseRigOnly: true });
+      const copy = factory.spawn(unit.definition, 0, Vector3.Zero(), { ...spawn.options, baseRigOnly: !drawn });
       try {
         copy.setDecorativeStandinsSuppressed(spawn.standinsSuppressed);
         if (spawn.primaryEmitterOff) copy.setPrimaryEmitterEnabled(false);

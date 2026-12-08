@@ -7,7 +7,8 @@ Phase 4a (crowd contact) is being built in three slices, each with its own check
 2. **The living in the world, pose-driven.** Done:
    - ragdolls land on and are pushed by the men standing;
    - the battle still reads nothing from physics.
-3. **The battle reads the contacts,** under `full` only. In progress; see Slice 3.
+3. **The battle reads the contacts,** under `full` only. Done for the crowd (see Slice 3): under `full` two living men touch where their parts,
+   as wide as the figures are drawn, do.
    - Changed from the plan: the living stay kinematic, and the crowd resolver takes its overlap and direction from part capsules instead of
      circles. Its rules stay: resistance, shield walls, colossus, plain meets.
    - The root doesn't follow the pelvis yet. That needs free bodies, which slice 1 showed are too dear for all 200; it waits for 4b.
@@ -116,15 +117,15 @@ them new values under `full` only; their `off` expectations are not edited.
   across the ground, or null.
   - Each man's capsules are his animated pose as `ragdolls.ts` last drove it, with his root then, shifted by how far his root has moved since.
     So the battle reads the previous step's pose.
-  - Radii are each type's fitted capsules (`unitShapes.ts`, the widest per tag: torso, head, arm, leg). The bench man's, scaled, are used only
-    where a tag has none.
+  - Radii are each type's widest fitted shape per tag (torso, head, arm, leg), fitted to the figure as drawn (`unitFit(…, drawn)`, below). A
+    box gives its middle half extent. The bench man's, scaled, are used only where a tag has none.
   - Allies' radii are scaled by 0.9, or 0.8 for two bracers, as the circles are.
 - **`simulationSystem.ts` `crowdParts`:** off | shadow | on, plus `crowdArms`.
   - In shadow the circles decide and `crowdLog` counts where the two disagree. In on the parts decide.
   - It stays on circles when either man has no kinematic body (vehicles, quadrupeds, ragdolls) or stands in a shield wall, since boards have
     no shapes.
   - Pairs are asked in the resolver's own order. Nothing is gathered by world slot.
-- **`full` runs shadow,** so the battle is unchanged: `full == hits == ragdoll` at fixed steps, and 1 frame against 3 match.
+- **`full` runs on** since the drawn widths (below). Before that it ran shadow, and its battle was the `hits` battle.
 
 ### Shadow results (80 against 80, 20 s, wood, headless, `crowd-shadow.mjs`)
 
@@ -144,10 +145,9 @@ The touch counts come from the shadow runs, the distances from the runs switched
 - **Cheaper test:** each part's box is kept with the shape. Whole bodies, then part pairs, are tested by box before any capsule pair. The test's
   added cost fell from 4.7 s to 1.3–3.4 s per 20 s battle (noisy).
 
-### Switched on: not kept
+### First try switched on, with the rig's widths: not kept
 
-`full` was run with the parts deciding. It went back to shadow: under `full` the battle is again the `hits` battle (checked at fixed
-steps).
+`full` was run with the parts deciding, their radii fitted to the base rig. It went back to shadow until the widths were fixed.
 - **Scenarios with parts deciding** (wood): 96/108 with arms in, and 96/108 with arms out.
   - With arms in:
     - `crowd_topple_clubber_vs_protector` gets worse: the clubber moves 0.26 m against 0.3 (0.29 under `off`). With arms out it passed.
@@ -166,3 +166,45 @@ steps).
   - widen each type's parts until the body is as wide as its circle;
   - or keep circles for the crowd and leave part contact for hits and ragdolls.
 - With parts deciding, `full` repeated exactly: in fresh pages, at 1 and at 3 frames, and on farmer 2. `ragdoll == hits` held.
+
+### Widths fitted to the figure as drawn (2026-12-08, the user's choice)
+
+- **`unitFit(factory, unit, drawn)`** fits a second set of shapes per type with the design's own meshes on (no `baseRigOnly`). It is cached
+  apart from the base-rig fit, which hits and the debug view still use. Crowd radii come from it (`main.ts` `ragdolls.fitOf`).
+- **The widths now match the circles** (at rest, half-width = shoulder out plus arm radius):
+
+  | unit | torso | head | arm | leg | half-width | circle |
+  |---|---|---|---|---|---|---|
+  | farmer | 0.17 | 0.45 | 0.07 | 0.15 | 0.36 | 0.46 |
+  | squire | 0.21 | 0.23 | 0.07 | 0.08 | 0.38 | 0.42 |
+  | hoplite | 0.27 | 0.19 | 0.25 | 0.08 | 0.52 | 0.48 |
+  | halfling | 0.18 | 0.16 | 0.06 | 0.06 | 0.25 | 0.26 |
+  | knight | 0.40 | 0.33 | 0.35 | 0.14 | 0.85 | 0.56 |
+  | protector | 0.33 | 0.20 | 0.38 | 0.07 | 0.65 | 0.48 |
+  | berserker | 0.25 | 0.25 | 0.07 | 0.08 | 0.36 | 0.68 |
+  | chieftain | 0.45 | 0.33 | 0.13 | 0.14 | 0.62 | 0.72 |
+  | pirate captain | 0.58 | 0.24 | 0.13 | 0.17 | 0.44 | 0.56 |
+
+  The widest shape per tag is used, so some parts are wide: the farmer's hat brim makes his head 0.45; the knight's shoulder pieces his arms
+  0.35. The shapes stay centred on the bench skeleton's bones; the drawn shapes' offsets from them aren't kept.
+- **Clump** (three allies spawned on one spot, seeded): they spread to 0.89 / 0.96 / 1.78 m in 0.9 s, against 0.85 / 1.12 / 1.51 m with
+  circles. With the rig's widths they stayed as close as 0.2 m.
+- **80 against 80** (20 s, wood, headless):
+  - allies' nearest 1.03–1.05 m and enemies' 1.90–1.91 m, the same as with circles;
+  - the resolver takes 5.1–6.6 s, against 3.5–3.8 s with circles (both noisy).
+- **Determinism:** `full` repeats exactly in fresh pages and at 1 and 3 frames. `ragdoll == hits` holds. `full` is now a battle of its own.
+- **Scenarios** (wood):
+  - `off`: 98/108, the same 10 failures as before. Its expectations aren't edited.
+  - `full`: 97/108 in the suite.
+- **Changed under `full`, against `off`:**
+  - **Now pass:**
+    - `battlefeel_impact_projectile_splash_legacy_tank_shell`;
+    - the three crowd scenarios that failed with the rig's widths: `physics_crowd_separation`, `crowd_physics_halfling_vs_knight` and
+      `crowd_physics_clubber_vs_protector`.
+  - **`physics_mammoth_shove_line`** (fails under both, but changed): the mammoth now really meets the line. Alone, the squire's push
+    passes; the farmer's is 0.26 against 0.9, the hoplite's 0.41 against 0.6. In the suite the farmer read 0.34.
+  - **`crowd_topple_clubber_vs_protector`:** the clubber moves 0.19–0.20 m, against 0.3 (0.29 under `off`). It fails under both.
+  - **Failed in the suite but passed run alone in a fresh page:** `battlefeel_shield_wall_vs_light_swarm` (protector moved 2.09 m, at most
+    2 allowed) and `boss_super_peasant_pursuit` (the captain untouched at 1.9 s). Seeded and alone, the captain falls at 1.0 s under both
+    circles and parts. The suite runs every scenario in one page, unseeded, so these depend on what ran before them.
+  - New expected values under `full`, with reasons, are phase 4e's.
