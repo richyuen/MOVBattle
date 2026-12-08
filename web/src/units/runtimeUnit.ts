@@ -450,6 +450,10 @@ export class RuntimeUnit {
   /** Pinned by hangAt (the Reaper's tendril), alive or dead */
   get isHung(): boolean { return RuntimeUnit.timeNowSeconds() < this._hungUntil; }
   /** Drawn limp: toppled, down, blasted and still in the air, or hung (the animator's setLimp in update) */
+  /** When his topple, down and recovery end (battle seconds; past when over), for measuring them against his ragdoll */
+  get fallClock(): { toppledUntil: number; downedUntil: number; recoveringUntil: number } {
+    return { toppledUntil: this._toppledUntil, downedUntil: this._downedUntil, recoveringUntil: this._recoveringUntil };
+  }
   get isLimp(): boolean { return this.isToppled || this.isDowned || this._pendingBlastSprawlSeconds > 0 || this.isHung; }
   get isRecovering(): boolean {
     const now = RuntimeUnit.timeNowSeconds();

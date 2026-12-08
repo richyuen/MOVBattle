@@ -46,6 +46,16 @@ const CYLINDER_HEIGHT = 3;
  */
 const KEEP_CANNED = new Set(["legacy.tank", "legacy.chariot", "legacy.barrel_roller"]);
 
+/** One living man's fall as his ragdoll had it (measuring, phase 4d) */
+export interface FallTrace {
+  id: string;
+  start: number;
+  clock: { toppledUntil: number; downedUntil: number; recoveringUntil: number };
+  rows: number[][];
+  /** ended by another fall before he was up */
+  refallen: boolean;
+}
+
 type Want = "free" | "tied" | "rise" | "none";
 
 // The joints written, each turned by the ragdoll: [rig key, parent's index here (-1 the root), from point, to point (-1: turns with the torso)]
@@ -116,6 +126,11 @@ export class Ragdolls {
   private now = 0;
   private stepCount = 0;
   /** Counts for the report */
+  /** Measuring (phase 4d): trace up to this many living men's falls, one per fall, step by step (fallTraces; cleared with clearFallTraces) */
+  traceFalls = 0;
+  readonly fallTraces: FallTrace[] = [];
+  private readonly _traceOpen = new Map<RuntimeUnit, { trace: FallTrace; last: Float64Array | null }>();
+  clearFallTraces(): void { this.fallTraces.length = 0; this._traceOpen.clear(); }
   stats = { handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
 
   constructor() {
@@ -267,6 +282,40 @@ export class Ragdolls {
     this.dolls = keep;
     this.capBodies();
     this.runSubsteps(dt);
+    if (this.traceFalls > 0) this.traceStep(dt, now);
+  }
+
+  /** One row per traced living man in the world: [t since his fall, pelvis y, head y, fastest point m/s, want 0 tied 1 rise, battle state 0..3, calm steps, pelvis-to-root gap m] */
+  private traceStep(dt: number, now: number): void {
+    const pts = new Float64Array(POINT_COUNT * 3);
+    const inWorld = new Set<RuntimeUnit>();
+    for (const doll of this.dolls) {
+      const unit = doll.unit;
+      if (unit.isDead || doll.baked || doll.want === "free") continue;
+      inWorld.add(unit);
+      let open = this._traceOpen.get(unit);
+      // A new fall (his topple clock moved on) starts a new trace
+      if (open && unit.fallClock.toppledUntil !== open.trace.clock.toppledUntil) {
+        open.trace.refallen = true;
+        open = undefined;
+      }
+      if (!open) {
+        if (this.fallTraces.length >= this.traceFalls) continue;
+        const trace: FallTrace = { id: unit.definition.id, start: now, clock: unit.fallClock, rows: [], refallen: false };
+        this.fallTraces.push(trace);
+        open = { trace, last: null };
+        this._traceOpen.set(unit, open);
+      }
+      this.world.readPoints(doll.slot, pts);
+      let fastest = 0;
+      const last = open.last;
+      if (last) for (let k = 0; k < POINT_COUNT; k++) fastest = Math.max(fastest, Math.hypot(pts[k * 3] - last[k * 3], pts[k * 3 + 1] - last[k * 3 + 1], pts[k * 3 + 2] - last[k * 3 + 2]) / dt);
+      open.last = pts.slice();
+      const state = unit.isToppled ? 0 : unit.isDowned ? 1 : unit.isRecovering ? 2 : 3;
+      const gap = Math.hypot(pts[0] - unit.position.x, pts[2] - unit.position.z);
+      open.trace.rows.push([+(now - open.trace.start).toFixed(3), +pts[1].toFixed(3), +pts[7].toFixed(3), +fastest.toFixed(2), doll.want === "rise" ? 1 : 0, state, this.world.calmSteps(doll.slot), +gap.toFixed(3)]);
+    }
+    for (const unit of [...this._traceOpen.keys()]) if (!inWorld.has(unit)) this._traceOpen.delete(unit);
   }
 
   /** The living, as kinematic bodies on their animated pose; a man about to be handed over keeps his until the handover takes it */

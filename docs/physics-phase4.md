@@ -379,3 +379,27 @@ every blast and heavy-blow throw lifts the man clear of the ground (3.2–11 m/s
 already what physics gives; see the port list. The next step is the one every "read" row waits on: the toppled, downed and recovering
 states read from the ragdoll, once the free-body
 world is shown deterministic under load (phase 3's case no longer reproduces; above).
+
+### Reading downed and recovering from the ragdoll: measured, not built (2026-12-08)
+
+The plan reads the states from the active ragdoll: downed while the pelvis is low and still, up when the springs have him standing.
+Traced (`Ragdolls.traceFalls`, one trace per fall, `fall-trace2.mjs`; seeded 40 against 40 melee, 12 s):
+
+| | `ragdoll` | `full` |
+|---|---|---|
+| falls traced (ended by another fall) | 65 (15) | 83 (26) |
+| toppled: fastest point, median m/s (share over 5 / over 15) | 7.2 (59% / 12%) | 8.2 (67% / 16%) |
+| downed: the same | 1.8 (39% / 15%) | 5.1 (51% / 18%) |
+| pelvis from root across the ground, median m | 0.64–0.74 | 0.63–0.67 |
+| clean falls calm for 20 steps before he is up | 2 of 12 | 1 of 12 |
+
+- **The fallen are tied, so the doll reads the script back.** A toppled or downed man's pelvis is pulled to his scripted root (`tied`),
+  and the rest of him follows the limp pose; getting up is a pull to the animated pose over a fixed time (`rise`). "Low and still" would
+  be the script's own fall, blurred.
+- **It is rarely still.** Toppled bodies move fast in both modes, so not because of the living: it is the scripted fall itself. Almost
+  no fall is calm before the clock has him up.
+- **Under `full` the standing kick the downed:** the downed body's fastest point moves nearly three times as fast as under `ragdoll`,
+  from standing men's kinematic legs inside it. That is what `full` draws today.
+
+So the getters stay on the clocks. The real fork is the tie: free the fallen (the root follows the pelvis, the clocks only limits), or
+keep falls scripted and the ragdoll drawing only. That is put to the user.
