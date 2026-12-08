@@ -5,6 +5,7 @@ import { VAMPIRE_BAT_NODE, VAMPIRE_BAT_WING, vampireBatBeat } from "./spookyDres
 import { RAPTOR_MOUTH } from "./raptorBody";
 import { ChainWhip, SpinnerMaces } from "./secretDress";
 import { activeDesign } from "./redesign/kit";
+import { balance, stanceScale } from "../physics/balance";
 
 /*
  * [S] spin while firing (330; card Characteristics "During battle, the machine spins around, launching cannonballs from the cannons"; renaissance.da_vinci_tank.jpg).
@@ -246,6 +247,9 @@ export class RuntimeUnit {
   private _crowdPressure = 0;
   private _balancePressure = 0;
   private _balanceDirection = new Vector3(0, 0, 1);
+  /** Phase 4b (physics/balance.ts): the balance offset across the ground, in pressure units; pushes add to it as vectors, so opposed ones cancel */
+  private _leanX = 0;
+  private _leanZ = 0;
   private _toppleDirection = new Vector3(0, 0, 1);
   private _toppleDirectionTag: "none" | "forward" | "backward" | "sideways" = "none";
   private _toppleForwardness = 0;
@@ -800,7 +804,7 @@ export class RuntimeUnit {
   standFirm(): void {
     this.steadfast = true;
     this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0;
-    this._balancePressure = 0; this._toppleDirectionTag = "none"; this._toppleForwardness = 0;
+    this._balancePressure = 0; this._leanX = 0; this._leanZ = 0; this._toppleDirectionTag = "none"; this._toppleForwardness = 0;
   }
 
   get isMoving(): boolean {
@@ -852,7 +856,7 @@ export class RuntimeUnit {
   holdUpright(): void {
     if (this._isDead) return;
     this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0;
-    this._balancePressure = 0;
+    this._balancePressure = 0; this._leanX = 0; this._leanZ = 0;
   }
 
   /** Let go off the tendril: he falls from where he hangs (a corpse's fall wakes its death physics). */
@@ -1452,9 +1456,15 @@ export class RuntimeUnit {
     const pos = this.body.root.position;
     this._crowdPressure = Math.max(0, this._crowdPressure - dt * this._crowdPhysicsProfile.recoveryRate);
     this._balancePressure = Math.max(0, this._balancePressure - dt * this._crowdPhysicsProfile.recoveryRate * 0.68);
+    if (balance.mode !== "off") {
+      const lean = Math.hypot(this._leanX, this._leanZ);
+      const kept = lean > 0 ? Math.max(0, lean - dt * this._crowdPhysicsProfile.recoveryRate * 0.68) / lean : 0;
+      this._leanX *= kept;
+      this._leanZ *= kept;
+    }
     this._pressureTransferred = Math.max(0, this._pressureTransferred - dt * this._crowdPhysicsProfile.recoveryRate * 0.8);
     if (this._balancePressure <= 0.001 && !this.isToppled && !this.isDowned && !this.isRecovering) {
-      this._balancePressure = 0;
+      this._balancePressure = 0; this._leanX = 0; this._leanZ = 0;
       this._toppleForwardness = 0;
       this._toppleDirectionTag = "none";
       this._balanceDirection.copyFrom(this._getFacingVector());
@@ -1923,6 +1933,7 @@ export class RuntimeUnit {
       this._crowdPhysicsProfile.balanceCapacity,
       this._balancePressure + appliedPressure,
     );
+    const stance = balance.mode === "off" ? undefined : this._stanceBalance(contactDirection, appliedPressure);
 
     const alreadyToppled = now < this._downedUntil;
     const stillAirborneFromTopple = this._toppleDirectionTag !== "none" && (!this._grounded || this.position.y > 0.05);
@@ -1932,6 +1943,12 @@ export class RuntimeUnit {
 
     // A man held in his shield wall is braced by it: the shove moves the wall, it does not fold him
     if (this.wallBraced || this.steadfast) return;
+    if (stance && balance.mode === "on") {
+      this._balanceDirection.set(stance.dx, 0, stance.dz);
+      if (stance.lean >= this._crowdPhysicsProfile.launchThreshold * stance.scale) this._enterTopple(now, Math.max(appliedPressure, stance.lean), this._balanceDirection, true);
+      else if (stance.lean >= this._crowdPhysicsProfile.toppleThreshold * stance.scale) this._enterTopple(now, Math.max(appliedPressure, stance.lean), this._balanceDirection, false);
+      return;
+    }
     if (this._balancePressure >= this._crowdPhysicsProfile.launchThreshold) {
       this._enterTopple(now, Math.max(appliedPressure, this._balancePressure), this._balanceDirection, true);
       return;
@@ -1939,6 +1956,39 @@ export class RuntimeUnit {
     if (this._balancePressure >= this._crowdPhysicsProfile.toppleThreshold) {
       this._enterTopple(now, Math.max(appliedPressure, this._balancePressure), this._balanceDirection, false);
     }
+  }
+
+  /**
+   * Phase 4b (physics/balance.ts): adds a push to the balance offset and returns the lean, its direction and the stance's scale on the
+   * thresholds that way; in shadow, counts how its topple decision compares with the accumulator's. Undefined when the man has no stance (no
+   * kinematic body): the accumulator decides.
+   */
+  private _stanceBalance(direction: Vector3, applied: number): { lean: number; dx: number; dz: number; scale: number } | undefined {
+    const before = Math.hypot(this._leanX, this._leanZ);
+    const opposed = before > 0.01 && (this._leanX * direction.x + this._leanZ * direction.z) < 0;
+    this._leanX += direction.x * applied;
+    this._leanZ += direction.z * applied;
+    let lean = Math.hypot(this._leanX, this._leanZ);
+    const cap = this._crowdPhysicsProfile.balanceCapacity;
+    if (lean > cap) { this._leanX *= cap / lean; this._leanZ *= cap / lean; lean = cap; }
+    const log = balance.log;
+    log.pushes++;
+    if (opposed) log.opposed++;
+    const shape = balance.stanceOf?.(this);
+    if (!shape) { log.noStance++; return undefined; }
+    const dx = lean > 1e-6 ? this._leanX / lean : direction.x, dz = lean > 1e-6 ? this._leanZ / lean : direction.z;
+    const scale = stanceScale(shape, dx, dz);
+    const free = !this.wallBraced && !this.steadfast && !this.isToppled && !this.isDowned;
+    if (free) {
+      const byAccumulator = this._balancePressure >= this._crowdPhysicsProfile.toppleThreshold;
+      const byStance = lean >= this._crowdPhysicsProfile.toppleThreshold * scale;
+      if (byAccumulator && byStance) {
+        log.both++;
+        if (dx * this._balanceDirection.x + dz * this._balanceDirection.z < Math.SQRT1_2) log.turned45++;
+      } else if (byAccumulator) log.accumulatorOnly++;
+      else if (byStance) log.stanceOnly++;
+    }
+    return { lean, dx, dz, scale };
   }
 
   /**
@@ -3076,7 +3126,7 @@ export class RuntimeUnit {
     this._grounded = true;
     this._staggerTimer = 0;
     this._crowdPressure = 0;
-    this._balancePressure = 0;
+    this._balancePressure = 0; this._leanX = 0; this._leanZ = 0;
     this._balanceDirection.copyFromFloats(0, 0, 1);
     this._toppleDirection.copyFromFloats(0, 0, 1);
     this._toppleDirectionTag = "none";

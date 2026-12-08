@@ -2,7 +2,7 @@
 
 Plan: [physics-plan.md](physics-plan.md), phase 4. Ragdolls: [physics-phase3.md](physics-phase3.md).
 
-Phase 4a (crowd contact) is being built in three slices, each with its own check:
+4a (crowd contact) and 4b (balance) are in under `?physics=full`; see their sections. 4a was built in three slices, each with its own check:
 1. **Measure** what living bodies cost in the solver. Done; it decided slice 2's design and is why slice 3 needs a cheaper body.
 2. **The living in the world, pose-driven.** Done:
    - ragdolls land on and are pushed by the men standing;
@@ -252,3 +252,60 @@ The touch counts come from the shadow runs, the distances from the runs switched
     - `boss_super_peasant_pursuit` failed once in the suite and passed 10 of 10 repeated.
   - So the shield wall's push is a real shift under `full`, close to the line. Phase 4e should seed the scenario runs before setting new
     values.
+
+## Phase 4b: balance from the stance (2026-12-08)
+
+A lumped model, not a free body.
+- Each man keeps a balance offset across the ground (`RuntimeUnit` `_leanX/_leanZ`, in the crowd profile's pressure units).
+- Pushes add to it as vectors, so opposed pushes cancel; today's accumulator adds them up whatever their direction. Recovery shrinks it at
+  the accumulator's rate, and it's capped at `balanceCapacity`.
+- He topples when it passes `toppleThreshold` × the stance's scale that way, or launches past `launchThreshold` × the scale. The direction is
+  the offset's.
+- **The stance's scale** (`physics/balance.ts`) is how far his feet reach that way, against a man standing with his ankles under him (foot
+  0.12 m plus the shin's radius):
+  - the feet are his animated pose's ankle points as the ragdolls' world last drove it (the crowd's `LivingShape`), so there are no new pose
+    reads;
+  - it's clamped to 0.6–1.8;
+  - so a planted foot holds that way and a lifted one doesn't, and a man at rest pushed along his facing meets today's threshold.
+- **Hooks:** the push (`_updateCrowdPhysicsState`), the recovery line and the resets. A man with no stance (vehicles, quadrupeds, the first
+  step) keeps the accumulator.
+- **Modes:** `balance.mode` is off | shadow | on (`mode.ts` `balanceFor`), on under `full`. `window.game.setBalance` and `balanceLog`.
+- **No grace time:** the plan's short grace isn't added; nothing flickered without it.
+
+### Results
+
+- **The battle:**
+  - With balance on shadow, `full` is unchanged: it matches `full` with balance off, at fixed steps.
+  - With it on, `full` repeats exactly in fresh pages.
+- **Staged:** a squire standing still, one push from the front or from the side at rising strength (`balance-staged.mjs`).
+
+  | | 0.5 | 1.0 | 1.5 | 2.0 | 3.0 | 4.0 | 6.0 |
+  |---|---|---|---|---|---|---|---|
+  | accumulator, front | | | down | down | down | down | down |
+  | accumulator, side | | | down | down | down | down | down |
+  | stance, front | | | down | down | down | down | down |
+  | stance, side | | | | | down | down | down |
+
+  His feet are spread sideways (ankles 0.13–0.15 m out), so a side push takes twice the strength. The accumulator can't tell the two apart.
+- **80 against 80** (20 s, shadow, `balance-check.mjs`), of the pushes on a free man:
+  - **Topple calls:** where either rule would topple him, they agree on 54; the accumulator alone calls 74, the stance alone 22.
+    Directions never differ by more than 45°.
+  - **Opposed pushes:** 9% of pushes push against his lean, and cancel in the vector.
+  - **No stance:** 15% of pushes land on a man without one (vehicles, quadrupeds, his first step).
+  - **Down as often:** sampled every 0.5 s, men are down 707 times with the accumulator, 733 with the stance rule on, and 777 in shadow
+    (a different battle each, from the crowd).
+- **Scenarios under `full` with balance on** (wood, run alone): 97/108.
+  - Every topple scenario passes (`physics_topple_thresholds`, topple direction, chain topples).
+  - Against `off`:
+    - `battlefeel_shield_wall_vs_light_swarm` passes again;
+    - `battlefeel_impact_projectile_splash_legacy_tank_shell` fails, as under `off`;
+    - `physics_crowd_separation` fails by 2 cm (0.68 against 0.7). It is near its limit, and the scenario pages are unseeded.
+  - `physics_mammoth_shove_line`: the pushes now read 0.28 / 0.85 / 0.07.
+  - `crowd_topple_clubber_vs_protector`: 0.18 m against 0.3.
+
+### Not done in 4b
+
+- **Downed and recovering** still run on the clocks. The plan reads them from the ragdoll (pelvis low and still; standing again). That would
+  be the first time the battle reads the free-body world. It waits until that world is shown deterministic under load with
+  `renderWhenReady`.
+- **Feet are ankle points,** with a fixed foot length (scaled by nothing). The fit has the feet's drawn shapes; they aren't used.

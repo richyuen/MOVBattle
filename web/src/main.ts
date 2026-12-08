@@ -49,7 +49,8 @@ import {
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
 import { RuntimeUnit } from "./units/runtimeUnit";
-import { crowdPartsFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
+import { balanceFor, crowdPartsFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
+import { balance } from "./physics/balance";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -421,8 +422,8 @@ simulation.partHits = partHits;
 projectileSystem.partHits = partHits;
 // ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
 const ragdolls = new Ragdolls();
-ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode);
-simulation.ragdolls = ragdolls; ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes;
+ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode);
+simulation.ragdolls = ragdolls; ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes; balance.stanceOf = (unit) => ragdolls.livingShape(unit as RuntimeUnit); (window as unknown as { __balance: typeof balance }).__balance = balance;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
 unitFactory.shadowGenerator = shadowGen;
@@ -1540,7 +1541,7 @@ function resetBattle(options: {
 } = {}): void {
   // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
   partHits.enabled = partHitsOn(physicsMode);
-  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode);
+  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode);
   ragdolls.clear();
   dismissTitleIntro();
   lastBattleRecap = null;
@@ -4204,6 +4205,15 @@ const gameApi = {
   setCrowdParts: (mode: "off" | "shadow" | "on", arms = true) => {
     simulation.crowdParts = mode;
     simulation.crowdArms = arms;
+  },
+  // Phase 4b: balance from the stance (off | shadow | on) for the next battle, and the shadow's counts
+  setBalance: (mode: "off" | "shadow" | "on") => {
+    balance.mode = mode;
+  },
+  balanceLog: (clear = false) => {
+    const out = { ...balance.log };
+    if (clear) balance.clearLog();
+    return out;
   },
   crowdLog: (clear = false) => {
     const out = { ...simulation.crowdLog };
