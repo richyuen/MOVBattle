@@ -12,6 +12,8 @@ export interface LivingShape {
   radii: Float64Array;
   /** Farthest any point is across the ground from his root, plus the widest radius: for a quick reject */
   reach: number;
+  /** Each part's box, radius included, where it was read (min x, max x, min y, max y, min z, max z), then the whole body's */
+  box: Float64Array;
 }
 
 export interface PartContact {
@@ -32,7 +34,7 @@ export const TRUNK_AND_LEGS: readonly number[] = PARTS.map((p, i) => (p.name.inc
 
 /** Into `into` (reused when given): the shape of a man posed at `pts`, his root at rootX, rootZ */
 export function shapeOf(pts: ArrayLike<number>, rootX: number, rootZ: number, radii: Float64Array, into?: LivingShape): LivingShape {
-  const out = into ?? { pts: new Float64Array(POINT_COUNT * 3), rootX: 0, rootZ: 0, radii, reach: 0 };
+  const out = into ?? { pts: new Float64Array(POINT_COUNT * 3), rootX: 0, rootZ: 0, radii, reach: 0, box: new Float64Array((PART_COUNT + 1) * 6) };
   out.pts.set(pts);
   out.rootX = rootX;
   out.rootZ = rootZ;
@@ -42,6 +44,19 @@ export function shapeOf(pts: ArrayLike<number>, rootX: number, rootZ: number, ra
   let widest = 0;
   for (let i = 0; i < PART_COUNT; i++) widest = Math.max(widest, radii[i]);
   out.reach = reach + widest;
+  const box = out.box, W = PART_COUNT * 6;
+  box[W] = box[W + 2] = box[W + 4] = Infinity;
+  box[W + 1] = box[W + 3] = box[W + 5] = -Infinity;
+  for (let i = 0; i < PART_COUNT; i++) {
+    const P = PARTS[i], r = radii[i], o = i * 6;
+    for (let c = 0; c < 3; c++) {
+      const u = pts[P.a * 3 + c], v = pts[P.b * 3 + c];
+      box[o + c * 2] = Math.min(u, v) - r;
+      box[o + c * 2 + 1] = Math.max(u, v) + r;
+      if (box[o + c * 2] < box[W + c * 2]) box[W + c * 2] = box[o + c * 2];
+      if (box[o + c * 2 + 1] > box[W + c * 2 + 1]) box[W + c * 2 + 1] = box[o + c * 2 + 1];
+    }
+  }
   return out;
 }
 
@@ -70,15 +85,20 @@ export function partContact(
   const dx0 = bx - ax, dz0 = bz - az;
   const far = (a.reach + b.reach) * Math.max(1, scale);
   if (dx0 * dx0 + dz0 * dz0 > far * far) return null;
+  // Boxes (radii unscaled: allies' scale is under 1, so they only grow the box): the whole bodies, then each pair of parts
+  const ba = a.box, bb = b.box, W = PART_COUNT * 6;
+  if (scale <= 1 && !boxesMeet(ba, W, sax, saz, bb, W, sbx, sbz)) return null;
   let best: PartContact | null = null;
   const A = a.pts, B = b.pts;
   for (const i of parts) {
     const P = PARTS[i];
+    if (scale <= 1 && !boxesMeet(ba, i * 6, sax, saz, bb, W, sbx, sbz)) continue;
     const ra = a.radii[i] * scale;
     const a0x = A[P.a * 3] + sax, a0y = A[P.a * 3 + 1], a0z = A[P.a * 3 + 2] + saz;
     const a1x = A[P.b * 3] + sax, a1y = A[P.b * 3 + 1], a1z = A[P.b * 3 + 2] + saz;
     for (const j of parts) {
       const Q = PARTS[j];
+      if (scale <= 1 && !boxesMeet(ba, i * 6, sax, saz, bb, j * 6, sbx, sbz)) continue;
       const rr = ra + b.radii[j] * scale;
       const b0x = B[Q.a * 3] + sbx, b0y = B[Q.a * 3 + 1], b0z = B[Q.a * 3 + 2] + sbz;
       const b1x = B[Q.b * 3] + sbx, b1y = B[Q.b * 3 + 1], b1z = B[Q.b * 3 + 2] + sbz;
@@ -96,6 +116,12 @@ export function partContact(
     }
   }
   return best;
+}
+
+function boxesMeet(a: Float64Array, i: number, ax: number, az: number, b: Float64Array, j: number, bx: number, bz: number): boolean {
+  return a[i] + ax <= b[j + 1] + bx && b[j] + bx <= a[i + 1] + ax
+    && a[i + 2] <= b[j + 3] && b[j + 2] <= a[i + 3]
+    && a[i + 4] + az <= b[j + 5] + bz && b[j + 4] + bz <= a[i + 5] + az;
 }
 
 // Closest points of two segments (Ericson 5.1.9): leaves the gap from the second's point to the first's in cx, cy, cz

@@ -141,3 +141,28 @@ The touch counts come from the shadow runs, the distances from the runs switched
 - **Cost:** the circle resolver alone takes 4.8 s of the 20 s here (every pair, every pass). The part test adds 4.7 s with arms and 1.9 s
   without. That has to come down before it can be switched on.
 - With the bench man's radii (first try), allies stood at 0.88 m. The fitted radii are used now.
+- **Cheaper test:** each part's box is kept with the shape. Whole bodies, then part pairs, are tested by box before any capsule pair. The test's
+  added cost fell from 4.7 s to 1.3–3.4 s per 20 s battle (noisy).
+
+### Switched on: not kept
+
+`full` was run with the parts deciding. It went back to shadow: under `full` the battle is again the `hits` battle (checked at fixed
+steps).
+- **Scenarios with parts deciding** (wood): 96/108 with arms in, and 96/108 with arms out.
+  - With arms in:
+    - `crowd_topple_clubber_vs_protector` gets worse: the clubber moves 0.26 m against 0.3 (0.29 under `off`). With arms out it passed.
+    - `crowd_physics_halfling_vs_knight` fails: the two never touch. They stop at striking distance, inside their circles but short of their
+      parts. Run alone it missed by 0.01 (push peak 0.27 against 0.28).
+    - `physics_crowd_separation` fails: of three allies spawned on one spot, two end 0.17 m apart. The scenario wants 0.7.
+  - With arms out, `crowd_physics_clubber_vs_protector` fails too: the men never touch.
+- **Why: the fitted parts are thinner than the drawn figures.**
+  - The fits are taken from the base rig (`unitShapes.ts`), not the wood art. Torso 0.11 m, head 0.04–0.09 m, arms 0.05 m, legs
+    0.08–0.13 m (farmer, squire, hoplite).
+  - The wood figures are round and much wider, so with parts deciding the men stand inside each other where the circles kept them apart.
+  - Three men spawned on one spot spread unevenly: some runs stay 0.2 m apart, others spread 2 m (`clump.mjs`, unseeded). The circles
+    spread them to 0.85–1.5 m every time.
+- **The choice before switching on:**
+  - fit crowd shapes to the drawn (art) meshes;
+  - widen each type's parts until the body is as wide as its circle;
+  - or keep circles for the crowd and leave part contact for hits and ragdolls.
+- With parts deciding, `full` repeated exactly: in fresh pages, at 1 and at 3 frames, and on farmer 2. `ragdoll == hits` held.

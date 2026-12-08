@@ -999,7 +999,10 @@ export class SimulationSystem {
    * off: circles, as always. shadow: circles decide, the part contact is only counted in crowdLog. on: the part contact decides.
    */
   crowdParts: "off" | "shadow" | "on" = "off";
-  /** Arms count in crowd contact, or only torso, head and legs */
+  /**
+   * Arms count in crowd contact (the default), or only torso, head and legs. Without them two allies stood shoulder in shoulder (0.36 m apart
+   * in physics_crowd_separation) and two enemies stopped at striking distance never touched (crowd_physics_clubber_vs_protector).
+   */
   crowdArms = true;
   crowdLog = { pairs: 0, both: 0, circleOnly: 0, partsOnly: 0, ms: 0, overlapCircle: 0, overlapParts: 0 };
   visualEffects: VisualEffects | null = null;
