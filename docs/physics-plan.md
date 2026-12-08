@@ -31,6 +31,7 @@ Decided (2026-12-07): all four phases, including phase 4, which changes battle o
    - But from phase 2 the base rig is built to the art design's proportions. Hits and ragdolls then land where the figure is drawn.
    - So `?art=wood` and `?art=none` may fight different battles once physics is on. With `?physics=off`, the default, nothing changes.
    - The fit stays cached per unit type and art style.
+   - Exception (phase 4a, 2026-12-08, the user's choice): crowd contact takes its widths from a second fit to the drawn art meshes, since the wood figures are much rounder than their rig ([physics-phase4.md](physics-phase4.md)).
    - The original rule, the same battle under every art style, was given up for this.
 5. **Flat ground in the physics.** The physics ground is the plane y = 0, the same as the simulation's. Terrain height is still added at draw time, as `terrain.ts` does today.
 6. **New code in its own folder.** It goes in `web/src/physics/`. The existing files only get small hooks: hand a body to physics, take one back, read contacts.

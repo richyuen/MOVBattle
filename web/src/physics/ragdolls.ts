@@ -6,14 +6,14 @@
 //   right after, the joints get back what the animation gave them. The battle never sees a ragdoll, so a battle under ragdoll is the battle
 //   under hits.
 // - Humanoid rigs only (bodyBuilder's joints, hip straight under the root). Machines, beasts and riders keep the old fall.
-import { Matrix, Quaternion, Scene, TransformNode, Vector3 } from "@babylonjs/core";
+import { Matrix, Node, Quaternion, Scene, TransformNode, Vector3 } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 import { isVehicleUnit } from "../units/vehicleBuilder";
 import type { Obstacle } from "../map/obstacles";
 import { groundHeightAt } from "../map/terrain";
 import { PoseReader } from "./pose";
 import { partRadii, shapeOf, type LivingShape } from "./crowd";
-import type { PartShape } from "./shapes";
+import { resolvePath, type PartShape } from "./shapes";
 import { BENCH_TRUNK, POINT_COUNT, RagdollWorld, SUBSTEP, type StaticShape } from "./world";
 
 /** At most this many substeps per battle step: a long hitch is dropped rather than caught up */
@@ -290,7 +290,7 @@ export class Ragdolls {
       if (slot === undefined) this.alive.set(unit, this.world.addKinematic(pts, size));
       else this.world.drive(slot, pts, substeps);
       let radii = this.radii.get(unit);
-      if (!radii) { radii = partRadii(this.fitOf ? this.fitOf(unit) : null, size); this.radii.set(unit, radii); }
+      if (!radii) { radii = partRadii(this.fitOf ? this.fitOf(unit) : null, size, partOfBoneFor(unit)); this.radii.set(unit, radii); }
       this.shapes.set(unit, shapeOf(pts, unit.position.x, unit.position.z, radii, this.shapes.get(unit)));
     }
     for (const [unit, slot] of [...this.alive]) {
@@ -593,6 +593,24 @@ export class Ragdolls {
   report(): Record<string, number> {
     return { dolls: this.dolls.length, bodies: this.world.bodies, awake: this.world.awakeBodies(), inBake: this.dolls.filter((d) => d.baked).length, ...this.stats };
   }
+}
+
+/** Which crowd part (bench PARTS index) a shape riding the node at `bone` (child indices from the root) stands for, or -1 */
+function partOfBoneFor(unit: RuntimeUnit): (bone: readonly number[]) => number {
+  const b = unit.body;
+  const parts = new Map<Node, number>([
+    [b.hip, 0], [b.torso, 0], [b.neck, 1], [b.headTop, 1],
+    [b.leftShoulder, 2], [b.leftElbow, 3], [b.leftHand, 3], [b.rightShoulder, 4], [b.rightElbow, 5], [b.rightHand, 5],
+    [b.leftHip, 6], [b.leftKnee, 7], [b.rightHip, 8], [b.rightKnee, 9],
+  ].filter(([n]) => !!n) as [Node, number][]);
+  // A shape on a node of its own (a wood head's ball, a pauldron's pivot) counts for the nearest joint above it
+  return (bone) => {
+    for (let n: Node | null = resolvePath(b.root, bone); n && n !== b.root; n = n.parent) {
+      const i = parts.get(n);
+      if (i !== undefined) return i;
+    }
+    return -1;
+  };
 }
 
 /** A body's size against the bench man's, from its trunk */

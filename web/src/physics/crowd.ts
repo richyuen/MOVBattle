@@ -63,17 +63,22 @@ export function shapeOf(pts: ArrayLike<number>, rootX: number, rootZ: number, ra
 const TAG_OF_PART = PARTS.map((p) => (p.name === "torso" ? "torso" : p.name === "head" ? "head" : p.name.includes("Arm") ? "arm" : "leg"));
 
 /**
- * Each part's radius for a unit type: the widest of its fitted shapes with that part's tag (physics/unitShapes.ts, fitted to the figure as
- * drawn), or the bench man's scaled by `size` where it has none. A capsule gives its radius; a box its middle half extent, the width across
- * its long axis.
+ * Each part's radius for a unit type, from its fitted shapes (physics/unitShapes.ts, fitted to the figure as drawn). A capsule gives its
+ * radius; a box its middle half extent, the width across its long axis. A shape counts for the part whose joint it rides (`partOfBone`: a
+ * shoulder piece widens the upper arm, not the forearm); one on another frame (a cape's pivot) counts for every part of its tag that has no
+ * shape of its own. Where a part has neither, the bench man's radius scaled by `size`. Held weapons and shields don't count.
  */
-export function partRadii(shapes: readonly PartShape[] | null, size: number): Float64Array {
-  const widest = new Map<string, number>();
+export function partRadii(shapes: readonly PartShape[] | null, size: number, partOfBone: (bone: readonly number[]) => number = () => -1): Float64Array {
+  const own = new Float64Array(PART_COUNT);
+  const byTag = new Map<string, number>();
   for (const s of shapes ?? []) {
+    if (s.part === "weapon" || s.part === "shield") continue;
     const r = s.kind === "capsule" ? s.r : [...s.h].sort((x, y) => x - y)[1];
-    widest.set(s.part, Math.max(widest.get(s.part) ?? 0, r));
+    const i = partOfBone(s.bone);
+    if (i >= 0) own[i] = Math.max(own[i], r);
+    else byTag.set(s.part, Math.max(byTag.get(s.part) ?? 0, r));
   }
-  return Float64Array.from(PARTS.map((p, i) => widest.get(TAG_OF_PART[i]) ?? p.radius * size));
+  return Float64Array.from(PARTS.map((p, i) => own[i] > 0 ? own[i] : byTag.get(TAG_OF_PART[i]) ?? p.radius * size));
 }
 
 /**

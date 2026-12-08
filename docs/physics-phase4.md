@@ -117,8 +117,10 @@ them new values under `full` only; their `off` expectations are not edited.
   across the ground, or null.
   - Each man's capsules are his animated pose as `ragdolls.ts` last drove it, with his root then, shifted by how far his root has moved since.
     So the battle reads the previous step's pose.
-  - Radii are each type's widest fitted shape per tag (torso, head, arm, leg), fitted to the figure as drawn (`unitFit(…, drawn)`, below). A
-    box gives its middle half extent. The bench man's, scaled, are used only where a tag has none.
+  - Radii are each type's fitted shapes, fitted to the figure as drawn (`unitFit(…, drawn)`, below), per joint: a shape counts for the joint
+    it rides, or for the nearest one above it (a wood head's ball hangs on a node of its own). A box gives its middle half extent. Held
+    weapons and shields don't count; a shield strapped to the forearm does, as forearm. The bench man's radius, scaled, is used only where a
+    part has nothing.
   - Allies' radii are scaled by 0.9, or 0.8 for two bracers, as the circles are.
 - **`simulationSystem.ts` `crowdParts`:** off | shadow | on, plus `crowdArms`.
   - In shadow the circles decide and `crowdLog` counts where the two disagree. In on the parts decide.
@@ -208,3 +210,45 @@ The touch counts come from the shadow runs, the distances from the runs switched
     2 allowed) and `boss_super_peasant_pursuit` (the captain untouched at 1.9 s). Seeded and alone, the captain falls at 1.0 s under both
     circles and parts. The suite runs every scenario in one page, unseeded, so these depend on what ran before them.
   - New expected values under `full`, with reasons, are phase 4e's.
+
+### Per joint, and the checks on the drawn fit (2026-12-08)
+
+- **Per joint, not per tag.** At first the widest shape per tag set every part of it, so the knight's shoulder pieces widened his forearms
+  and his half-width was 0.85 m against a 0.56 m circle.
+  - Now each shape counts for the joint it hangs under. The knight is 0.67 m; his upper arm is 0.17 m and his forearm 0.35 m (the shield
+    on it).
+  - The first try at per joint read only the joint's own shapes. The heads came out 0.02–0.09 m, since a wood head's ball hangs on a node
+    of its own.
+  - Clump: 0.79 / 0.90 / 1.58 m at 0.9 s.
+
+  | unit | torso | head | upper arm | forearm | thigh | shin | half-width | circle |
+  |---|---|---|---|---|---|---|---|---|
+  | farmer | 0.17 | 0.45 | 0.07 | 0.05 | 0.07 | 0.15 | 0.36 | 0.46 |
+  | squire | 0.21 | 0.23 | 0.07 | 0.06 | 0.08 | 0.07 | 0.38 | 0.42 |
+  | hoplite | 0.27 | 0.19 | 0.07 | 0.25 | 0.07 | 0.08 | 0.33 | 0.48 |
+  | knight | 0.40 | 0.33 | 0.17 | 0.35 | 0.14 | 0.13 | 0.67 | 0.56 |
+  | protector | 0.33 | 0.20 | 0.06 | 0.38 | 0.07 | 0.07 | 0.33 | 0.48 |
+  | berserker | 0.25 | 0.25 | 0.07 | 0.05 | 0.07 | 0.08 | 0.36 | 0.68 |
+  | pirate captain | 0.58 | 0.24 | 0.13 | 0.08 | 0.10 | 0.17 | 0.44 | 0.56 |
+
+- **80 against 80:**
+  - allies' nearest 1.00–1.01 m and enemies' 1.91 m, against 1.02–1.04 m and 1.88–1.90 m with circles;
+  - the resolver takes 5.1–6.4 s, against 3.4–3.5 s with circles;
+  - 83–86% of enemy contacts have an arm in them. That count includes forearms carrying shields, so it doesn't tell a swinging arm from a
+    shield.
+- **The drawn fit doesn't touch the battle.** It spawns and disposes an art copy mid-battle, so `full` was run on shadow with it: still
+  `full == hits` at fixed steps. A mid-battle shot under `full` shows the wood figures and their materials whole.
+- **Scenarios with per-joint widths** (wood, the suite run alone): `full` passes 98/108, the same count as `off`.
+  - Against `off`:
+    - `battlefeel_impact_projectile_splash_legacy_tank_shell` passes;
+    - `battlefeel_shield_wall_vs_light_swarm` fails: the protector is pushed 2.13 m, at most 2 allowed.
+  - `physics_mammoth_shove_line` reads no push again: the mammoth's blows drop the line before it meets it, as under `off`.
+  - `crowd_topple_clubber_vs_protector`: 0.22 m against 0.3 (0.29 under `off`).
+  - `boss_pirate_queen_duel` fails under both. Under `full` it also reads 3.41 m of the queen's movement against at least 3.5.
+- **Suite-only failures are unseeded draws, not timing.** The scenario pages don't seed `Math.random`, so every run of a scenario is a
+  different battle: under `off`, four runs of the shield wall in one page gave four different end states.
+  - A scenario near its limit then passes on some runs and fails on others:
+    - the shield wall under `full` failed 1 of 3 with the page's frame loop running (2.21 m), and passed 5 of 5 with it stubbed;
+    - `boss_super_peasant_pursuit` failed once in the suite and passed 10 of 10 repeated.
+  - So the shield wall's push is a real shift under `full`, close to the line. Phase 4e should seed the scenario runs before setting new
+    values.

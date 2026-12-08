@@ -1004,7 +1004,7 @@ export class SimulationSystem {
    * in physics_crowd_separation) and two enemies stopped at striking distance never touched (crowd_physics_clubber_vs_protector).
    */
   crowdArms = true;
-  crowdLog = { pairs: 0, both: 0, circleOnly: 0, partsOnly: 0, ms: 0, overlapCircle: 0, overlapParts: 0 };
+  crowdLog = { pairs: 0, both: 0, circleOnly: 0, partsOnly: 0, ms: 0, overlapCircle: 0, overlapParts: 0, enemyContacts: 0, enemyArmContacts: 0 };
   visualEffects: VisualEffects | null = null;
   impactPresentation: ImpactPresentation | null = null;
   spawnUnitById: ((unitId: string, team: number, position: Vector3, options?: SpawnUnitOptions) => RuntimeUnit | null) | null = null;
@@ -2386,6 +2386,11 @@ export class SimulationSystem {
               else if (parts) log.partsOnly++;
               if (circle) log.overlapCircle += minDistance - Math.sqrt(distanceSq);
               if (parts) log.overlapParts += parts.overlap;
+              if (parts && !sameTeam) {
+                log.enemyContacts++;
+                // Parts 2-5 are the arms (bench PARTS)
+                if ((parts.partA >= 2 && parts.partA <= 5) || (parts.partB >= 2 && parts.partB <= 5)) log.enemyArmContacts++;
+              }
               if (this.crowdParts === "shadow") parts = undefined;
             }
           }
