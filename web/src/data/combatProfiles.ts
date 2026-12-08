@@ -265,3 +265,29 @@ export function getRagdollProfile(id: string): RagdollProfile {
 export function getCrowdPhysicsProfile(id: string): CrowdPhysicsProfile {
   return crowdMap.get(id) ?? CROWD_PHYSICS_PROFILES[1];
 }
+
+/**
+ * ?physics=hits (physics/hits.ts, phase 2 of docs/physics-plan.md): the share of a blow or missile a shield takes off when it is the part struck,
+ * by the unit's shield (unitVisuals ShieldType). Big boards stop nearly all of it, a buckler or a painter's palette half or less. A shield-tagged
+ * part of a unit whose visual names no shield (a shield the unit's own dress builds) takes SHIELD_BLOCK_DEFAULT.
+ */
+export const SHIELD_BLOCK: Record<string, number> = {
+  tower: 0.9,
+  pavise: 0.9,
+  scutum: 0.85,
+  aspis: 0.8,
+  kite: 0.8,
+  slab: 0.8,
+  heater: 0.75,
+  round: 0.7,
+  norse: 0.7,
+  plank: 0.7,
+  stiffy: 0.5,
+  buckler: 0.5,
+  palette: 0.4,
+};
+export const SHIELD_BLOCK_DEFAULT = 0.6;
+
+export function shieldBlock(shield: string | undefined): number {
+  return (shield ? SHIELD_BLOCK[shield] : undefined) ?? SHIELD_BLOCK_DEFAULT;
+}

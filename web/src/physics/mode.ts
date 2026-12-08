@@ -1,0 +1,19 @@
+// ?physics=off|debug|hits|ragdoll|full (docs/physics-plan.md). The default stays off until phase 4 passes its gate, so saved battles and
+// captures do not change. Phase 1 adds debug: the collision shapes drawn over the units, nothing else (a battle under debug is the battle under
+// off). Phase 2 adds hits: missiles and blows land on body parts (physics/hits.ts). Each later mode builds on the one before it.
+export type PhysicsMode = "off" | "debug" | "hits" | "ragdoll" | "full";
+
+const MODES: readonly PhysicsMode[] = ["off", "debug", "hits", "ragdoll", "full"];
+
+function readMode(): PhysicsMode {
+  if (typeof location === "undefined") return "off";
+  const asked = new URLSearchParams(location.search).get("physics");
+  return MODES.includes(asked as PhysicsMode) ? (asked as PhysicsMode) : "off";
+}
+
+export const physicsMode: PhysicsMode = readMode();
+
+/** Whether hits land on body parts: under hits and the modes that build on it */
+export function partHitsOn(mode: PhysicsMode): boolean {
+  return mode === "hits" || mode === "ragdoll" || mode === "full";
+}

@@ -47,6 +47,8 @@ export interface SpawnVisualOptions {
   visualOverride?: UnitVisualConfig;
   suppressDecorativeOperators?: boolean;
   forceArticulatedBody?: boolean;
+  /** Build the unit's own rig, to the ?art design's proportions but without the design's meshes (physics/shapes.ts fits its collision shapes to this) */
+  baseRigOnly?: boolean;
 }
 
 const TEAM_DOMINANT_BODY_PRESETS = new Set<MaterialPreset>([
@@ -421,7 +423,10 @@ export class UnitFactory {
   ): RuntimeUnit {
     const ragdoll = getRagdollProfile(definition.ragdollProfileId);
     const crowdPhysics = getCrowdPhysicsProfile(definition.crowdPhysicsProfileId);
+    // The ?art design sets the rig's proportions; baseRigOnly keeps them (physics fits its shapes to the rig the figure is drawn on, rule 4 of
+    // docs/physics-plan.md) and leaves off only the design's meshes (dress)
     const design = activeDesign(definition.id);
+    const dress = options.baseRigOnly ? null : design;
     // A vehicle's linked crewman (main.ts spawnLinkedActor) spawns under the vehicle's own id on a humanoid rig: its design draws him, not the machine
     const designCrew = !!options.forceArticulatedBody && isVehicleUnit(definition.id);
     const ownVisual = options.visualOverride ?? getUnitVisual(definition.id);
@@ -1586,7 +1591,7 @@ export class UnitFactory {
     // [S] 513 (a.1): the Jester's whole outfit in the hood's team cloth, the tunic skirt included (secretDress jesterTunic)
     if (definition.id === "secret.jester" && !shouldUseVehicleBody) jesterTunic(this._scene, body, teamColor, propMeshes);
 
-    if (design) propMeshes.push(...applyDesign(design, this._scene, body, definition.id, team, teamColor, visual.proportions.scale ?? 1, designCrew));
+    if (dress) propMeshes.push(...applyDesign(dress, this._scene, body, definition.id, team, teamColor, visual.proportions.scale ?? 1, designCrew));
 
     body.root.position = position.clone();
     // Face the border: red (team 0) faces right (+X), blue (team 1) faces left (-X)

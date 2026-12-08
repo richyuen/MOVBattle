@@ -12,6 +12,8 @@ import { VisualEffects, boneSpikeRowNear } from "./visualEffects";
 import type { ImpactPresentation } from "./impactPresentation";
 import type { LinkedRelation, RuntimeSpawnRole } from "../units/runtimeUnit";
 import type { UnitVisualConfig } from "../units/unitVisuals";
+import { shieldBlockOf, type PartHits } from "../physics/hits";
+import type { PartTag } from "../physics/shapes";
 import { HARPOON_MUZZLE, launchRingSword } from "../units/propBuilder";
 import { buildGroundSnake, type GroundSnake } from "../units/ancientDress";
 import { reaperSpear } from "../units/spookyDress";
@@ -838,9 +840,11 @@ interface UnitPathState {
 
 export class SimulationSystem {
   /** Melee blows landed, newest last, for evidence captures that shoot the frame a blow lands on: the striker's impact point and the struck man's head. Capped at 200. */
-  readonly hitLog: Array<{ t: number; attackerUnit: string; targetUnit: string; x: number; y: number; z: number; head: { x: number; y: number; z: number } }> = [];
+  // ?physics=hits: a melee blow's entry also names the part it struck (physics/hits.ts)
+  readonly hitLog: Array<{ t: number; attackerUnit: string; targetUnit: string; x: number; y: number; z: number; head: { x: number; y: number; z: number }; part?: PartTag }> = [];
   /** Abilities and special fires, newest last, for evidence captures that shoot the frame a mechanic fires on (loop v2 criterion c). Capped at 200; the same kind on the same man within 0.5 s is one entry. */
-  readonly abilityLog: Array<{ t: number; unit: string; kind: string; x: number; y: number; z: number }> = [];
+  // ?physics=hits adds "shield_block" (on the man whose shield took it) and "swing_miss" (on the striker), each naming the part
+  readonly abilityLog: Array<{ t: number; unit: string; kind: string; x: number; y: number; z: number; part?: PartTag }> = [];
   private _units: RuntimeUnit[] = [];
   // Heavy blows swung but not yet landed: a club is raised when the swing starts and comes down on the man a few tenths of a second later, and that is
   // when he takes it (trailer_3_sheet_01 r2c3: the club is on the head at the hit). See _tryAttack and _landPendingBlows.
@@ -984,6 +988,8 @@ export class SimulationSystem {
   private _nextCleanupSweepAt = 0;
 
   projectileSystem: ProjectileSystem | null = null;
+  /** Part hits (?physics=hits, physics/hits.ts): set by main.ts; does nothing while not enabled */
+  partHits: PartHits | null = null;
   visualEffects: VisualEffects | null = null;
   impactPresentation: ImpactPresentation | null = null;
   spawnUnitById: ((unitId: string, team: number, position: Vector3, options?: SpawnUnitOptions) => RuntimeUnit | null) | null = null;
@@ -1194,6 +1200,8 @@ export class SimulationSystem {
     for (const unit of this._units) {
       unit.update(dt, now);
     }
+    // ?physics=hits: every body's parts placed as this step has posed it (physics/hits.ts)
+    if (this.partHits?.enabled) this.partHits.beginStep(this._units);
     if (this._superFlights.size > 0) this._stepSuperFlights(now);
     if (this._boxerDashes.size > 0) this._stepBoxerDashes(now);
     // After the animation step, so the frame a blow lands on is the frame its club is down on the man
@@ -4999,6 +5007,17 @@ export class SimulationSystem {
       this.visualEffects?.spawnHitSparks(parry, 1.6);
       return;
     }
+    // ?physics=hits (physics/hits.ts): what the swing met on him. A blow his shield took is cut by its block (combatProfiles SHIELD_BLOCK); one
+    // that passed over him where he lies misses. A body with no shapes is struck as before.
+    const touch = this.partHits?.enabled ? this.partHits.meleeTouch(attacker, target) : null;
+    if (touch === "miss") {
+      this._logAbility(attacker, "swing_miss", now, target.position);
+      return;
+    }
+    if (touch?.part === "shield") {
+      damage *= 1 - shieldBlockOf(target);
+      this._logAbility(target, "shield_block", now, target.position, "shield");
+    }
     const raptorBite = attacker.startRaptorBite(now, target);
     if (raptorBite) {
       knockback = knockback.scale(0.22);
@@ -5091,7 +5110,7 @@ export class SimulationSystem {
     for (let n: Node | null = target.body.headTop; n; n = n.parent) if (n instanceof TransformNode) chain.unshift(n);
     for (const n of chain) n.computeWorldMatrix(true);
     const head = target.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: impactOrigin.x, y: impactOrigin.y, z: impactOrigin.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: impactOrigin.x, y: impactOrigin.y, z: impactOrigin.z, head: { x: head.x, y: head.y, z: head.z }, ...(touch ? { part: touch.part } : {}) });
     // Melee sparks
     if (this.visualEffects) this.visualEffects.spawnHitSparks(target.position);
     if (attacker.definition.id === "secret.tree_giant") {
@@ -5870,9 +5889,10 @@ export class SimulationSystem {
 
   /** One ability-log entry; the same kind on the same man within 0.5 s is folded into the last one (a spin or a volley fires every frame or shot). */
   /** A mechanic a missile set off, logged under its shooter's unit id (ProjectileSystem.abilityHook). */
-  private _logMissileAbility = (unitId: string, kind: string, at: Vector3): void => {
+  private _logMissileAbility = (unitId: string, kind: string, at: Vector3, part?: PartTag): void => {
     if (this.abilityLog.length >= 200) this.abilityLog.shift();
-    this.abilityLog.push({ t: RuntimeUnit.timeNowSeconds(), unit: unitId, kind, x: at.x, y: at.y, z: at.z });
+    const t = RuntimeUnit.timeNowSeconds();
+    this.abilityLog.push(part ? { t, unit: unitId, kind, x: at.x, y: at.y, z: at.z, part } : { t, unit: unitId, kind, x: at.x, y: at.y, z: at.z });
   };
 
   /** A music note off a playing bard's head (BANJO_NOTES), `lift` m higher still, to alternate sides. */
@@ -6356,13 +6376,13 @@ export class SimulationSystem {
     }
   }
 
-  private _logAbility(unit: RuntimeUnit, kind: string, t: number, at: Vector3 = unit.position): void {
+  private _logAbility(unit: RuntimeUnit, kind: string, t: number, at: Vector3 = unit.position, part?: PartTag): void {
     const id = unit.definition.id;
     for (let i = this.abilityLog.length - 1; i >= 0 && this.abilityLog[i].t > t - 0.5; i--) {
       if (this.abilityLog[i].unit === id && this.abilityLog[i].kind === kind) return;
     }
     if (this.abilityLog.length >= 200) this.abilityLog.shift();
-    this.abilityLog.push({ t, unit: id, kind, x: at.x, y: at.y, z: at.z });
+    this.abilityLog.push(part ? { t, unit: id, kind, x: at.x, y: at.y, z: at.z, part } : { t, unit: id, kind, x: at.x, y: at.y, z: at.z });
   }
 
   /** `shock` is the push the crowd around him and the impact presentation see, the knockback itself unless the man's own share of it is held back (a dwelling blow). */

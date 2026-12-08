@@ -58,12 +58,14 @@ export interface ScenarioAssertion {
     | "battle-recap-target-path"
     | "result-detail-preserves-newlines"
     | "result-button-labels"
-    | "chain-topple-count-at-least";
+    | "chain-topple-count-at-least"
+    | "ability-logged";
   value: string;
 }
 
 export interface ScenarioAction {
-  kind: "damage-linked-role" | "damage-root-unit";
+  /** sprawl-root-unit throws the unit off its feet (RuntimeUnit.applyBlastLaunch): along the impulse's x/z, as fast as their length, lifted by its y */
+  kind: "damage-linked-role" | "damage-root-unit" | "sprawl-root-unit";
   parentUnitId?: string;
   unitId?: string;
   role?: string;
@@ -81,6 +83,8 @@ export interface ScenarioSpec {
   assertions: ScenarioAssertion[];
   actions?: ScenarioAction[];
   gallery?: ScenarioGallerySpec;
+  /** Run with part hits on (physics/hits.ts) whatever ?physics says; the logs are cleared first */
+  physics?: "hits";
 }
 
 export type ScenarioCapturePhase = "placement" | "simulation-mid" | "replay" | "post-reset";
@@ -1932,6 +1936,52 @@ const GALLERY_SCENARIOS: Record<string, ScenarioSpec> = {
 };
 
 Object.assign(SCENARIOS, GALLERY_SCENARIOS);
+
+// Phase 2 of docs/physics-plan.md: hits land on body parts. Each runs with part hits on, under any ?physics.
+const PART_HIT_SCENARIOS: Record<string, ScenarioSpec> = {
+  hits_arrow_stopped_by_shield: {
+    name: "hits_arrow_stopped_by_shield",
+    description: "Archers shoot at a hoplite walking at them: his round shield is the part their arrows strike, and it takes most of each one.",
+    physics: "hits",
+    autoStart: true,
+    advanceMs: 4000,
+    units: [
+      { unitId: "ancient.hoplite", team: 0, position: { x: 0, z: 0 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 14, z: -1.5 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 14, z: 0 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 14, z: 1.5 } },
+    ],
+    assertions: [{ kind: "ability-logged", value: "shield_block:ancient.hoplite:shield>=1" }],
+  },
+  hits_arrow_over_downed_unit: {
+    name: "hits_arrow_over_downed_unit",
+    description: "A squire thrown off his feet as the archers loose: arrows aimed at him standing pass over him where he lies.",
+    physics: "hits",
+    autoStart: true,
+    advanceMs: 3500,
+    units: [
+      { unitId: "medieval.squire", team: 0, position: { x: 0, z: 0 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 12, z: -1.5 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 12, z: 0 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 12, z: 1.5 } },
+    ],
+    actions: [{ kind: "sprawl-root-unit", unitId: "medieval.squire", damage: 0, impulse: { x: 0, y: 3, z: 6 } }],
+    assertions: [{ kind: "ability-logged", value: "missile_passed_over:medieval.squire>=1" }],
+  },
+  hits_blow_on_raised_shield: {
+    name: "hits_blow_on_raised_shield",
+    description: "A berserker's axes come down on a shield bearer's raised shield: the shield is the part struck, and it takes most of the blow.",
+    physics: "hits",
+    autoStart: true,
+    advanceMs: 4000,
+    units: [
+      { unitId: "ancient.shield_bearer", team: 0, position: { x: -1, z: 0 } },
+      { unitId: "viking.berserker", team: 1, position: { x: 2, z: 0 } },
+    ],
+    assertions: [{ kind: "ability-logged", value: "shield_block:ancient.shield_bearer:shield>=1" }],
+  },
+};
+Object.assign(SCENARIOS, PART_HIT_SCENARIOS);
 
 export function listScenarioNames(): string[] {
   return Object.keys(SCENARIOS);

@@ -49,6 +49,11 @@ import {
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
 import { RuntimeUnit } from "./units/runtimeUnit";
+import { partHitsOn, physicsMode } from "./physics/mode";
+import { PartHits } from "./physics/hits";
+import { checkFit, recordSpawn, unitFit } from "./physics/unitShapes";
+import { ShapeOverlay } from "./physics/debugView";
+import { measureCoverage, unshapedMeshes } from "./physics/shapes";
 import { getLinkedActorPreset, type LinkedActorSpec } from "./units/linkedActorPresets";
 import { getUnitVisual } from "./units/unitVisuals";
 import {
@@ -397,6 +402,21 @@ projectileSystem.onShake = (intensity) => camCtrl.shake(intensity);
 projectileSystem.visualEffects = visualEffects;
 projectileSystem.impactPresentation = impactPresentation;
 const unitFactory = new UnitFactory(scene);
+// ?physics=debug (physics/debugView.ts): every unit's collision shapes drawn in wireframe over it
+const shapeOverlay = physicsMode === "debug" ? new ShapeOverlay(scene) : null;
+if (shapeOverlay) {
+  scene.onBeforeRenderObservable.add(() => {
+    for (const unit of placedUnits) {
+      if (!shapeOverlay.has(unit)) shapeOverlay.set(unit, unit.body.root, unitFit(unitFactory, unit).shapes);
+    }
+    shapeOverlay.update();
+  });
+}
+// ?physics=hits (physics/hits.ts): missiles and blows land on body parts, each unit's shapes fitted on first use
+const partHits = new PartHits((unit) => unitFit(unitFactory, unit).shapes);
+partHits.enabled = partHitsOn(physicsMode);
+simulation.partHits = partHits;
+projectileSystem.partHits = partHits;
 unitFactory.shadowGenerator = shadowGen;
 let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_MAP_ID);
 // Visual terrain height (map/terrain.ts): everything in the scene so far is fixed; units, missiles and effects made from here on are drawn on the
@@ -566,6 +586,7 @@ function applyLinkedParentSemantics(unit: RuntimeUnit): void {
   if (preset.disableParentEmitter) {
     unit.setPrimaryEmitterEnabled(false);
   }
+  recordSpawn(unit, { standinsSuppressed: true, primaryEmitterOff: !!preset.disableParentEmitter });
 }
 
 function spawnLinkedActor(parent: RuntimeUnit, actor: LinkedActorSpec, parentRoleLabel?: string): RuntimeUnit | null {
@@ -605,6 +626,7 @@ function spawnLinkedActor(parent: RuntimeUnit, actor: LinkedActorSpec, parentRol
   parent.attachLinkedChild(child, actor.relation);
   if (actor.hideBaseBody) {
     child.setBaseBodyVisible(false);
+    recordSpawn(child, { baseBodyHidden: true });
   }
   child.setHealthBarVisible(false);
   return child;
@@ -631,6 +653,10 @@ function spawnRuntimeUnit(
   const countsTowardVictory = options.countsTowardVictory ?? (role === "placed" || role === "summoned");
   unit.setSpawnRole(role, countsTowardVictory);
   unit.setDecorativeStandinsSuppressed(options.suppressDecorativeOperators ?? Boolean(preset));
+  recordSpawn(unit, {
+    options: { visualOverride, suppressDecorativeOperators: options.suppressDecorativeOperators ?? Boolean(preset), forceArticulatedBody: options.forceArticulatedBody },
+    standinsSuppressed: options.suppressDecorativeOperators ?? Boolean(preset),
+  });
   if (options.expireAfterSeconds !== undefined) {
     unit.setLifetime(options.expireAfterSeconds, worldTimeSeconds);
   }
@@ -1502,6 +1528,8 @@ function resetBattle(options: {
   restoreSandboxMap?: boolean;
   suppressStatus?: boolean;
 } = {}): void {
+  // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
+  partHits.enabled = partHitsOn(physicsMode);
   dismissTitleIntro();
   lastBattleRecap = null;
   clearPendingCampaignResolution();
@@ -2207,6 +2235,19 @@ function applyScenarioAction(action: ScenarioAction): void {
       ? new Vector3(action.impulse.x, action.impulse.y ?? 0, action.impulse.z)
       : Vector3.Zero();
     root.applyDamage(action.damage, impulse);
+    return;
+  }
+  if (action.kind === "sprawl-root-unit") {
+    const root = findScenarioRootRuntime(action.unitId ?? "");
+    if (!root) {
+      showStatus(`Scenario action missing root ${action.unitId}.`);
+      return;
+    }
+    const i = action.impulse ?? { x: 0, z: 0 };
+    const along = new Vector3(i.x, 0, i.z);
+    const speed = along.length();
+    if (action.damage > 0) root.applyDamage(action.damage, Vector3.Zero());
+    if (speed > 1e-6) root.applyBlastLaunch(along.scale(1 / speed), speed, i.y ?? 0);
   }
 }
 
@@ -2241,6 +2282,12 @@ function runScenarioSpec(
 ): ScenarioSpec {
   dismissTitleIntro();
   hydrateScenario(scenario, { preserveGallerySession: options.preserveGallerySession });
+  // Part hits (physics/hits.ts): on for a scenario that asks for them (resetBattle put them back to ?physics); it reads fresh logs
+  if (scenario.physics === "hits") {
+    partHits.enabled = true;
+    simulation.hitLog.length = 0;
+    simulation.abilityLog.length = 0;
+  }
   const autoStart = options.autoStart ?? scenario.autoStart ?? false;
   const advanceMs = options.advanceMs ?? scenario.advanceMs ?? 0;
 
@@ -3338,6 +3385,21 @@ function evaluateScenarioAssertion(state: GameTextState, assertion: { kind: stri
       const failures = evaluateResultButtonLabelsAssertion(state, assertion.value);
       return failures.length === 0 ? pass("Result button labels matched.") : fail(failures.join("; "));
     }
+    case "ability-logged": {
+      // "kind:unitId[:part]>=n", several joined by ","; counts simulation.abilityLog entries
+      const failures: string[] = [];
+      for (const clause of assertion.value.split(",").map((c) => c.trim()).filter(Boolean)) {
+        const match = clause.match(/^([^:]+):([^:>]+)(?::([^>]+))?>=(\d+)$/);
+        if (!match) {
+          failures.push(`Unsupported ability-logged clause: ${clause}`);
+          continue;
+        }
+        const [, kind, unitId, part, min] = match;
+        const count = simulation.abilityLog.filter((e) => e.kind === kind && e.unit === unitId && (!part || e.part === part)).length;
+        if (count < Number(min)) failures.push(`${kind} on ${unitId}${part ? ` (${part})` : ""}: ${count} < ${min}`);
+      }
+      return failures.length === 0 ? pass("Ability log matched.") : fail(failures.join("; "));
+    }
     case "chain-topple-count-at-least": {
       const match = assertion.value.match(/^(.+?)(>=)(\d+)$/);
       if (!match) return fail(`Unsupported chain-topple-count clause: ${assertion.value}`);
@@ -4084,6 +4146,40 @@ const gameApi = {
   },
   // Capture harness: the living units on the field (the lineup shot turns them to face its camera), and a gallery scenario's camera as applied.
   listLiveUnits: () => placedUnits.filter((unit) => !unit.isDead),
+  // Phase 1 physics (physics/unitShapes.ts): each unit on the field with its collision shapes, how well they cover the rig they were fitted
+  // to (fit) and the body as last drawn (drawn: the same under ?art=none, the design's meshes under another style). Works under any ?physics.
+  // Call it outside a battle: reading a body's joints mid-battle shifts the battle (docs/physics-phase1.md).
+  physicsReport: (withShapes = false) =>
+    placedUnits.map((unit) => {
+      const fit = unitFit(unitFactory, unit);
+      const drawn = measureCoverage(unit.body.root, fit.shapes);
+      const parts: Record<string, number> = {};
+      for (const s of fit.shapes) parts[`${s.part} ${s.kind}`] = (parts[`${s.part} ${s.kind}`] ?? 0) + 1;
+      return {
+        id: unit.definition.id,
+        runtimeId: unit.runtimeId,
+        linkedParentId: unit.linkedParent?.runtimeId ?? null,
+        shapes: fit.shapes.length,
+        parts,
+        fit: fit.coverage,
+        drawn,
+        unshaped: unshapedMeshes(unit.body.root),
+        ...(withShapes ? { shapeList: fit.shapes } : {}),
+      };
+    }),
+  // Phase 2 physics: each unit on the field against its fit (physics/unitShapes.ts checkFit). Outside a battle only, like physicsReport.
+  // Part hits on or off for the battle on the field, for timing them against off in one page (resetBattle puts them back to ?physics)
+  setPartHits: (on: boolean) => {
+    partHits.enabled = on;
+  },
+  partHitTally: (clear = false) => {
+    const out = Object.fromEntries(partHits.tally);
+    if (clear) partHits.tally.clear();
+    return out;
+  },
+  // Fits every unit on the field now (physics/unitShapes.ts) without reading any body's matrices: to check that fitting mid-battle moves nothing
+  physicsPrefit: () => placedUnits.forEach((unit) => unitFit(unitFactory, unit)),
+  physicsCheck: () => placedUnits.map((unit) => ({ id: unit.definition.id, runtimeId: unit.runtimeId, ...checkFit(unitFactory, unit) })),
   getGalleryCamera: (name: string) => {
     const scenario = getScenario(name);
     if (!scenario?.gallery) return null;

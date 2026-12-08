@@ -185,6 +185,15 @@ const BLOW_THROW_SPEED_MIN = 4.5;
 
 export class RuntimeUnit {
   private static _nextRuntimeId = 1;
+  /** Runs `build` and then puts the id counter back, so a throwaway unit (physics/shapes.ts's fit build) takes no id from the battle: ids pick sides in the simulation */
+  static withoutTakingIds<T>(build: () => T): T {
+    const next = RuntimeUnit._nextRuntimeId;
+    try {
+      return build();
+    } finally {
+      RuntimeUnit._nextRuntimeId = next;
+    }
+  }
   static timeNowSeconds: () => number = () => performance.now() / 1000;
 
   readonly runtimeId: number;

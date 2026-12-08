@@ -21,12 +21,17 @@ Decided (2026-12-07): all four phases, including phase 4, which changes battle o
 
 ## Ground rules (all phases)
 
-1. **Switched by a URL flag.** `?physics=off|debug|ragdoll|full` follows the pattern of `?art` and `?mapart`.
+1. **Switched by a URL flag.** `?physics=off|debug|hits|ragdoll|full` follows the pattern of `?art` and `?mapart`. `hits` (added in phase 2) turns on part hits only; `ragdoll` and `full` include it.
    - The default stays `off` until phase 4 passes its gate.
    - The loops' saved battles and captures don't change before then.
 2. **Fixed physics step.** Physics runs at a fixed sub-step (1/120 s) with a time accumulator, separate from frame time. `advanceTime` and the live loop then step it the same way.
 3. **Its own random numbers.** Physics never draws from the battle's `Math.random`. It gets a seeded generator of its own, and the death ragdoll's random spin moves onto it.
-4. **Collision shapes don't depend on art style.** Shapes are fitted to the base rig (`ArticulatedBody` meshes plus props), never to the Turned wood art meshes. `?art=wood` and `?art=none` must fight the same battle.
+4. **Collision shapes follow the rig the unit is drawn on** (changed 2026-12-07 after phase 1, option B in [physics-phase1.md](physics-phase1.md)).
+   - Shapes are still fitted to the base rig (`ArticulatedBody` meshes plus props), never to the Turned wood art meshes.
+   - But from phase 2 the base rig is built to the art design's proportions. Hits and ragdolls then land where the figure is drawn.
+   - So `?art=wood` and `?art=none` may fight different battles once physics is on. With `?physics=off`, the default, nothing changes.
+   - The fit stays cached per unit type and art style.
+   - The original rule, the same battle under every art style, was given up for this.
 5. **Flat ground in the physics.** The physics ground is the plane y = 0, the same as the simulation's. Terrain height is still added at draw time, as `terrain.ts` does today.
 6. **New code in its own folder.** It goes in `web/src/physics/`. The existing files only get small hooks: hand a body to physics, take one back, read contacts.
 

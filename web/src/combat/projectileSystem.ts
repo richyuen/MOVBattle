@@ -13,6 +13,8 @@ import { buildFlyingSword, buildFacetedBoulder } from "../units/propBuilder";
 import { CATAPULT_BOULDER } from "../units/vehicleBuilder";
 import { activeDesign } from "../units/redesign/kit";
 import { buildSnake } from "../units/ancientDress";
+import { MISSILE_RADIUS, MISSILE_RUN_ON, shieldBlockOf, type PartHits } from "../physics/hits";
+import type { PartTag } from "../physics/shapes";
 // The snake archer's flying snake, head to tail (m; ancient.snake_archer.png: about as long as a man is tall to his chest)
 const FLYING_SNAKE_LONG = 1.1;
 
@@ -153,6 +155,10 @@ interface ActiveProjectile {
   /** Dodged (Painter Dodge): it no longer follows its man and comes down where he stood; it strikes him only if he is still there. */
   loose?: boolean;
   lineLaunch?: boolean;
+  /** ?physics=hits: where it was last step (its sweep runs from there), the part it struck, and whether it passed over a man lying down */
+  prev?: Vector3;
+  part?: PartTag;
+  passedOver?: boolean;
 }
 
 // A sword lifted out of the swordcaster's ring stands point up; it is turned onto the man over this long of its hover
@@ -674,7 +680,9 @@ export class ProjectileSystem {
    * Spawn a muzzle flash at the given position (for guns).
    */
   /** Set by the simulation: records a mechanic a missile set off (a balloon arrow's float) in its ability log, under the shooter's unit id. */
-  abilityHook: ((unitId: string, kind: string, at: Vector3) => void) | null = null;
+  abilityHook: ((unitId: string, kind: string, at: Vector3, part?: PartTag) => void) | null = null;
+  /** Part hits (?physics=hits, physics/hits.ts): set by main.ts; does nothing while not enabled */
+  partHits: PartHits | null = null;
   /** [S] 535 a Necromancer skull struck this man (SimulationSystem._necroCurse) */
   necroCurseHook: ((target: RuntimeUnit, team: number) => void) | null = null;
   /** [S] 542 An ice-burst missile landed (ActiveProjectile.iceBurst): the simulation freezes the enemies round it and draws the burst. */
@@ -910,7 +918,8 @@ export class ProjectileSystem {
 
       // Collision-based early hit detection (check against enemy collision spheres)
       let earlyHit = false;
-      if (t < 1 && t > 0.15) { // skip first 15% to avoid self-hit
+      if (this.partHits?.enabled && isPartMissile(p)) earlyHit = this._sweepParts(p, this.partHits, t);
+      else if (t < 1 && t > 0.15) { // skip first 15% to avoid self-hit
         const projPos = p.mesh.position;
         for (const unit of p.allUnits) {
           if (unit.isDead || unit.team === p.attackerTeam) continue;
@@ -930,7 +939,7 @@ export class ProjectileSystem {
         // a dodged missile strikes its man only if he is still where it comes down (a splash still catches whoever is in it)
         const away = p.target.position.subtract(p.targetPos);
         away.y = 0;
-        const missed = !earlyHit && p.loose === true && p.splashRadius <= 0 && away.length() > p.target.definition.collisionRadius + 0.3;
+        const missed = (!earlyHit && p.loose === true && p.splashRadius <= 0 && away.length() > p.target.definition.collisionRadius + 0.3) || p.passedOver === true;
         const struck = !p.target.isDead && !missed;
         if (missed) this.visualEffects?.spawnImpactDust(p.targetPos);
         else this._onImpact(p);
@@ -1121,6 +1130,46 @@ export class ProjectileSystem {
     this.abilityHook?.("good.radiant_glaive", "glaive_bounce", p.targetPos);
   }
 
+  /**
+   * ?physics=hits (physics/hits.ts): the missile swept as a ball from where it was last step to where it is now against the parts of the enemies
+   * near its path; the first part it touches is struck, on whoever it belongs to. Its last sweep runs MISSILE_RUN_ON on past the mark, into him.
+   * Arriving without touching him, it takes his nearest part if he is upright, and passes over him if he is down. True on a touch.
+   */
+  private _sweepParts(p: ActiveProjectile, hits: PartHits, t: number): boolean {
+    const at = p.mesh.position;
+    const from = p.prev ?? p.origin;
+    let to = at;
+    if (t >= 1) {
+      const dir = at.subtract(from);
+      const len = dir.length();
+      if (len > 1e-6) to = at.add(dir.scaleInPlace(MISSILE_RUN_ON / len));
+    }
+    let touched = false;
+    // as with the spheres: not in the first 15% of the flight, where it leaves its shooter
+    if (t > 0.15) {
+      const contact = hits.sweep(from, to, MISSILE_RADIUS, p.allUnits, p.attackerTeam);
+      if (contact) {
+        p.target = contact.unit;
+        p.targetPos.copyFrom(contact.unit.position);
+        p.part = contact.part;
+        touched = true;
+        hits.count(`missile ${contact.part} touched${t >= 1 ? "" : " early"}`);
+      }
+    }
+    if (!touched && t >= 1 && !p.target.isDead && hits.hasParts(p.target)) {
+      if (hits.isLow(p.target)) {
+        p.passedOver = true;
+        hits.count(`missile passed over ${p.target.physicsState}`);
+        this.abilityHook?.(p.target.definition.id, "missile_passed_over", p.target.position);
+      } else {
+        p.part = hits.nearestPart(p.target, at) ?? undefined;
+        if (p.part) hits.count(`missile ${p.part} nearest`);
+      }
+    }
+    (p.prev ??= new Vector3()).copyFrom(at);
+    return touched;
+  }
+
   private _onImpact(p: ActiveProjectile): void {
     if (p.lineLaunch) {
       const line = p.targetPos.subtract(p.origin);
@@ -1202,30 +1251,33 @@ export class ProjectileSystem {
     } else {
       // Direct hit
       if (!p.target.isDead) {
-        const delta = p.target.applyDamage(p.damage, p.knockback);
+        // ?physics=hits: a missile his shield took is cut by its block, and carries nothing on to him (no fire, balloons, love or curse)
+        const blocked = p.part === "shield";
+        if (blocked) this.abilityHook?.(p.target.definition.id, "shield_block", p.target.position, "shield");
+        const delta = p.target.applyDamage(blocked ? p.damage * (1 - shieldBlockOf(p.target)) : p.damage, p.knockback);
         // A thrown spear launches the man it sticks in (LAUNCH.throw): thrown back off his feet from where it was thrown, not merely nudged
         const launch = LAUNCH[p.shape];
         if (launch?.throw && !p.target.isDead) p.target.staggerFromBlow(p.origin, launch.throw);
         // A balloon arrow's ball swells into balloons on the man it strikes, and they float him up
         if (p.balloons) p.mesh.getChildMeshes().find((m) => m.name === "balloonBall")?.setEnabled(false);
-        if (p.balloons && !p.target.isDead) {
+        if (p.balloons && !p.target.isDead && !blocked) {
           p.target.floatOnBalloons(this._getTeamProjectilePalette(p.attackerTeam).primary);
           this.abilityHook?.(p.balloons, "float", p.target.position);
         }
         // [S] 435 a Fire Arrow sets the man it strikes alight (RuntimeUnit.applyBurn; SimulationSystem._stepBurning ticks and spreads it)
-        if (p.fireArrow && !p.target.isDead) {
+        if (p.fireArrow && !p.target.isDead && !blocked) {
           p.target.applyBurn(FIRE_ARROW.burn);
           this.abilityHook?.("spooky.skeleton_archer", "status:fire", p.target.position); // the only Fire Arrow shooter (SimulationSystem FIRE_ARROWS)
         }
         // [S] 519 a love arrow leaves the man it strikes lovestruck (RuntimeUnit.applyLove; SimulationSystem walks him to his friends)
-        if (p.heartArrow && !p.target.isDead) {
+        if (p.heartArrow && !p.target.isDead && !blocked) {
           p.target.applyLove(HEART_ARROW_FLY.love);
           this.abilityHook?.("secret.cupid", "status:love", p.target.position); // the only love-arrow shooter (SimulationSystem HEART_ARROWS)
         }
         // [S] 535 a Necromancer skull curses the man it strikes: he rots to death and rises a skeleton of the shooter's side (SimulationSystem NECRO_CURSE)
-        if (p.shape === "necro_skull" && !p.target.isDead) this.necroCurseHook?.(p.target, p.attackerTeam);
+        if (p.shape === "necro_skull" && !p.target.isDead && !blocked) this.necroCurseHook?.(p.target, p.attackerTeam);
         // [S] 536 a Witch's mushroom spell grows toadstools on the man it strikes and poisons him; he turns on his friends meanwhile (RuntimeUnit.applyMushrooms)
-        if (p.shape === "mushroom_spell" && !p.target.isDead) {
+        if (p.shape === "mushroom_spell" && !p.target.isDead && !blocked) {
           p.target.applyMushrooms();
           this.abilityHook?.("secret.witch", "status:mushroom", p.target.position);
         }
@@ -2309,4 +2361,9 @@ export class ProjectileSystem {
     this._active.length = 0;
     this._flashes.length = 0;
   }
+}
+
+/** ?physics=hits: the missiles that strike one man on a part (physics/hits.ts); splashes, line launches, bouncing glaives, rays and potions keep their areas */
+function isPartMissile(p: ActiveProjectile): boolean {
+  return p.splashRadius <= 0 && !p.lineLaunch && !p.drunk && !p.suck && p.shape !== "radiant_glaive" && p.shape !== "arbiter_light";
 }
