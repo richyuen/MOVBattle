@@ -288,16 +288,16 @@ export class RagdollWorld {
     for (let i = 0; i < POINT_COUNT * 3; i++) this.p[b * POINT_COUNT * 3 + i] = this.q[b * POINT_COUNT * 3 + i] = pts[i];
   }
 
-  /** Every point of the body sped up by (vx, vy, vz) m/s: a push it takes whole */
-  addVelocity(b: number, vx: number, vy: number, vz: number): void {
+  /**
+   * The body moved (dx, dz) across the ground as it lies, its speed kept. It is not woken, so its calm count goes on: carried, it is no
+   * less still (a man shoved about by the crowd while down was otherwise never calm)
+   */
+  translate(b: number, dx: number, dz: number): void {
     const base = b * POINT_COUNT * 3;
     for (let k = 0; k < POINT_COUNT; k++) {
-      this.q[base + k * 3] -= vx * SUBSTEP;
-      this.q[base + k * 3 + 1] -= vy * SUBSTEP;
-      this.q[base + k * 3 + 2] -= vz * SUBSTEP;
+      this.p[base + k * 3] += dx; this.q[base + k * 3] += dx;
+      this.p[base + k * 3 + 2] += dz; this.q[base + k * 3 + 2] += dz;
     }
-    if (this.frozen[b]) this.frozen[b] = 0;
-    this.wakeNext[b] = 1;
   }
 
   /** No point of the body moves faster than `speed` m/s from now on (0: no limit) */

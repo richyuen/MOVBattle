@@ -407,7 +407,7 @@ keep falls scripted and the ragdoll drawing only. That is put to the user.
 ### The fallen freed: the body moves the man (2026-12-08, the user's choice; slice 1)
 
 Under `full` a man toppled or down is no longer tied to his scripted root. His ragdoll falls freely, and the battle's man is moved across
-the ground as far as its pelvis moves (`Ragdolls.freeFallen`, `freeFallenOn` in `mode.ts`; `RuntimeUnit.setBodyLed`). This slice leaves
+the ground as far as its pelvis moves (`Ragdolls.freeFallen`, `freeFallenOn` in `mode.ts`; `RuntimeUnit.moveWithBody`). This slice leaves
 his clocks alone: they still say when he is up. `ragdoll` keeps the tie, so `ragdoll == hits` still holds.
 
 - **Who is freed.** Only a man with a ragdoll (humanoid rigs; machines, beasts, riders and `KEEP_CANNED` keep the scripted fall) who wants
@@ -415,10 +415,12 @@ his clocks alone: they still say when he is up. `ragdoll` keeps the tie, so `rag
 - **What moves him.** His root moves by his pelvis's own movement across the ground, then is put out of walls as anyone is. Not his
   animated pelvis put onto his body's: the limp pose shifts the pelvis about under the root, and that moved men 4 m back and forth over
   falls that went 1 m. Height stays the battle's.
-- **What reaches his body.** His own velocity no longer carries him across the ground: what a blow or a blast gives him goes to the body
-  whole (`takeBodyPush`, `RagdollWorld.addVelocity`). The crowd's touch (separation, crowd displacement, collision pushes) neither moves
-  him nor speeds him up: his body feels it in the ragdolls' world, where the men standing push it. Given to the body each step, the crowd's
-  separation pushed downed men 3 m on average, up to 21 m.
+- **What reaches his body.** Whatever the battle does to his root between steps (his slide from a blow or a charge, the crowd's shoves, a
+  wall) carries his body with it as it lies (`RagdollWorld.translate`, which keeps its speed and its calm count). So his root moves by what
+  the battle did plus what his body did. Two ways were tried first and dropped. Giving the battle's pushes to the body as speed: the crowd's
+  separation, given each step, pushed downed men 3 m on average and up to 21 m. Leaving the crowd's touch to the ragdolls' world: the
+  world's ground holds a sliding body far harder than the battle's friction, and machines and beasts are not in it, so a wheelbarrow's
+  charge moved a toppled clubber 0.19 m, not the 1.1 the scenario asks.
 - **Two limits.** A living man's body starts no faster than 6 m/s a point (`FREE_HANDOVER_SPEED`): the fall's first step is the animation's,
   which snaps a pose across a step, and free that threw a squire 2.5 m up. Free, no point of his moves faster than 6 m/s (`FREE_SPEED`,
   `RagdollWorld.capSpeed`): the men standing are kinematic, of no mass, and a swinging arm deep in a body lying free threw a berserker 20 m.
@@ -432,7 +434,7 @@ Traced as before (`fall-trace3.mjs free|tied`; the same seeded 40 against 40, 12
 | falls traced (ended by another fall) | 83 (26) | 63 (10) |
 | toppled: pelvis, median m/s (fastest point) | 1.77 (8.2) | 0.05 (1.8) |
 | downed: the same | 0.66 (5.1) | 0.00 (0.13) |
-| root moved while down, net, median (most) m | 0.62 (4.1) | 0.59 (1.6) |
+| root moved while down, net, median (most) m | 0.62 (4.1) | 0.59 (1.6) (before the carry above; 1.0 (3.6) with it) |
 | clean falls calm for 20 steps before he is up | 6 of 57 | 30 of 53 |
 
 - **The downed were moving because of the tie, not the legs.** Free, a downed body's pelvis is still and its fastest point moves at 0.13
@@ -443,3 +445,25 @@ Traced as before (`fall-trace3.mjs free|tied`; the same seeded 40 against 40, 12
 Checks: `off` passes 98 of 108 with the same failures; `full` 99 of 108, its failures a subset of `off`'s; `ragdoll == hits` still; `full`
 run four times under render load (`renderWhenReady`) is the same battle each time. Impact damage (4c) is unmoved by the free roots: x0.975
 overall under `full` (x0.971 before), so a fallen man's moving root does not inflate closing speed.
+
+### Held down while the body moves (2026-12-08; slice 2)
+
+Free, a man's body now has a say in when he gets up (`Ragdolls.decideRise`, `RuntimeUnit.setDownedUntil`). His scripted time down is the
+shortest. If his body has not been calm for 20 substeps (`CALM_TO_RISE`) by then, he is held down until it is, at most a second longer
+(`RISE_LATE`). His recovery keeps its length. Traced the same way:
+
+| | clocks only (slice 1) | held while moving |
+|---|---|---|
+| clean falls: time down, median s (scripted median 1.21) | the clock | 1.52 |
+| clean falls calm for 20 steps before he is up | 30 of 53 | 41 of 56 |
+| root moved while down, net, median (most) m | 0.59 (1.6) | 1.0 (3.6), with the carry |
+
+The charge scenarios move: `crowd_topple_wheelbarrow_charge` and `battlefeel_impact_heavy_charge` fail now and then freed (1 of 12 runs with the code as it stands, 3 of 16 before the carry stopped waking bodies), never in 16 runs tied
+(the harness draws unseeded random numbers, so each run is its own battle). A toppled clubber's root now goes where his body falls, so the
+charge reaches the halfling behind him differently. That is an expected result for 4e to redraw. `full` otherwise passes 99 of 108, its failures `off`'s plus `physics_crowd_separation`, which misses by a few centimetres now and then tied too (1 of 5 runs).
+
+Getting up early when calm was tried first and not kept, at 40% and at 75% of the scripted time. A squire thrown down alone lies calm at
+once. Up early, he took the arrows aimed at him standing instead of having them pass over (`hits_arrow_over_downed_unit` failed under
+`full`), and at 75% whether he did turned on the battle run before it. Reading the getters themselves from the body (downed while the pelvis
+is low and still) is not done. The clocks, now moved by the body, still answer `isDowned` and `isRecovering`, so every "read" row in the
+port list reads the body through them.

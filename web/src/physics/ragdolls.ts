@@ -46,6 +46,13 @@ const FREE_HANDOVER_SPEED = 6;
  * a body lying free threw a berserker 20 m (tied, his pull held him)
  */
 const FREE_SPEED = 6;
+/**
+ * Free, his body has a say in when he gets up (phase 4d slice 2): his scripted time down is the shortest; his body not yet calm for
+ * CALM_TO_RISE substeps by then, he stays down until it is, at most RISE_LATE seconds longer. Getting up early when calm was tried and not
+ * kept: a man thrown down alone lies calm at once, and up early he took the arrows aimed at him standing (docs/physics-phase4.md)
+ */
+const CALM_TO_RISE = 20;
+const RISE_LATE = 1;
 /** Obstacle heights the battle doesn't know (it has none): a wall or a crate comes to the waist; a tree or a pillar is tall */
 const BOX_HEIGHT = 1.1;
 const CYLINDER_HEIGHT = 3;
@@ -110,6 +117,12 @@ interface Doll {
   cacheRoot: Float32Array | null;
   /** Free this step (freeFallen): his body moves him; and where its pelvis was across the ground when it last moved him (NaN: not yet) */
   freed: boolean;
+  /** Where the battle had his root when his body last moved him (NaN: not yet): what the battle moved him since carries his body */
+  rootX: number;
+  rootZ: number;
+  /** His fall as the clocks first had it (toppledUntil it was read at, its downedUntil): his shortest and longest time down are from it */
+  fallTopple: number;
+  fallDown: number;
   lastX: number;
   lastZ: number;
 }
@@ -151,7 +164,7 @@ export class Ragdolls {
   readonly fallTraces: FallTrace[] = [];
   private readonly _traceOpen = new Map<RuntimeUnit, { trace: FallTrace; last: Float64Array | null }>();
   clearFallTraces(): void { this.fallTraces.length = 0; this._traceOpen.clear(); }
-  stats = { freed: 0, pushes: 0, followed: 0, cappedHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
+  stats = { freed: 0, heldDown: 0, slid: 0, followed: 0, cappedHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
 
   constructor() {
     this.world.groundAt = groundHeightAt;
@@ -168,7 +181,6 @@ export class Ragdolls {
   }
 
   clear(): void {
-    for (const doll of this.dolls) doll.unit.setBodyLed(false);
     for (const k of Object.keys(this.stats) as (keyof typeof this.stats)[]) this.stats[k] = 0;
     this.dolls = [];
     this.byUnit.clear();
@@ -297,9 +309,19 @@ export class Ragdolls {
         this.setFreed(doll, freed);
         if (freed) {
           this.world.setTargets(doll.slot, null);
-          // A blow or a shove on him since last step: his body takes it whole
-          const push = unit.takeBodyPush();
-          if (push.x !== 0 || push.z !== 0) { this.world.addVelocity(doll.slot, push.x, 0, push.z); this.stats.pushes++; }
+          // What the battle did to him since (his slide from a blow or a charge, the crowd's shoves, a wall) carries his body with him as it
+          // lies. Not as speed: the ragdolls' ground holds a sliding body far harder than the battle's friction, and a charge moved a clubber
+          // 0.19 m, not the 1.1 it does; and machines and beasts, not in the ragdolls' world, would pass through him
+          const root = unit.body.root.position;
+          if (Number.isFinite(doll.rootX)) {
+            const dx = root.x - doll.rootX, dz = root.z - doll.rootZ;
+            if (dx !== 0 || dz !== 0) {
+              this.world.translate(doll.slot, dx, dz);
+              if (Number.isFinite(doll.lastX)) { doll.lastX += dx; doll.lastZ += dz; }
+              this.stats.slid += Math.hypot(dx, dz);
+            }
+          }
+          this.decideRise(doll, now, dt);
         } else {
           const pulls = new Float64Array(POINT_COUNT);
           if (want === "tied") pulls[0] = PELVIS_PULL;
@@ -317,12 +339,26 @@ export class Ragdolls {
     if (this.traceFalls > 0) this.traceStep(dt, now);
   }
 
+  /** A free man still moving when his clock would stand him up is held down, a step at a time, at most RISE_LATE past his scripted time */
+  private decideRise(doll: Doll, now: number, dt: number): void {
+    const unit = doll.unit;
+    const clock = unit.fallClock;
+    if (clock.toppledUntil !== doll.fallTopple) { doll.fallTopple = clock.toppledUntil; doll.fallDown = clock.downedUntil; }
+    if (now < clock.toppledUntil) return;
+    const latest = doll.fallDown + RISE_LATE;
+    if (clock.downedUntil <= now + dt && clock.downedUntil < latest && this.world.calmSteps(doll.slot) < CALM_TO_RISE) {
+      unit.setDownedUntil(Math.min(latest, now + 2 * dt));
+      this.stats.heldDown++;
+    }
+  }
+
   private setFreed(doll: Doll, on: boolean): void {
     if (doll.freed === on) return;
     doll.freed = on;
     doll.lastX = doll.lastZ = NaN;
+    doll.rootX = on ? doll.unit.body.root.position.x : NaN;
+    doll.rootZ = on ? doll.unit.body.root.position.z : NaN;
     if (on && doll.slot >= 0 && !doll.baked) { this.world.readPoints(doll.slot, this.points); doll.lastX = this.points[0]; doll.lastZ = this.points[2]; }
-    doll.unit.setBodyLed(on);
     if (doll.slot >= 0 && !doll.baked) this.world.capSpeed(doll.slot, on ? FREE_SPEED : 0);
     if (on) this.stats.freed++;
   }
@@ -344,6 +380,8 @@ export class Ragdolls {
       }
       doll.lastX = x;
       doll.lastZ = z;
+      doll.rootX = doll.unit.body.root.position.x;
+      doll.rootZ = doll.unit.body.root.position.z;
     }
   }
 
@@ -471,7 +509,7 @@ export class Ragdolls {
       localScale0: rig.nodes.map((n) => n.scaling.clone()),
       p0: pts.slice(), want: this.wantOf(unit), since: now, landed: false, baked: null, seen: this.stepCount,
       cacheT: new Float64Array(NODES * 3), cacheQ: new Float64Array(NODES * 4), cacheRoot: null,
-      freed: false, lastX: NaN, lastZ: NaN,
+      freed: false, rootX: NaN, rootZ: NaN, fallTopple: -1, fallDown: 0, lastX: NaN, lastZ: NaN,
     };
     this.dolls.push(doll);
     this.byUnit.set(unit, doll);
