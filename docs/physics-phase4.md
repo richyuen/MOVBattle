@@ -599,12 +599,12 @@ sign off.
 
 ### The old look under full (2026-12-09)
 
-The user signed off  under the wood art, and saw a lot of clipping under .
-- **Cause.** The crowd's part widths come from each type's fit to the drawn figure. The plain figures are much thinner than the wood ones (a clubber's torso 0.16 m against 0.25 m; the fit covers about 98% of what is drawn, so it is not wrong), and their shields are tagged as shields and left out, while a wood design's boards count as the arm that holds them. In the 18 v 18 probe (: nearest living neighbour over the two crowd circles) the plain men stood at a median 0.68 under  (53% under 0.7) against wood's 0.79 (40%) and 's 0.91 (27%).
+The user signed off `full` under the wood art, and saw a lot of clipping under `?art=none&physics=full`.
+- **Cause.** The crowd's part widths come from each type's fit to the drawn figure. The plain figures are much thinner than the wood ones (a clubber's torso 0.16 m against 0.25 m; the fit covers about 98% of what is drawn, so it is not wrong), and their shields are tagged as shields and left out, while a wood design's boards count as the arm that holds them. In the 18 v 18 probe (`loop/scripts/physics-4e/clip-probe.mjs`: nearest living neighbour over the two crowd circles) the plain men stood at a median 0.68 under `full` (53% under 0.7) against wood's 0.79 (40%) and `off`'s 0.91 (27%).
 - **Counting shields for everyone was tried and dropped**: it changed the wood battle (a part of the wood farmer is tagged a shield) and did nothing measurable for the plain look.
-- **The fix (the user's option A):** only a figure drawn without an art design ( null) is widened: its carried shield counts for the part that holds it, and its torso is at least  (0.6) of its crowd circle, a wood clubber's own share (, ).
+- **The fix (the user's option A):** only a figure drawn without an art design (`activeDesign` null) is widened: its carried shield counts for the part that holds it, and its torso is at least `PLAIN_TORSO_SHARE` (0.6) of its crowd circle, a wood clubber's own share (`crowd.ts` `partRadii`, `ragdolls.ts`).
 - **Checked:**
-  - the wood radii are identical for the ten probe types, and the wood probe battle gives the same numbers as before; wood  still passes 99/108, the same nine failures;
-  - plain  over four seeds: median 0.73-0.80, 39-46% under 0.7, in wood's range (0.76-0.82, 39-45%);
-  - plain  passes 98/108 twice with the same results, and every failure is one plain  fails too ( 98/108 under ).
+  - the wood radii are identical for the ten probe types, and the wood probe battle gives the same numbers as before; wood `full` still passes 99/108, the same nine failures;
+  - plain `full` over four seeds: median 0.73-0.80, 39-46% under 0.7, in wood's range (0.76-0.82, 39-45%);
+  - plain `full` passes 98/108 twice with the same results, and every failure is one plain `off` fails too (`off` 98/108 under `art=none`).
 
