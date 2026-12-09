@@ -608,3 +608,18 @@ The user signed off `full` under the wood art, and saw a lot of clipping under `
   - plain `full` over four seeds: median 0.73-0.80, 39-46% under 0.7, in wood's range (0.76-0.82, 39-45%);
   - plain `full` passes 98/108 twice with the same results, and every failure is one plain `off` fails too (`off` 98/108 under `art=none`).
 
+### Speed after the shield-wall links (2026-12-09)
+
+`full` became the default on the user's word on 2026-12-09, ahead of this check and the finer balance run.
+- **Headless** (`loop/scripts/physics-4e/perf-probe.mjs`: 100 against 100 wood humanoids, 20 s, each second's 60 battle steps timed and its one render taken off; two runs each):
+
+  | | ms per 1/60 s step | of it, the ragdoll solver | of it, reading the living men's poses |
+  |---|---|---|---|
+  | `off` | 100.5, 101.9 | - | - |
+  | `full` | 123.0, 119.3 | 2.4, 2.3 | 7.2, 6.9 |
+
+  So `full` adds about 20 ms a step, a fifth, at 200 men. Reading the living poses is the larger part and grew faster than the men (1.6-2.0 s
+  over 20 s at 80 against 80, about 1.5 ms a step); that read is where to cut first.
+- **The plan's limit (200 humanoids at 60 fps on desktop) does not hold here under `off` either.** The step is about 100 ms headless, and in
+  the desktop app's own browser on this laptop (Intel UHD graphics) 200 wood men drew 0.7 frames a second under `off`. The limit needs a
+  desktop to measure on; on this machine physics is not what decides it.
