@@ -466,6 +466,7 @@ export class RuntimeUnit {
   }
   /** His body moved him by (dx, dz) across the ground: out of a wall as anyone is (physics/ragdolls.ts, phase 4d) */
   moveWithBody(dx: number, dz: number): void {
+    if (this._linkedParent && this._isAnchoredActor) return;
     this.body.root.position.x += dx;
     this.body.root.position.z += dz;
     resolveObstacleCollisions(this.body.root.position, this.collisionBodyRadius, RuntimeUnit.obstacles);

@@ -48,10 +48,16 @@ const FREE_HANDOVER_SPEED = 6;
 const FREE_SPEED = 6;
 /**
  * Free, his body has a say in when he gets up (phase 4d slice 2): his scripted time down is the shortest; his body not yet calm for
- * CALM_TO_RISE substeps by then, he stays down until it is, at most RISE_LATE seconds longer. Getting up early when calm was tried and not
+ * CALM_TO_RISE substeps by then, he stays down until it is, at most RISE_LATE seconds longer (and at most his scripted time down again). Getting up early when calm was tried and not
  * kept: a man thrown down alone lies calm at once, and up early he took the arrows aimed at him standing (docs/physics-phase4.md)
  */
 const CALM_TO_RISE = 20;
+/**
+ * Free, his root is also drawn this share of the way each step toward where his animated pelvis would lie on his body's, so the pose hits
+ * read stays under the body drawn (moved by his pelvis alone, it lay 0.55 m off it while down). Only a share: put there at once, the limp
+ * pose's shifting pelvis moved him 4 m back and forth over a fall that went 1 m
+ */
+const POSE_PULL = 0.1;
 const RISE_LATE = 1;
 /** Obstacle heights the battle doesn't know (it has none): a wall or a crate comes to the waist; a tree or a pillar is tall */
 const BOX_HEIGHT = 1.1;
@@ -120,6 +126,9 @@ interface Doll {
   /** Where the battle had his root when his body last moved him (NaN: not yet): what the battle moved him since carries his body */
   rootX: number;
   rootZ: number;
+  /** His animated pelvis this step across the ground (where hits find him), for measuring it against his body's */
+  animX: number;
+  animZ: number;
   /** His fall as the clocks first had it (toppledUntil it was read at, its downedUntil): his shortest and longest time down are from it */
   fallTopple: number;
   fallDown: number;
@@ -305,6 +314,8 @@ export class Ragdolls {
         const t = (now - doll.since) / RISE_TIME;
         if (raw === "none" && t >= 1) { this.drop(doll); this.stats.released++; continue; }
         this.animatedPoints(unit, doll.rig, pts);
+        doll.animX = pts[0];
+        doll.animZ = pts[2];
         const freed = this.freeFallen && want === "tied" && !unit.isHung && unit.body.root.position.y <= AIRBORNE;
         this.setFreed(doll, freed);
         if (freed) {
@@ -345,7 +356,8 @@ export class Ragdolls {
     const clock = unit.fallClock;
     if (clock.toppledUntil !== doll.fallTopple) { doll.fallTopple = clock.toppledUntil; doll.fallDown = clock.downedUntil; }
     if (now < clock.toppledUntil) return;
-    const latest = doll.fallDown + RISE_LATE;
+    // Never more than his scripted time down again: a short sprawl (the headbutter's dive, 0.22 s down) stays short
+    const latest = doll.fallDown + Math.min(RISE_LATE, Math.max(0, doll.fallDown - doll.fallTopple));
     if (clock.downedUntil <= now + dt && clock.downedUntil < latest && this.world.calmSteps(doll.slot) < CALM_TO_RISE) {
       unit.setDownedUntil(Math.min(latest, now + 2 * dt));
       this.stats.heldDown++;
@@ -374,7 +386,9 @@ export class Ragdolls {
       const x = this.points[0], z = this.points[2];
       if (!Number.isFinite(x + z)) { this.stats.nonFinite++; continue; }
       if (Number.isFinite(doll.lastX)) {
-        const dx = x - doll.lastX, dz = z - doll.lastZ;
+        let dx = x - doll.lastX, dz = z - doll.lastZ;
+        // and toward his animated pelvis (as this step began, so moved with him) on his body's
+        if (Number.isFinite(doll.animX)) { dx += POSE_PULL * (x - (doll.animX + dx)); dz += POSE_PULL * (z - (doll.animZ + dz)); }
         doll.unit.moveWithBody(dx, dz);
         this.stats.followed += Math.hypot(dx, dz);
       }
@@ -387,7 +401,8 @@ export class Ragdolls {
 
   /**
    * One row per traced living man in the world: [t since his fall, pelvis y, head y, fastest point m/s, want 0 tied 1 rise, battle state 0..3,
-   * calm steps, pelvis-to-root gap m, pelvis m/s, root x, root z, free 0/1]
+   * calm steps, pelvis-to-root gap m, pelvis m/s, root x, root z, free 0/1, body's pelvis from the animated one across the ground m (as
+   * this step began)]
    */
   private traceStep(dt: number, now: number): void {
     const pts = new Float64Array(POINT_COUNT * 3);
@@ -417,7 +432,7 @@ export class Ragdolls {
       open.last = pts.slice();
       const state = unit.isToppled ? 0 : unit.isDowned ? 1 : unit.isRecovering ? 2 : 3;
       const gap = Math.hypot(pts[0] - unit.position.x, pts[2] - unit.position.z);
-      open.trace.rows.push([+(now - open.trace.start).toFixed(3), +pts[1].toFixed(3), +pts[7].toFixed(3), +fastest.toFixed(2), doll.want === "rise" ? 1 : 0, state, this.world.calmSteps(doll.slot), +gap.toFixed(3), +pelvis.toFixed(2), +unit.position.x.toFixed(3), +unit.position.z.toFixed(3), doll.freed ? 1 : 0]);
+      open.trace.rows.push([+(now - open.trace.start).toFixed(3), +pts[1].toFixed(3), +pts[7].toFixed(3), +fastest.toFixed(2), doll.want === "rise" ? 1 : 0, state, this.world.calmSteps(doll.slot), +gap.toFixed(3), +pelvis.toFixed(2), +unit.position.x.toFixed(3), +unit.position.z.toFixed(3), doll.freed ? 1 : 0, +Math.hypot(pts[0] - doll.animX, pts[2] - doll.animZ).toFixed(3)]);
     }
     for (const unit of [...this._traceOpen.keys()]) if (!inWorld.has(unit)) this._traceOpen.delete(unit);
   }
@@ -509,7 +524,7 @@ export class Ragdolls {
       localScale0: rig.nodes.map((n) => n.scaling.clone()),
       p0: pts.slice(), want: this.wantOf(unit), since: now, landed: false, baked: null, seen: this.stepCount,
       cacheT: new Float64Array(NODES * 3), cacheQ: new Float64Array(NODES * 4), cacheRoot: null,
-      freed: false, rootX: NaN, rootZ: NaN, fallTopple: -1, fallDown: 0, lastX: NaN, lastZ: NaN,
+      freed: false, rootX: NaN, rootZ: NaN, animX: NaN, animZ: NaN, fallTopple: -1, fallDown: 0, lastX: NaN, lastZ: NaN,
     };
     this.dolls.push(doll);
     this.byUnit.set(unit, doll);

@@ -442,28 +442,42 @@ Traced as before (`fall-trace3.mjs free|tied`; the same seeded 40 against 40, 12
 - **Freed, more than half the falls lie still before the clock stands them up**, so reading downed and recovering from the body has something to
   read. That is slice 2: the clocks become a shortest and a longest time down, and he gets up when his body is calm between them.
 
-Checks: `off` passes 98 of 108 with the same failures; `full` 99 of 108, its failures a subset of `off`'s; `ragdoll == hits` still; `full`
-run four times under render load (`renderWhenReady`) is the same battle each time. Impact damage (4c) is unmoved by the free roots: x0.975
-overall under `full` (x0.971 before), so a fallen man's moving root does not inflate closing speed.
+Checks on slice 1 as first committed (with the push hooks slice 2 replaced): `off` passes 98 of 108 with the same failures; `ragdoll ==
+hits` still; `full` run four times under render load (`renderWhenReady`) is the same battle each time; impact damage (4c) x0.975 overall
+under `full` (x0.971 before). Its one `full` suite run, 99 of 108, was luck: the harness draws unseeded random numbers, and the charge
+scenarios below fail now and then.
 
 ### Held down while the body moves (2026-12-08; slice 2)
 
 Free, a man's body now has a say in when he gets up (`Ragdolls.decideRise`, `RuntimeUnit.setDownedUntil`). His scripted time down is the
 shortest. If his body has not been calm for 20 substeps (`CALM_TO_RISE`) by then, he is held down until it is, at most a second longer
-(`RISE_LATE`). His recovery keeps its length. Traced the same way:
+(`RISE_LATE`), and never more than his scripted time down again: the headbutter's dive is down 0.22 s by design, and is now down
+0.75–0.77 s against 0.53 s tied (a seeded 40 headbutters). His recovery keeps its length.
+
+**The pose hits read is kept under the body.** The battle's hits read the animated limp pose around the root, not the ragdoll. Moved by his
+pelvis alone, that pose lay a median 0.55 m off the body drawn while he was down (0.01 m tied), so blows and arrows on a fallen man would
+land beside him. Each step his root is also drawn a tenth of the way (`POSE_PULL`) toward where his animated pelvis would lie on his body's:
+0.14 m off, median. A gentler 0.03 left 0.29 m. The cost: his root sits among the men standing, who shove it, and the shoves carry his body,
+so a downed body's pelvis moves at 0.43 m/s median (0.02 without the pull).
+
+Traced the same way:
 
 | | clocks only (slice 1) | held while moving |
 |---|---|---|
-| clean falls: time down, median s (scripted median 1.21) | the clock | 1.52 |
-| clean falls calm for 20 steps before he is up | 30 of 53 | 41 of 56 |
-| root moved while down, net, median (most) m | 0.59 (1.6) | 1.0 (3.6), with the carry |
+| clean falls: time down, median s (scripted median 1.21) | the clock | 1.63 |
+| clean falls calm for 20 steps before he is up | 30 of 53 | 33 of 54 |
+| root moved while down, net, median (most) m | 0.59 (1.6) | 1.03 (3.2), with the carry and the pull |
 
-The charge scenarios move: `crowd_topple_wheelbarrow_charge` and `battlefeel_impact_heavy_charge` fail now and then freed (1 of 12 runs with the code as it stands, 3 of 16 before the carry stopped waking bodies), never in 16 runs tied
-(the harness draws unseeded random numbers, so each run is its own battle). A toppled clubber's root now goes where his body falls, so the
-charge reaches the halfling behind him differently. That is an expected result for 4e to redraw. `full` otherwise passes 99 of 108, its failures `off`'s plus `physics_crowd_separation`, which misses by a few centimetres now and then tied too (1 of 5 runs).
+The charge scenarios move: `crowd_topple_wheelbarrow_charge` and `battlefeel_impact_heavy_charge` fail now and then freed (the wheelbarrow 1 of 8 runs with the code as it stands, the heavy charge 0 of 8; 3 of 16 together before the carry stopped waking bodies), never in 16 runs tied
+(the harness draws unseeded random numbers, so each run is its own battle). Not traced: likely the toppled clubber's root, going where his body
+falls, passes the charge to the halfling behind him differently. That is an expected result for 4e to redraw. `full` otherwise passes 99 of 108, its failures `off`'s plus `physics_crowd_separation`, which misses by a few centimetres now and then tied too (1 of 5 runs).
 
 Getting up early when calm was tried first and not kept, at 40% and at 75% of the scripted time. A squire thrown down alone lies calm at
 once. Up early, he took the arrows aimed at him standing instead of having them pass over (`hits_arrow_over_downed_unit` failed under
 `full`), and at 75% whether he did turned on the battle run before it. Reading the getters themselves from the body (downed while the pelvis
 is low and still) is not done. The clocks, now moved by the body, still answer `isDowned` and `isRecovering`, so every "read" row in the
 port list reads the body through them.
+
+Checks on slice 2 as committed: `full` run three times under render load is the same battle each time; `ragdoll == hits`; one `full`
+suite run passes 98 of 108, every failure one `off` has too; impact damage x0.970 overall under `full`, so the free roots do not inflate
+closing speed.
