@@ -481,3 +481,62 @@ port list reads the body through them.
 Checks on slice 2 as committed: `full` run three times under render load is the same battle each time; `ragdoll == hits`; one `full`
 suite run passes 98 of 108, every failure one `off` has too; impact damage x0.970 overall under `full`, so the free roots do not inflate
 closing speed.
+
+### The shield wall as links (2026-12-09; slice 3)
+
+The port list's constraint rows. Off `full` a braced man (on his slot in a shield wall) cannot be toppled by crowd pressure at all. Under
+`full` the wall is linked men instead (`SimulationSystem._linkShieldWalls`, `RuntimeUnit.wallLinks`, `_takeWallShare`): each braced man is
+linked to the braced men of his side whose slots lie within 0.9 m of his (`WALL_LINK_REACH`: the next man across at 0.54 m and the men
+diagonally behind or ahead at 0.80 m, not two along at 1.08 m). A crowd push on a linked man is shared evenly among him and his links; each
+share goes into that man's lean as a push of his own would (4b), his stance decides whether it folds him, and a share is not passed on
+again. A man who falls or is thrown is out of his wall that step, so his links break and the men beside him have fewer to share with. A
+braced man with no links keeps the old immunity.
+
+- **The slot snap stays scripted** (open question 5). It is what keeps a wall in its formation and look (the boards lapped into one band);
+  done by links in the crowd solver it would be a new solver for one look. Rank keeping still reads `wallBraced`, which is now the same men
+  as those linked.
+- **No joint stiffness.** The plan asked for "joint stiffness plus a link between neighbours". The standing are kinematic bodies on their
+  animated pose: they have no joints to stiffen. Sharing the push is the brace's stiffness.
+- **Blasts and blows are untouched.** They throw a braced man as before (a launch is already an impulse; port list).
+
+Measured (`wall-trace.mjs`: a seeded wall of 8 protectors and 8 hoplites two deep, charged by 24 men for 10 s, `full`):
+
+| | light charge (farmers, halflings, clubbers) | heavy charge (berserkers, clubbers, chieftains, knights) |
+|---|---|---|
+| links per braced man, mean | 3.59 | 3.27 |
+| shares passed | 1496 | 419 |
+| topples through the wall's shares | 0 | 5 (of 11 wall topples) |
+| share of the wall braced, before / after | 0.987 / 0.992 | 0.871 / 0.731 |
+
+So a wall holds against a light press as it did, and a heavy press can now fold it man by man. The heavy wall is lost either way (one
+or no man left of 16, all 24 attackers standing). In isolation (`wall-probe.mjs`: one wheelbarrow into a lone protector, a pair, the
+middle and the end of an eight-wide wall, four seeds) no share folded anyone: the wheelbarrow throws men by its trample launch, not by
+crowd pressure, and that fells a wall with or without links. Which way a heavy wall's men go over (ends first or middle) is not traced.
+
+Scenario runs, seeded now (the harness's `Math.random` replaced by the seeded one the battle scripts use, `scen-seeded.mjs`), 12 runs of
+each crowd, charge and wall scenario under `full`, failures before / after: `crowd_topple_clubber_vs_protector` 6 / 3,
+`crowd_topple_mammoth_pressure` 5 / 3, `crowd_topple_recovery_state` 1 / 0, `crowd_topple_wheelbarrow_charge` 0 / 1,
+`battlefeel_impact_heavy_charge` 1 / 1, `battlefeel_shield_wall_vs_light_swarm` 6 / 6, `physics_crowd_separation` 3 / 3; 74 / 79 of 96 pass.
+Each rep is its own battle (the seeded stream runs on through them), so these are rates, not one battle compared.
+
+Checks: `off` passes 98 of 108 with the same ten failures; `ragdoll == hits`; `full` run three times under render load is the same battle
+each time; impact damage x0.969 overall under `full` (x0.970 before).
+
+### The headbutt dive: closed, measured (2026-12-09)
+
+The port list marked the dive "physics": `headbuttSprawl` forces a launched topple along his facing and then writes the three clocks by
+hand (down 0.22 s after he lands flat at 0.36 s, up by 0.86 s), open question 3. Measured before porting it (`headbutt-rows.mjs`, the seeded
+40 headbutters against 40 of 4d's mixed line, `full`):
+
+- **The dive is already an impulse.** As with the blast launches: a forced topple with its carry and lift, the fall itself the free body's
+  (slice 1).
+- **The topple clock already agrees with the body.** The pelvis is down flat (0.13 m) by 0.3 s in 39 of 40 dives, before the clock's 0.36
+  s. Ending the topple when the body lands would move nothing.
+- **The hold is a flat +0.22 s for a dive.** A diving body is rarely calm: at his scripted rise (0.55 s after the dive) it had 0 calm
+  substeps in 39 of 40 dives; it is still sliding from the dive. Calm needs 20 substeps (0.17 s), so slice 2's hold almost always runs to
+  its cap, his scripted time down again: 42 of 63 dives traced are down 0.75-0.77 s, against 0.53 s tied (44 of the 63 kept the dive's own
+clock; the rest were knocked down again on top of it). This is slice 2's outcome, not new.
+  Scaling the calm to the time down would not change it (no calm at all), and getting up before calm failed `hits_arrow_over_downed_unit`
+  in slice 2. The headbutter is about 0.2 s slower per dive under `full`; that is for 4e's balance pass.
+
+So the dive's rows close as the blast rows did: they stay as they are, the hand-written clocks being its shortest times.

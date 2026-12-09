@@ -19,7 +19,7 @@ export const balance = {
   /** The man's stance, if he has a kinematic body (set by main.ts: ragdolls.livingShape) */
   stanceOf: null as ((unit: object) => LivingShape | undefined) | null,
   /** shadow/on: how the stance rule's decisions compare with the accumulator's, per push */
-  log: { pushes: 0, both: 0, accumulatorOnly: 0, stanceOnly: 0, turned45: 0, opposed: 0, noStance: 0 },
+  log: { pushes: 0, both: 0, accumulatorOnly: 0, stanceOnly: 0, turned45: 0, opposed: 0, noStance: 0, wallShares: 0, wallTopples: 0 },
   clearLog(): void { for (const k of Object.keys(this.log) as (keyof typeof this.log)[]) this.log[k] = 0; },
 };
 

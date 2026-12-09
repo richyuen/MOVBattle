@@ -134,7 +134,7 @@ List every place that reads or sets the topple and downed states (about 110 foun
 - **become physics**: blast sprawl, the headbutt dive, scythe fling and bo shove become impulses.
 - **become a constraint**: the shield-wall brace becomes joint stiffness plus a link between neighbours in the wall.
 
-Track the list in `docs/physics-port.md`, one row per place it's used, with its outcome. The list is taken ([physics-port.md](physics-port.md), 2026-12-08): 14 keep, 63 physics, 8 constraint, 45 read; the getters themselves wait on the free-body world.
+Track the list in `docs/physics-port.md`, one row per place it's used, with its outcome. The list is taken ([physics-port.md](physics-port.md), 2026-12-08): 14 keep, 63 physics, 8 constraint, 45 read; the getters themselves wait on the free-body world. Closed 2026-12-09 ([physics-port.md](physics-port.md), where each outcome stands): the fallen are free bodies that move the man and can hold him down longer; the shield-wall brace is links between neighbours sharing a crowd push (no joint stiffness: the standing are kinematic, and the slot snap stays scripted); the launches and the headbutt dive were already impulses and stay as they are; the getters stay on the clocks, which the body moves.
 
 ### 4e. New expected results and balance
 - The topple, crowd and impact scenarios get new expected values under `full`, and every change is written down along with its reason. Scenarios that check structure (linked actors, damage ownership, cleanup) must pass unchanged.

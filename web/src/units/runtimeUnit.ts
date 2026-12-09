@@ -174,6 +174,8 @@ export const FLUNG_RENDER_GROUP = 1;
 // his wall takes him back.
 const BLOW_THROW_SECONDS = 0.6;
 const BLOW_THROW_HOLD = 0.28;
+/** A man not linked into a shield wall (RuntimeUnit.wallLinks) */
+const NO_WALL_LINKS: readonly RuntimeUnit[] = [];
 // Trunk back past 45 deg at the top of the throw, his seat the lowest point and the pivot (was 1.3 about the feet: laid flat, head-first and lowest)
 const BLOW_THROW_TRUNK = 1.0;
 const BLOW_THROW_SPEED = 0.75;
@@ -817,8 +819,17 @@ export class RuntimeUnit {
     this.animator.holdSpearInWall(heading, boardPlane, slotAt);
   }
 
-  /** Held on his slot in a shield wall this step (see SimulationSystem._holdShieldFrames): crowd pressure does not topple a braced man, a blast still does. */
+  /**
+   * Held on his slot in a shield wall this step (see SimulationSystem._holdShieldFrames). Off `full`, crowd pressure does not topple a braced
+   * man; under it, a crowd push on him is shared with the men he is linked to (wallLinks). A blast still throws him either way.
+   */
   wallBraced = false;
+  /**
+   * Phase 4d (?physics=full): the braced men of his wall he is linked to this step, his neighbours across and the rank behind or ahead
+   * (SimulationSystem._linkShieldWalls). A crowd push on him is shared evenly among him and them, each man's stance deciding his own fall;
+   * a man who falls or is thrown is out of his wall, so his links break. Empty off `full`.
+   */
+  wallLinks: RuntimeUnit[] = [];
   /** [S] 502 the Void Monarch's demon form floats over the press: no shove or blow pitches him over (set by standFirm). */
   steadfast = false;
   /** Steadfast from now on, and a topple under way ends here: he rights himself into the hover. */
@@ -1954,7 +1965,10 @@ export class RuntimeUnit {
       this._crowdPhysicsProfile.balanceCapacity,
       this._balancePressure + appliedPressure,
     );
-    const stance = balance.mode === "off" ? undefined : this._stanceBalance(contactDirection, appliedPressure);
+    // Under full a braced man takes only his share of the push: the rest goes to the men of his wall he is linked to
+    const linked = balance.mode === "on" && this.wallBraced && !this.steadfast ? this.wallLinks : NO_WALL_LINKS;
+    const own = appliedPressure / (1 + linked.length);
+    const stance = balance.mode === "off" ? undefined : this._stanceBalance(contactDirection, own);
 
     const alreadyToppled = now < this._downedUntil;
     const stillAirborneFromTopple = this._toppleDirectionTag !== "none" && (!this._grounded || this.position.y > 0.05);
@@ -1962,12 +1976,15 @@ export class RuntimeUnit {
       return;
     }
 
-    // A man held in his shield wall is braced by it: the shove moves the wall, it does not fold him
-    if (this.wallBraced || this.steadfast) return;
+    if (this.steadfast) return;
+    // A man held in his shield wall is braced by it: the shove moves the wall, it does not fold him. Under full the wall is linked men
+    // instead: each takes his share, and his stance says whether it folds him
+    if (this.wallBraced && !(stance && balance.mode === "on" && linked.length > 0)) return;
+    for (const other of linked) other._takeWallShare(contactDirection, own, now);
     if (stance && balance.mode === "on") {
-      this._balanceDirection.set(stance.dx, 0, stance.dz);
-      if (stance.lean >= this._crowdPhysicsProfile.launchThreshold * stance.scale) this._enterTopple(now, Math.max(appliedPressure, stance.lean), this._balanceDirection, true);
-      else if (stance.lean >= this._crowdPhysicsProfile.toppleThreshold * stance.scale) this._enterTopple(now, Math.max(appliedPressure, stance.lean), this._balanceDirection, false);
+      const before = this._toppledUntil;
+      this._toppleFromStance(now, stance, own);
+      if (linked.length > 0 && this._toppledUntil !== before) balance.log.wallTopples++;
       return;
     }
     if (this._balancePressure >= this._crowdPhysicsProfile.launchThreshold) {
@@ -1977,6 +1994,29 @@ export class RuntimeUnit {
     if (this._balancePressure >= this._crowdPhysicsProfile.toppleThreshold) {
       this._enterTopple(now, Math.max(appliedPressure, this._balancePressure), this._balanceDirection, false);
     }
+  }
+
+  /** Under full: his stance's lean against his thresholds that way topples or launches him */
+  private _toppleFromStance(now: number, stance: { lean: number; dx: number; dz: number; scale: number }, applied: number): void {
+    this._balanceDirection.set(stance.dx, 0, stance.dz);
+    if (stance.lean >= this._crowdPhysicsProfile.launchThreshold * stance.scale) this._enterTopple(now, Math.max(applied, stance.lean), this._balanceDirection, true);
+    else if (stance.lean >= this._crowdPhysicsProfile.toppleThreshold * stance.scale) this._enterTopple(now, Math.max(applied, stance.lean), this._balanceDirection, false);
+  }
+
+  /**
+   * Phase 4d (?physics=full): his share of a crowd push on a man of his wall he is linked to. It goes into his lean as a push of his own
+   * would, and may fold him; it is not passed on again. Nothing reaches a man already out of his wall (fallen, thrown, in the air).
+   */
+  private _takeWallShare(direction: Vector3, amount: number, now: number): void {
+    if (this._isDead || this._isAnchoredActor || this.steadfast || !this.wallBraced || amount <= 0) return;
+    if (now < this._downedUntil || this.isBlowThrown) return;
+    if (this._toppleDirectionTag !== "none" && (!this._grounded || this.position.y > 0.05)) return;
+    const stance = this._stanceBalance(direction, amount);
+    if (!stance) return;
+    balance.log.wallShares++;
+    const before = this._toppledUntil;
+    this._toppleFromStance(now, stance, amount);
+    if (this._toppledUntil !== before) balance.log.wallTopples++;
   }
 
   /**

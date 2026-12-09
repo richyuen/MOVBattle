@@ -177,6 +177,30 @@ Outcomes:
 `isRecovering` 454, `staggerFromBlow` 749, `hangAt` 839, `holdUpright` 856, `applyBlastLaunch` 1027, `_enterTopple` 2008, `wallBraced` 800)
 are among those lines.
 
+## Where each outcome stands (2026-12-09)
+
+The table above is the list as taken; line numbers are as of 2026-12-08. Notes for each step are in [physics-phase4.md](physics-phase4.md).
+
+| Rows | Outcome | Status |
+|---|---|---|
+| constraint: the brace (runtimeUnit 800, 1945; sim 3645, 3648, 3649, 3682, 3684) | constraint | **Done under `full`.** Braced men are linked to their neighbours and share a crowd push (`_linkShieldWalls`, `wallLinks`); a fallen or thrown man's links break. Slot snap and rank keeping stay scripted (open question 5) |
+| launches: every `applyBlastLaunch` and `staggerFromBlow` row, runtimeUnit 1063 | physics | **Closed, stay as they are.** A launch is already an impulse (a velocity and a lift); the stance changed nothing (below). The fall that follows is the free body's under `full` |
+| headbutt dive: runtimeUnit 2000, 2001; sim 6086, 6087, 6124 | physics | **Closed, stay as they are.** Already an impulse; the topple clock already agrees with the body; the hand-written clocks are the dive's shortest times |
+| the fall: runtimeUnit 2008 | physics | **Done under `full`** in part: the fall is the free ragdoll's and moves the man (4d slice 1). The clocks it sets remain, as limits the body can lengthen (slice 2) |
+| the scripted fall pose: runtimeUnit 1842, 1846, 1847 | physics | **Done under `ragdoll` and `full`:** the ragdoll's pose is drawn over it. The scripted pose still runs beneath, where the battle's hits read it |
+| stance and accumulator topples: runtimeUnit 1948-1957 | physics | **Done under `full`** (4b); 1953 and 1957 are the `off` path |
+| the getters: runtimeUnit 422, 449, 454 | physics | **Stay on the clocks, moved by the body** (slice 2). Read straight from the body: measured, not built (an early rise broke `hits_arrow_over_downed_unit`) |
+| read | read | **Nothing to port:** they read the getters, which keep their names |
+| keep | keep | **Unchanged** |
+
+The clock writes the regex missed (open question 3), as rows of their own:
+
+| Where | Member | What it does | Outcome | Note |
+|---|---|---|---|---|
+| runtimeUnit `standFirm` | `_toppledUntil`, `_downedUntil`, `_recoveringUntil` | the Void Monarch's demon form ends a fall and floats upright | keep | Custom faction; steadfast stays scripted |
+| runtimeUnit `headbuttSprawl` | the same three clocks | the dive's short down beat | physics: closed | as the headbutt dive above |
+| runtimeUnit `staggerFromBlow` | `_blowStagger`, `isBlowThrown` | the heavy blow's off-his-feet stagger; his wall lets go of him meanwhile | keep | the throw is already an impulse; its clock is the stagger's hold, not a fall |
+
 ## Open questions
 
 1. **The getters themselves** (`isToppled` 449, `isDowned` 422, `isRecovering` 454) are marked physics: their source changes from clocks to
@@ -192,7 +216,9 @@ are among those lines.
 4. **Aimed launches.** The harpoon reel-in (sim 6247) picks its speed so the man lands a set distance short of the shooter, and the lasso
    (1960) drags him on a path. A free impulse won't land on the mark. Decided 2026-12-08: both keep (a scripted haul that holds the body).
 5. **Wall rank keeping** (sim 3682/3684) reads `wallBraced` to decide who is in the front rank. If the brace becomes links between
-   neighbours, it should read the links; whether the slot snap itself stays scripted is not settled.
+   neighbours, it should read the links; whether the slot snap itself stays scripted is not settled. Settled 2026-12-09: the slot snap stays
+   scripted (it holds the wall's formation and look), and rank keeping keeps reading `wallBraced`, which under `full` is the same men as
+   those linked ([physics-phase4.md](physics-phase4.md), the shield wall as links).
 6. **Shadow and accumulator rows** (runtimeUnit 1953, 1957, 1981) only matter off `full`. Marked by what they do; under `full` they may
    simply be dead paths.
 

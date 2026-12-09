@@ -16,6 +16,7 @@ import { shieldBlockOf, type PartHits } from "../physics/hits";
 import type { Ragdolls } from "../physics/ragdolls";
 import { ALL_PARTS, TRUNK_AND_LEGS, partContact } from "../physics/crowd";
 import { impact, impactScale } from "../physics/impact";
+import { balance } from "../physics/balance";
 import type { PartTag } from "../physics/shapes";
 import { HARPOON_MUZZLE, launchRingSword } from "../units/propBuilder";
 import { buildGroundSnake, type GroundSnake } from "../units/ancientDress";
@@ -424,6 +425,12 @@ const SHIELD_BOARD_STANDOFF = 0.46;
 // The shield wall as one body (see the spec at SimulationSystem._holdShieldFrames): the most a step puts a carrier back toward his slot. At 60 steps a second
 // that is 9 m/s, more than any shove or march moves a man in a step, so on his feet he is on his slot.
 const SHIELD_SLOT_SNAP = 0.15;
+/**
+ * Phase 4d (?physics=full): two braced men of one side whose slots are this close (m) are linked in their wall
+ * (RuntimeUnit.wallLinks): the next man across (shieldSlotSpacing, 0.54) and the men diagonally behind or ahead (half a spacing across,
+ * shieldRankGap back: 0.80), not two along (1.08)
+ */
+const WALL_LINK_REACH = 0.9;
 // Rear-rank men are kept at least this share of a clear body gap behind the man ahead (see _keepRanksDeep).
 const RANK_DEPTH_SHARE = 0.95;
 // An ally who is not in the wall stands at least this much more than a body behind its front rank (clear of the boards, see _keepRanksDeep).
@@ -3653,7 +3660,30 @@ export class SimulationSystem {
       if (reach < 1e-3) continue;
       unit.applyCollisionSeparation(error.scaleInPlace(Math.min(reach, SHIELD_SLOT_SNAP) / reach));
     }
+    this._linkShieldWalls();
     this._keepRanksDeep();
+  }
+
+  /**
+   * Phase 4d (?physics=full): the brace as links between neighbours (docs/physics-port.md). Each braced man is linked to the braced men of
+   * his side whose slots lie within WALL_LINK_REACH of his, and a crowd push on him is shared among them (RuntimeUnit._takeWallShare), so
+   * a wall holds by its numbers, its ends are its weak points, and a man who falls takes his links with him. The slot snap stays scripted.
+   * Off full every man's links are empty and his bracing is the old immunity.
+   */
+  private _linkShieldWalls(): void {
+    for (const unit of this._units) if (unit.wallLinks.length > 0) unit.wallLinks = [];
+    if (balance.mode !== "on") return;
+    const braced: [RuntimeUnit, Vector3][] = [];
+    for (const [unit, slot] of this._shieldSlots) if (unit.wallBraced) braced.push([unit, slot.at]);
+    for (let i = 0; i < braced.length; i++) {
+      const [a, at] = braced[i];
+      for (let j = i + 1; j < braced.length; j++) {
+        const [b, bt] = braced[j];
+        if (a.team !== b.team || Math.hypot(at.x - bt.x, at.z - bt.z) > WALL_LINK_REACH) continue;
+        a.wallLinks.push(b);
+        b.wallLinks.push(a);
+      }
+    }
   }
 
   /**
