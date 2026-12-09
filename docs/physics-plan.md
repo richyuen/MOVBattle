@@ -149,6 +149,8 @@ Track the list in `docs/physics-port.md`, one row per place it's used, with its 
 
 After that the improvement loop's baselines are re-taken once, and the `ITERATE.md`/`AGENTS.md` notes are updated.
 
+Where the gate stands (2026-12-09, [physics-phase4.md](physics-phase4.md) 4e): the scenario harness is seeded, and under `full` every failing scenario is one `off` fails too, so no new expected values were needed; no campaign stage flips its winner; the sandbox sweep's 15-point flag is too coarse at four fights a unit to act on, so the balance pass waits on a finer run; the side-by-side capture ([physics-4e-off-vs-full.png](physics-4e-off-vs-full.png)) waits on the user's sign-off.
+
 ## Order and sizes
 
 | Phase | Depends on | Size |

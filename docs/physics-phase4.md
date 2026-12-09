@@ -540,3 +540,59 @@ clock; the rest were knocked down again on top of it). This is slice 2's outcome
   in slice 2. The headbutter is about 0.2 s slower per dive under `full`; that is for 4e's balance pass.
 
 So the dive's rows close as the blast rows did: they stay as they are, the hand-written clocks being its shortest times.
+
+## Phase 4e: new expected results and balance (2026-12-09)
+
+The scripts are in `loop/scripts/physics-4e/` (they need the dev server on 5173).
+
+### Scenarios: seeded, and no new expected values needed
+
+`runScenarioCheck` now runs each scenario, replays included, on its own `Math.random` seeded by the scenario's name (`main.ts`
+`scenarioSeed`). Before, the harness drew unseeded numbers and a check could pass or fail by luck (the charge scenarios above). The whole
+suite run twice in one page (`scen-seeded.mjs`) gives the same result for every scenario.
+
+| | passes | failures |
+|---|---|---|
+| `off` | 98 of 108 | the ten known ones (`crowd_topple_clubber_vs_protector` among them: its seed gives 0.29 against 0.3) |
+| `full` | 99 of 108 | nine, every one of them also an `off` failure |
+
+So no scenario fails only under `full`, and none needs a new expected value under it. The ten `off` failures (health bar, projectile
+impact paths, mounts cleanup, the Dark Peasant, Monkey King and Pirate Queen bosses, the mammoth shove line, the clubber's topple) are not
+physics, and are left as they were.
+
+### Campaign: no winner flips
+
+`campaign-flip.mjs`: every one of the 70 stages fought to its end (`runCampaignSmokeCheck` with the suggested player army, 120 s at most),
+each on its own seeded random, under `off` and under `full`.
+
+| | player wins | enemy wins | unfinished at 120 s |
+|---|---|---|---|
+| `off` | 1 | 66 | 3 |
+| `full` | 2 | 66 | 2 |
+
+No stage goes from one side's win to the other's. Three differ, each one ending unfinished in one mode: `adventure.a_fierce_rider` (enemy
+win 6 of 7 standing under `off`, unfinished at 7 against 1 under `full`), `dynasty.zeus_and_other_folks` (level at 1 against 1 under
+`off`, a player win with 4 of 6 standing under `full`), `spooky.cave` (unfinished at 9 against 2 under `off`, an enemy win with all 21
+standing under `full`). The median share of the enemy left standing is 1.00 in both. The test is weak: the suggested army loses 66 of 70
+stages either way, so it can show a flip on very few of them. No balance pass is called for by it.
+
+### Sandbox balance: the flag is too coarse to act on
+
+`balance-sweep.mjs`: each of the 139 roster units (Custom left out) in cost-matched fights, 1500 a side, against four reference
+opponents (clubber, knight, archer, berserker), each fight seeded by its pair, 60 s at most, won on the health share left.
+
+- The mean win rate moves +1.1 points from `off` to `full`.
+- 37 units move more than the plan's 15 points, but with four fights a unit one fight is 25 points, so the flag catches any single fight
+  that turns. 18 lose a fight and 15 gain one.
+- Four move two fights (+50): `secret.mace_spinner`, `legacy.wizard`, `good.righteous_paladin`, `secret.solar_architect`.
+- A pattern: the shield and spear men all gain a fight (`tribal.protector`, `ancient.shield_bearer`, `ancient.hoplite`, `medieval.squire`),
+  which the shield-wall links and part hits would explain; and `viking.headbutter` loses one, as his longer dive would.
+
+The plan's balance pass (knobs on the units that move, not on stages) needs a finer run first: more opponents or more seeds a unit, so a
+move of 15 points means something. That, and the user's sign-off on the side-by-side below, are what the gate still waits on.
+
+### Side by side
+
+[physics-4e-off-vs-full.png](physics-4e-off-vs-full.png) (`sbs.mjs`): the same seeded 18 against 18 melee under `off` (left) and `full`
+(right) at 1.5, 3, 4.5, 6.5 and 9 s. Under `full` the fallen lie as their ragdolls fell and the press is tighter; it is for the user to
+sign off.
