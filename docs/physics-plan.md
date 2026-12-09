@@ -22,14 +22,14 @@ Decided (2026-12-07): all four phases, including phase 4, which changes battle o
 ## Ground rules (all phases)
 
 1. **Switched by a URL flag.** `?physics=off|debug|hits|ragdoll|full` follows the pattern of `?art` and `?mapart`. `hits` (added in phase 2) turns on part hits only; `ragdoll` and `full` include it. `ragdoll` (phase 3, [physics-phase3.md](physics-phase3.md)) adds ragdolls that only draw.
-   - The default stays `off` until phase 4 passes its gate.
+   - The default stayed `off` until phase 4 passed its gate; it is `full` since 2026-12-09.
    - The loops' saved battles and captures don't change before then.
 2. **Fixed physics step.** Physics runs at a fixed sub-step (1/120 s) with a time accumulator, separate from frame time. `advanceTime` and the live loop then step it the same way.
 3. **Its own random numbers.** Physics never draws from the battle's `Math.random`. It gets a seeded generator of its own, and the death ragdoll's random spin moves onto it.
 4. **Collision shapes follow the rig the unit is drawn on** (changed 2026-12-07 after phase 1, option B in [physics-phase1.md](physics-phase1.md)).
    - Shapes are still fitted to the base rig (`ArticulatedBody` meshes plus props), never to the Turned wood art meshes.
    - But from phase 2 the base rig is built to the art design's proportions. Hits and ragdolls then land where the figure is drawn.
-   - So `?art=wood` and `?art=none` may fight different battles once physics is on. With `?physics=off`, the default, nothing changes.
+   - So `?art=wood` and `?art=none` may fight different battles once physics is on. With `?physics=off` (the default until 2026-12-09) nothing changes.
    - The fit stays cached per unit type and art style.
    - Exception (phase 4a, 2026-12-08, the user's choice): crowd contact takes its widths from a second fit to the drawn art meshes, since the wood figures are much rounder than their rig ([physics-phase4.md](physics-phase4.md)).
    - The original rule, the same battle under every art style, was given up for this.
@@ -149,7 +149,7 @@ Track the list in `docs/physics-port.md`, one row per place it's used, with its 
 
 After that the improvement loop's baselines are re-taken once, and the `ITERATE.md`/`AGENTS.md` notes are updated.
 
-Where the gate stands (2026-12-09, [physics-phase4.md](physics-phase4.md) 4e): the scenario harness is seeded, and under `full` every failing scenario is one `off` fails too, so no new expected values were needed; no campaign stage flips its winner; the sandbox sweep's 15-point flag is too coarse at four fights a unit to act on, so the balance pass waits on a finer run; the side-by-side capture ([physics-4e-off-vs-full.png](physics-4e-off-vs-full.png)) was signed off by the user on 2026-12-09 for the default Turned wood art. Under `?art=none` the user saw a lot of clipping under `full`: the plain figures are fitted much thinner than the wood ones (a clubber's torso 0.16 m against 0.25 m), and their shields are left out of the crowd widths, while the wood designs' boards count as the arm that holds them; the user chose to widen only figures drawn without a design ([physics-phase4.md](physics-phase4.md), "The old look under full"), so the wood battle is unchanged. Still open besides: the finer balance run, and the performance limits since the shield-wall links.
+Where the gate stands (2026-12-09, [physics-phase4.md](physics-phase4.md) 4e): the scenario harness is seeded, and under `full` every failing scenario is one `off` fails too, so no new expected values were needed; no campaign stage flips its winner; the sandbox sweep's 15-point flag is too coarse at four fights a unit to act on, so the balance pass waits on a finer run; the side-by-side capture ([physics-4e-off-vs-full.png](physics-4e-off-vs-full.png)) was signed off by the user on 2026-12-09 for the default Turned wood art. Under `?art=none` the user saw a lot of clipping under `full`: the plain figures are fitted much thinner than the wood ones (a clubber's torso 0.16 m against 0.25 m), and their shields are left out of the crowd widths, while the wood designs' boards count as the arm that holds them; the user chose to widen only figures drawn without a design ([physics-phase4.md](physics-phase4.md), "The old look under full"), so the wood battle is unchanged. On 2026-12-09 the user made `full` the default ahead of the two checks still open, the finer balance run and the performance limits since the shield-wall links, which run after it.
 
 ## Order and sizes
 
