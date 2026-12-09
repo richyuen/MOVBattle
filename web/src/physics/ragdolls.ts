@@ -12,7 +12,8 @@ import { isVehicleUnit } from "../units/vehicleBuilder";
 import type { Obstacle } from "../map/obstacles";
 import { groundHeightAt } from "../map/terrain";
 import { PoseReader } from "./pose";
-import { partRadii, shapeOf, type LivingShape } from "./crowd";
+import { partRadii, PLAIN_TORSO_SHARE, shapeOf, type LivingShape } from "./crowd";
+import { activeDesign } from "../units/redesign/kit";
 import { resolvePath, type PartShape } from "./shapes";
 import { BENCH_TRUNK, POINT_COUNT, RagdollWorld, SUBSTEP, type StaticShape } from "./world";
 
@@ -458,7 +459,12 @@ export class Ragdolls {
       if (slot === undefined) this.alive.set(unit, this.world.addKinematic(pts, size));
       else this.world.drive(slot, pts, substeps);
       let radii = this.radii.get(unit);
-      if (!radii) { radii = partRadii(this.fitOf ? this.fitOf(unit) : null, size, partOfBoneFor(unit)); this.radii.set(unit, radii); }
+      if (!radii) {
+        // a figure drawn without an art design is widened (crowd.ts partRadii); a designed one is as fitted
+        const plain = activeDesign(unit.definition.id) ? undefined : { torsoFloor: PLAIN_TORSO_SHARE * unit.definition.collisionRadius };
+        radii = partRadii(this.fitOf ? this.fitOf(unit) : null, size, partOfBoneFor(unit), plain);
+        this.radii.set(unit, radii);
+      }
       this.shapes.set(unit, shapeOf(pts, unit.position.x, unit.position.z, radii, this.shapes.get(unit)));
     }
     for (const [unit, slot] of [...this.alive]) {

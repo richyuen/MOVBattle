@@ -67,19 +67,33 @@ const TAG_OF_PART = PARTS.map((p) => (p.name === "torso" ? "torso" : p.name === 
  * radius; a box its middle half extent, the width across its long axis. A shape counts for the part whose joint it rides (`partOfBone`: a
  * shoulder piece widens the upper arm, not the forearm); one on another frame (a cape's pivot) counts for every part of its tag that has no
  * shape of its own. Where a part has neither, the bench man's radius scaled by `size`. Held weapons and shields don't count.
+ *
+ * `plain` is for a figure drawn without an art design (the old look, `?art=none`), whose shapes are much thinner than the wood figures the
+ * crowd was tuned on (docs/physics-phase4.md 4e): its carried shield widens the part that holds it (a wood design's boards already count, as
+ * that arm), and its torso is at least `plain.torsoFloor` wide. A designed figure is left as it was.
  */
-export function partRadii(shapes: readonly PartShape[] | null, size: number, partOfBone: (bone: readonly number[]) => number = () => -1): Float64Array {
+export function partRadii(
+  shapes: readonly PartShape[] | null, size: number, partOfBone: (bone: readonly number[]) => number = () => -1,
+  plain?: { torsoFloor: number },
+): Float64Array {
   const own = new Float64Array(PART_COUNT);
   const byTag = new Map<string, number>();
   for (const s of shapes ?? []) {
-    if (s.part === "weapon" || s.part === "shield") continue;
+    if (s.part === "weapon") continue;
+    if (s.part === "shield" && !plain) continue;
     const r = s.kind === "capsule" ? s.r : [...s.h].sort((x, y) => x - y)[1];
     const i = partOfBone(s.bone);
     if (i >= 0) own[i] = Math.max(own[i], r);
-    else byTag.set(s.part, Math.max(byTag.get(s.part) ?? 0, r));
+    else if (s.part !== "shield") byTag.set(s.part, Math.max(byTag.get(s.part) ?? 0, r));
   }
-  return Float64Array.from(PARTS.map((p, i) => own[i] > 0 ? own[i] : byTag.get(TAG_OF_PART[i]) ?? p.radius * size));
+  const radii = Float64Array.from(PARTS.map((p, i) => own[i] > 0 ? own[i] : byTag.get(TAG_OF_PART[i]) ?? p.radius * size));
+  if (plain) radii[TORSO] = Math.max(radii[TORSO], plain.torsoFloor);
+  return radii;
 }
+
+const TORSO = PARTS.findIndex((p) => p.name === "torso");
+/** A plain figure's torso is at least this share of its type's crowd circle (`collisionRadius`): a wood clubber's own share, 0.25 of 0.42 */
+export const PLAIN_TORSO_SHARE = 0.6;
 
 /**
  * The deepest contact between two men's capsules, their radii scaled by `scale` (the resolver's closeness for allies), or null if none

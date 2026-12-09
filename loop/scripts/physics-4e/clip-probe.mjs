@@ -1,18 +1,19 @@
 // How closely men stand in a seeded 18 v 18 melee (sbs.mjs's), per art style and physics mode: every 0.5 s for 9 s, each living man's
 // nearest living neighbour, as root distance over the two men's collision radii summed. Low ratios are men drawn inside each other.
-//   node clip-probe.mjs <art> <mode>
+//   node clip-probe.mjs <art> <mode> [seed]
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
-const [art = "wood", mode = "off"] = process.argv.slice(2);
+const [art = "wood", mode = "off", seedArg = "0x4d4f5642"] = process.argv.slice(2);
+const seed = Number(seedArg);
 const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
 page.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
-await page.addInitScript(() => {
+await page.addInitScript((seed) => {
   window.requestAnimationFrame = () => 1; window.cancelAnimationFrame = () => {};
-  let s = 0x4d4f5642;
+  let s = seed;
   Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-});
+}, seed);
 await page.routeWebSocket(/.*/, () => {});
 await page.goto(`http://localhost:5173/MOVBattle/?art=${art}&physics=${mode}`, { waitUntil: "load", timeout: 600000 });
 await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
@@ -44,5 +45,5 @@ const out = await page.evaluate(async () => {
   const share = (a, v) => +(a.filter((x) => x < v).length / Math.max(1, a.length)).toFixed(3);
   return { n: ratios.length, median: q(ratios, 0.5), p10: q(ratios, 0.1), under07: share(ratios, 0.7), under05: share(ratios, 0.5), allyMedian: q(ally, 0.5), enemyMedian: q(enemy, 0.5) };
 });
-console.log(JSON.stringify({ art, mode, ...out }));
+console.log(JSON.stringify({ art, mode, seed, ...out }));
 await browser.close();
