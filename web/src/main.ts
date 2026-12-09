@@ -3711,14 +3711,25 @@ function evaluateScenarioResults(
   };
 }
 
+/** A scenario's own seed: its name hashed (FNV-1a), so each scenario is one battle whatever ran before it */
+function scenarioSeed(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+// Phase 4e (docs/physics-plan.md): a scenario check runs, replays included, on its own seeded Math.random, so a check is one battle
+// every time and an expected value can be redrawn from it. Before, the harness drew unseeded numbers and some checks passed by luck.
 function runScenarioCheck(name: string): ScenarioCheckResult | null {
   const scenario = getScenario(name);
   if (!scenario) {
     showStatus(`Unknown scenario: ${name}`);
     return null;
   }
-  runScenarioSpec(scenario);
-  return evaluateScenarioResults(scenario, buildGameStatePayload());
+  return withOwnRandom(() => {
+    runScenarioSpec(scenario);
+    return evaluateScenarioResults(scenario, buildGameStatePayload());
+  }, seededRandom(scenarioSeed(scenario.name)));
 }
 
 function runScenarioGalleryValidation(name: string): GalleryValidationResult | null {
