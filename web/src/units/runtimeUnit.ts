@@ -226,6 +226,13 @@ export class RuntimeUnit {
   // Physics velocity (used for knockback while alive AND death slide)
   private _velocity = Vector3.Zero();
   private _grounded = true;
+  /**
+   * Phase 4d (physics/ragdolls.ts, under full): fallen, his ragdoll moves him across the ground. His own velocity no longer carries him there:
+   * what a blow or a shove gives him is kept for his body to take (takeBodyPush).
+   */
+  private _bodyLed = false;
+  private _bodyPushX = 0;
+  private _bodyPushZ = 0;
   /** Ground landings since spawn: the touchdown of a leap (the Longship's hurl reads it, LONGSHIP_HURL). */
   landings = 0;
   // [S] 392 the last leap was a jump-charge (Super Jump): only that leap takes the live-air pose, not a hop back or a halfling's vault
@@ -453,6 +460,28 @@ export class RuntimeUnit {
   /** When his topple, down and recovery end (battle seconds; past when over), for measuring them against his ragdoll */
   get fallClock(): { toppledUntil: number; downedUntil: number; recoveringUntil: number } {
     return { toppledUntil: this._toppledUntil, downedUntil: this._downedUntil, recoveringUntil: this._recoveringUntil };
+  }
+  get bodyLed(): boolean { return this._bodyLed; }
+  /** His body (physics/ragdolls.ts) takes over moving him across the ground, or gives it back; what he was already moving at is his body's */
+  setBodyLed(on: boolean): void {
+    if (on === this._bodyLed) return;
+    this._bodyLed = on;
+    this._bodyPushX = 0;
+    this._bodyPushZ = 0;
+    if (on) { this._velocity.x = 0; this._velocity.z = 0; }
+  }
+  /** The push (m/s across the ground) given him since his body last took it */
+  takeBodyPush(): { x: number; z: number } {
+    const push = { x: this._bodyPushX, z: this._bodyPushZ };
+    this._bodyPushX = 0;
+    this._bodyPushZ = 0;
+    return push;
+  }
+  /** His body moved him by (dx, dz): out of a wall as anyone is */
+  moveWithBody(dx: number, dz: number): void {
+    this.body.root.position.x += dx;
+    this.body.root.position.z += dz;
+    resolveObstacleCollisions(this.body.root.position, this.collisionBodyRadius, RuntimeUnit.obstacles);
   }
   get isLimp(): boolean { return this.isToppled || this.isDowned || this._pendingBlastSprawlSeconds > 0 || this.isHung; }
   get isRecovering(): boolean {
@@ -807,7 +836,7 @@ export class RuntimeUnit {
   /** Steadfast from now on, and a topple under way ends here: he rights himself into the hover. */
   standFirm(): void {
     this.steadfast = true;
-    this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0;
+    this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0; this.setBodyLed(false);
     this._balancePressure = 0; this._leanX = 0; this._leanZ = 0; this._toppleDirectionTag = "none"; this._toppleForwardness = 0;
   }
 
@@ -859,7 +888,7 @@ export class RuntimeUnit {
    */
   holdUpright(): void {
     if (this._isDead) return;
-    this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0;
+    this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0; this.setBodyLed(false);
     this._balancePressure = 0; this._leanX = 0; this._leanZ = 0;
   }
 
@@ -1134,7 +1163,8 @@ export class RuntimeUnit {
     this._collisionPushPeak = Math.max(this._collisionPushPeak, magnitude);
 
     const pushScale = 0.42 / Math.max(0.55, this.definition.mass);
-    this._velocity.addInPlace(horizontalImpulse.scale(pushScale));
+    // Led by his body, the crowd's touch is his body's to feel (applyCrowdDisplacement)
+    if (!this._bodyLed) this._velocity.addInPlace(horizontalImpulse.scale(pushScale));
     this._staggerTimer = Math.max(this._staggerTimer, Math.min(0.22, 0.04 + magnitude * 0.025));
     this._crowdPressure = Math.min(
       1.8,
@@ -1157,6 +1187,8 @@ export class RuntimeUnit {
 
   applyCollisionSeparation(offset: Vector3): void {
     if (this._isDead || (this._linkedParent && this._isAnchoredActor)) return;
+    // Led by his body: his body is kept apart from the others in the ragdolls' world
+    if (this._bodyLed) return;
     this.body.root.position.addInPlace(offset);
     if (this.body.root.position.y < 0) {
       this.body.root.position.y = 0;
@@ -1175,13 +1207,17 @@ export class RuntimeUnit {
     if (offset.lengthSquared() <= 0.000001) return;
     if (contactRole) this._lastContactRole = contactRole;
 
-    this.body.root.position.addInPlace(offset);
-    if (this.body.root.position.y < 0) {
-      this.body.root.position.y = 0;
+    // Led by his body, the crowd's touch is his body's to feel in the ragdolls' world, where the men standing push it: it neither moves him
+    // here nor speeds him up
+    if (!this._bodyLed) {
+      this.body.root.position.addInPlace(offset);
+      if (this.body.root.position.y < 0) {
+        this.body.root.position.y = 0;
+      }
+      resolveObstacleCollisions(this.body.root.position, this.collisionBodyRadius, RuntimeUnit.obstacles);
+      this._velocity.x += offset.x * 5.2 * this._crowdPhysicsProfile.shoveResponse;
+      this._velocity.z += offset.z * 5.2 * this._crowdPhysicsProfile.shoveResponse;
     }
-    resolveObstacleCollisions(this.body.root.position, this.collisionBodyRadius, RuntimeUnit.obstacles);
-    this._velocity.x += offset.x * 5.2 * this._crowdPhysicsProfile.shoveResponse;
-    this._velocity.z += offset.z * 5.2 * this._crowdPhysicsProfile.shoveResponse;
 
     const adjustedPressure = pressure / Math.max(0.45, this._crowdPhysicsProfile.crowdResistance);
     this._crowdPressure = Math.min(
@@ -1490,6 +1526,14 @@ export class RuntimeUnit {
         this._velocity.y += (want - this._velocity.y) * Math.min(1, dt * 5);
       } else {
         this._velocity.y -= 22 * dt;
+      }
+
+      // Led by his body, what moves him across the ground is his body's to take; his own velocity carries him up and down only
+      if (this._bodyLed) {
+        this._bodyPushX += this._velocity.x;
+        this._bodyPushZ += this._velocity.z;
+        this._velocity.x = 0;
+        this._velocity.z = 0;
       }
 
       // Apply velocity
@@ -3135,7 +3179,7 @@ export class RuntimeUnit {
     this._toppleDirection.copyFromFloats(0, 0, 1);
     this._toppleDirectionTag = "none";
     this._toppleForwardness = 0;
-    this._toppledUntil = 0;
+    this._toppledUntil = 0; this.setBodyLed(false);
     this._downedUntil = 0;
     this._recoveringUntil = 0;
     this._pendingBlastSprawlSeconds = 0;

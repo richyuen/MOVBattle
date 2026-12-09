@@ -36,6 +36,11 @@ export function crowdPartsFor(mode: PhysicsMode): "off" | "shadow" | "on" {
   return mode === "full" ? "on" : "off";
 }
 
+/** The fallen are free (phase 4d, physics/ragdolls.ts freeFallen): a man down is moved across the ground by his ragdoll, under full */
+export function freeFallenOn(mode: PhysicsMode): boolean {
+  return mode === "full";
+}
+
 /** Impact damage (phase 4c, physics/impact.ts): blows scaled by closing speed and the head under full */
 export function impactFor(mode: PhysicsMode): "off" | "shadow" | "on" {
   return mode === "full" ? "on" : "off";

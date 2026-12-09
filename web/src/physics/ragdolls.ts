@@ -36,6 +36,16 @@ const PELVIS_PULL = 0.25;
 /** A man getting up: his points are pulled into his pose, harder over RISE_TIME, and he is let go once standing */
 const RISE_TIME = 0.5;
 const RISE_PULL = 0.5;
+/**
+ * Free (freeFallen), a living man's body starts no faster than this (m/s, each point): his fall's first step is the animation's, which can snap a
+ * pose across a step (0.7 m in a sixtieth of a second is 42 m/s), and tied that was damped by the pull; free it threw a squire 2.5 m up
+ */
+const FREE_HANDOVER_SPEED = 6;
+/**
+ * Free, no point of a living man's body moves faster than this (m/s): the men standing are kinematic, of no mass, and a swinging arm deep in
+ * a body lying free threw a berserker 20 m (tied, his pull held him)
+ */
+const FREE_SPEED = 6;
 /** Obstacle heights the battle doesn't know (it has none): a wall or a crate comes to the waist; a tree or a pillar is tall */
 const BOX_HEIGHT = 1.1;
 const CYLINDER_HEIGHT = 3;
@@ -98,6 +108,10 @@ interface Doll {
   cacheT: Float64Array;
   cacheQ: Float64Array;
   cacheRoot: Float32Array | null;
+  /** Free this step (freeFallen): his body moves him; and where its pelvis was across the ground when it last moved him (NaN: not yet) */
+  freed: boolean;
+  lastX: number;
+  lastZ: number;
 }
 
 interface Pending { unit: RuntimeUnit; points: Float64Array; at: number }
@@ -109,6 +123,12 @@ export class Ragdolls {
    * and are pushed by the men standing. Only the drawing changes: the battle still reads nothing from the world.
    */
   living = false;
+  /**
+   * Phase 4d (?physics=full): a man toppled or down is not tied to the battle: his body falls freely and moves him across the ground, his
+   * animated pelvis kept on his body's (docs/physics-phase4.md). His clocks still say when he is up. Hung men stay tied; flying, he is tied
+   * to the battle's arc until he lands.
+   */
+  freeFallen = false;
   private alive = new Map<RuntimeUnit, number>();
   /** Each living man's posed points as last driven, with his root then: the crowd resolver's shapes (physics/crowd.ts) */
   private shapes = new Map<RuntimeUnit, LivingShape>();
@@ -131,7 +151,7 @@ export class Ragdolls {
   readonly fallTraces: FallTrace[] = [];
   private readonly _traceOpen = new Map<RuntimeUnit, { trace: FallTrace; last: Float64Array | null }>();
   clearFallTraces(): void { this.fallTraces.length = 0; this._traceOpen.clear(); }
-  stats = { handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
+  stats = { freed: 0, pushes: 0, followed: 0, cappedHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
 
   constructor() {
     this.world.groundAt = groundHeightAt;
@@ -148,6 +168,7 @@ export class Ragdolls {
   }
 
   clear(): void {
+    for (const doll of this.dolls) doll.unit.setBodyLed(false);
     for (const k of Object.keys(this.stats) as (keyof typeof this.stats)[]) this.stats[k] = 0;
     this.dolls = [];
     this.byUnit.clear();
@@ -272,20 +293,64 @@ export class Ragdolls {
         const t = (now - doll.since) / RISE_TIME;
         if (raw === "none" && t >= 1) { this.drop(doll); this.stats.released++; continue; }
         this.animatedPoints(unit, doll.rig, pts);
-        const pulls = new Float64Array(POINT_COUNT);
-        if (want === "tied") pulls[0] = PELVIS_PULL;
-        else pulls.fill(RISE_PULL * Math.min(1, Math.max(0.05, t)));
-        this.world.setTargets(doll.slot, pts, pulls);
+        const freed = this.freeFallen && want === "tied" && !unit.isHung && unit.body.root.position.y <= AIRBORNE;
+        this.setFreed(doll, freed);
+        if (freed) {
+          this.world.setTargets(doll.slot, null);
+          // A blow or a shove on him since last step: his body takes it whole
+          const push = unit.takeBodyPush();
+          if (push.x !== 0 || push.z !== 0) { this.world.addVelocity(doll.slot, push.x, 0, push.z); this.stats.pushes++; }
+        } else {
+          const pulls = new Float64Array(POINT_COUNT);
+          if (want === "tied") pulls[0] = PELVIS_PULL;
+          else pulls.fill(RISE_PULL * Math.min(1, Math.max(0.05, t)));
+          this.world.setTargets(doll.slot, pts, pulls);
+        }
       }
+      if (want === "free") this.setFreed(doll, false);
       keep.push(doll);
     }
     this.dolls = keep;
     this.capBodies();
     this.runSubsteps(dt);
+    if (this.freeFallen) this.followBodies();
     if (this.traceFalls > 0) this.traceStep(dt, now);
   }
 
-  /** One row per traced living man in the world: [t since his fall, pelvis y, head y, fastest point m/s, want 0 tied 1 rise, battle state 0..3, calm steps, pelvis-to-root gap m] */
+  private setFreed(doll: Doll, on: boolean): void {
+    if (doll.freed === on) return;
+    doll.freed = on;
+    doll.lastX = doll.lastZ = NaN;
+    if (on && doll.slot >= 0 && !doll.baked) { this.world.readPoints(doll.slot, this.points); doll.lastX = this.points[0]; doll.lastZ = this.points[2]; }
+    doll.unit.setBodyLed(on);
+    if (doll.slot >= 0 && !doll.baked) this.world.capSpeed(doll.slot, on ? FREE_SPEED : 0);
+    if (on) this.stats.freed++;
+  }
+
+  /**
+   * Each free man is moved across the ground as far as his body's pelvis moved. Not his animated pelvis put onto his body's: the limp pose
+   * shifts the pelvis about under the root, and that moved him 4 m back and forth over a fall that went 1 m
+   */
+  private followBodies(): void {
+    for (const doll of this.dolls) {
+      if (!doll.freed || doll.slot < 0) continue;
+      this.world.readPoints(doll.slot, this.points);
+      const x = this.points[0], z = this.points[2];
+      if (!Number.isFinite(x + z)) { this.stats.nonFinite++; continue; }
+      if (Number.isFinite(doll.lastX)) {
+        const dx = x - doll.lastX, dz = z - doll.lastZ;
+        doll.unit.moveWithBody(dx, dz);
+        this.stats.followed += Math.hypot(dx, dz);
+      }
+      doll.lastX = x;
+      doll.lastZ = z;
+    }
+  }
+
+  /**
+   * One row per traced living man in the world: [t since his fall, pelvis y, head y, fastest point m/s, want 0 tied 1 rise, battle state 0..3,
+   * calm steps, pelvis-to-root gap m, pelvis m/s, root x, root z, free 0/1]
+   */
   private traceStep(dt: number, now: number): void {
     const pts = new Float64Array(POINT_COUNT * 3);
     const inWorld = new Set<RuntimeUnit>();
@@ -307,13 +372,14 @@ export class Ragdolls {
         this._traceOpen.set(unit, open);
       }
       this.world.readPoints(doll.slot, pts);
-      let fastest = 0;
+      let fastest = 0, pelvis = 0;
       const last = open.last;
+      if (last) pelvis = Math.hypot(pts[0] - last[0], pts[1] - last[1], pts[2] - last[2]) / dt;
       if (last) for (let k = 0; k < POINT_COUNT; k++) fastest = Math.max(fastest, Math.hypot(pts[k * 3] - last[k * 3], pts[k * 3 + 1] - last[k * 3 + 1], pts[k * 3 + 2] - last[k * 3 + 2]) / dt);
       open.last = pts.slice();
       const state = unit.isToppled ? 0 : unit.isDowned ? 1 : unit.isRecovering ? 2 : 3;
       const gap = Math.hypot(pts[0] - unit.position.x, pts[2] - unit.position.z);
-      open.trace.rows.push([+(now - open.trace.start).toFixed(3), +pts[1].toFixed(3), +pts[7].toFixed(3), +fastest.toFixed(2), doll.want === "rise" ? 1 : 0, state, this.world.calmSteps(doll.slot), +gap.toFixed(3)]);
+      open.trace.rows.push([+(now - open.trace.start).toFixed(3), +pts[1].toFixed(3), +pts[7].toFixed(3), +fastest.toFixed(2), doll.want === "rise" ? 1 : 0, state, this.world.calmSteps(doll.slot), +gap.toFixed(3), +pelvis.toFixed(2), +unit.position.x.toFixed(3), +unit.position.z.toFixed(3), doll.freed ? 1 : 0]);
     }
     for (const unit of [...this._traceOpen.keys()]) if (!inWorld.has(unit)) this._traceOpen.delete(unit);
   }
@@ -377,6 +443,14 @@ export class Ragdolls {
     const dt = Math.max(1e-3, now - before.at);
     const vel = new Float64Array(POINT_COUNT * 3);
     for (let i = 0; i < vel.length; i++) vel[i] = (pts[i] - before.points[i]) / dt;
+    if (this.freeFallen && !unit.isDead) {
+      let capped = false;
+      for (let k = 0; k < POINT_COUNT; k++) {
+        const s = Math.hypot(vel[k * 3], vel[k * 3 + 1], vel[k * 3 + 2]);
+        if (s > FREE_HANDOVER_SPEED) { capped = true; for (let c = 0; c < 3; c++) vel[k * 3 + c] *= FREE_HANDOVER_SPEED / s; }
+      }
+      if (capped) this.stats.cappedHandovers++;
+    }
     for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i]) || !Number.isFinite(vel[i])) { this.stats.nonFinite++; return; }
     // A living man's kinematic body gives way to his ragdoll
     const kin = this.alive.get(unit);
@@ -397,6 +471,7 @@ export class Ragdolls {
       localScale0: rig.nodes.map((n) => n.scaling.clone()),
       p0: pts.slice(), want: this.wantOf(unit), since: now, landed: false, baked: null, seen: this.stepCount,
       cacheT: new Float64Array(NODES * 3), cacheQ: new Float64Array(NODES * 4), cacheRoot: null,
+      freed: false, lastX: NaN, lastZ: NaN,
     };
     this.dolls.push(doll);
     this.byUnit.set(unit, doll);
@@ -404,6 +479,7 @@ export class Ragdolls {
   }
 
   private drop(doll: Doll): void {
+    this.setFreed(doll, false);
     if (!doll.baked) this.world.remove(doll.slot);
     this.byUnit.delete(doll.unit);
     doll.slot = -1;

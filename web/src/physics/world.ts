@@ -88,6 +88,8 @@ export class RagdollWorld {
   private kin = new Uint8Array(0);
   private kto = new Float64Array(0);
   private kleft = new Int32Array(0);
+  /** Per body: no point moves faster than this (m/s; 0 no limit) */
+  private speedCap = new Float64Array(0);
   // Broadphase
   private cellStart = new Int32Array(HASH_SIZE + 1);
   private cellOf = new Int32Array(0);
@@ -143,6 +145,7 @@ export class RagdollWorld {
     this.kin = g(this.kin, 1);
     this.kto = g(this.kto, POINT_COUNT * 3);
     this.kleft = g(this.kleft, 1);
+    this.speedCap = g(this.speedCap, 1);
     this.cellOf = g(this.cellOf, 1);
     this.sorted = g(this.sorted, 1);
     this.stamp = g(this.stamp, 1);
@@ -171,6 +174,7 @@ export class RagdollWorld {
     this.tied[b] = 0;
     this.kin[b] = 0;
     this.kleft[b] = 0;
+    this.speedCap[b] = 0;
     this.move[b] = 0.1; // a slot may be reused: no stale slack
     this.speed2[b] = 4 * SLEEP_SPEED * SLEEP_SPEED;
     const base = b * POINT_COUNT;
@@ -284,6 +288,21 @@ export class RagdollWorld {
     for (let i = 0; i < POINT_COUNT * 3; i++) this.p[b * POINT_COUNT * 3 + i] = this.q[b * POINT_COUNT * 3 + i] = pts[i];
   }
 
+  /** Every point of the body sped up by (vx, vy, vz) m/s: a push it takes whole */
+  addVelocity(b: number, vx: number, vy: number, vz: number): void {
+    const base = b * POINT_COUNT * 3;
+    for (let k = 0; k < POINT_COUNT; k++) {
+      this.q[base + k * 3] -= vx * SUBSTEP;
+      this.q[base + k * 3 + 1] -= vy * SUBSTEP;
+      this.q[base + k * 3 + 2] -= vz * SUBSTEP;
+    }
+    if (this.frozen[b]) this.frozen[b] = 0;
+    this.wakeNext[b] = 1;
+  }
+
+  /** No point of the body moves faster than `speed` m/s from now on (0: no limit) */
+  capSpeed(b: number, speed: number): void { this.speedCap[b] = speed; }
+
   /** The body's 15 points, x y z each */
   readPoints(b: number, out: Float64Array): void {
     out.set(this.p.subarray(b * POINT_COUNT * 3, (b + 1) * POINT_COUNT * 3));
@@ -341,6 +360,19 @@ export class RagdollWorld {
           p[i] = q[i] + (p[i] - q[i]) * (1 - GROUND_FRICTION);
           p[i + 2] = q[i + 2] + (p[i + 2] - q[i + 2]) * (1 - GROUND_FRICTION);
         }
+      }
+    }
+    // Speed limits
+    for (let b = 0; b < cap; b++) {
+      const limit = this.speedCap[b] * dt;
+      if (!used[b] || asleep[b] || limit <= 0) continue;
+      for (let k = 0; k < POINT_COUNT; k++) {
+        const i = (b * POINT_COUNT + k) * 3;
+        const dx = p[i] - q[i], dy = p[i + 1] - q[i + 1], dz = p[i + 2] - q[i + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d <= limit) continue;
+        const s = limit / d;
+        q[i] = p[i] - dx * s; q[i + 1] = p[i + 1] - dy * s; q[i + 2] = p[i + 2] - dz * s;
       }
     }
     // Sleep: a tied body never sleeps (its targets move)

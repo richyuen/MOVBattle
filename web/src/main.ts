@@ -49,7 +49,7 @@ import {
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
 import { RuntimeUnit } from "./units/runtimeUnit";
-import { balanceFor, crowdPartsFor, impactFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
+import { balanceFor, crowdPartsFor, freeFallenOn, impactFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn } from "./physics/mode";
 import { balance } from "./physics/balance";
 import { impact } from "./physics/impact";
 import { seededRandom, withOwnRandom } from "./physics/random";
@@ -432,7 +432,7 @@ simulation.partHits = partHits;
 projectileSystem.partHits = partHits;
 // ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
 const ragdolls = new Ragdolls();
-ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode); impact.mode = impactFor(physicsMode);
+ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); ragdolls.freeFallen = freeFallenOn(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode); impact.mode = impactFor(physicsMode);
 simulation.ragdolls = ragdolls; ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes; balance.stanceOf = (unit) => ragdolls.livingShape(unit as RuntimeUnit); (window as unknown as { __balance: typeof balance }).__balance = balance;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
@@ -1551,7 +1551,7 @@ function resetBattle(options: {
 } = {}): void {
   // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
   partHits.enabled = partHitsOn(physicsMode);
-  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode); impact.mode = impactFor(physicsMode);
+  ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); ragdolls.freeFallen = freeFallenOn(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode); impact.mode = impactFor(physicsMode);
   ragdolls.clear();
   dismissTitleIntro();
   lastBattleRecap = null;
@@ -4210,6 +4210,10 @@ const gameApi = {
   // Phase 4a: the living as kinematic bodies in the ragdolls' world, for the next battle
   setLivingInWorld: (on: boolean) => {
     ragdolls.living = on;
+  },
+  // Phase 4d: the fallen free, their bodies moving them, for the next battle
+  setFreeFallen: (on: boolean) => {
+    ragdolls.freeFallen = on;
   },
   // Slice 3: crowd contact from part shapes (off | shadow | on), whether arms count, and the shadow's counts
   setCrowdParts: (mode: "off" | "shadow" | "on", arms = true) => {

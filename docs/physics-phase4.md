@@ -399,7 +399,47 @@ Traced (`Ragdolls.traceFalls`, one trace per fall, `fall-trace2.mjs`; seeded 40 
 - **It is rarely still.** Toppled bodies move fast in both modes, so not because of the living: it is the scripted fall itself. Almost
   no fall is calm before the clock has him up.
 - **Under `full` the standing kick the downed:** the downed body's fastest point moves nearly three times as fast as under `ragdoll`,
-  from standing men's kinematic legs inside it. That is what `full` draws today.
+  from standing men's kinematic legs inside it. That is what `full` draws today. (Freeing them showed it was mostly the tie: below.)
 
 So the getters stay on the clocks. The real fork is the tie: free the fallen (the root follows the pelvis, the clocks only limits), or
 keep falls scripted and the ragdoll drawing only. That is put to the user.
+
+### The fallen freed: the body moves the man (2026-12-08, the user's choice; slice 1)
+
+Under `full` a man toppled or down is no longer tied to his scripted root. His ragdoll falls freely, and the battle's man is moved across
+the ground as far as its pelvis moves (`Ragdolls.freeFallen`, `freeFallenOn` in `mode.ts`; `RuntimeUnit.setBodyLed`). This slice leaves
+his clocks alone: they still say when he is up. `ragdoll` keeps the tie, so `ragdoll == hits` still holds.
+
+- **Who is freed.** Only a man with a ragdoll (humanoid rigs; machines, beasts, riders and `KEEP_CANNED` keep the scripted fall) who wants
+  `tied`, is not hung, and whose root is on the ground. In flight (a blast's arc) he is tied to the battle's arc until he lands, as the dead are.
+- **What moves him.** His root moves by his pelvis's own movement across the ground, then is put out of walls as anyone is. Not his
+  animated pelvis put onto his body's: the limp pose shifts the pelvis about under the root, and that moved men 4 m back and forth over
+  falls that went 1 m. Height stays the battle's.
+- **What reaches his body.** His own velocity no longer carries him across the ground: what a blow or a blast gives him goes to the body
+  whole (`takeBodyPush`, `RagdollWorld.addVelocity`). The crowd's touch (separation, crowd displacement, collision pushes) neither moves
+  him nor speeds him up: his body feels it in the ragdolls' world, where the men standing push it. Given to the body each step, the crowd's
+  separation pushed downed men 3 m on average, up to 21 m.
+- **Two limits.** A living man's body starts no faster than 6 m/s a point (`FREE_HANDOVER_SPEED`): the fall's first step is the animation's,
+  which snaps a pose across a step, and free that threw a squire 2.5 m up. Free, no point of his moves faster than 6 m/s (`FREE_SPEED`,
+  `RagdollWorld.capSpeed`): the men standing are kinematic, of no mass, and a swinging arm deep in a body lying free threw a berserker 20 m.
+- **The battle's ground is no longer flat under `full`.** The ragdolls lie on the drawn terrain (`groundAt`) and on obstacles of assumed
+  height, and a free man's root follows his body, so the hills and the assumed heights now move the fallen.
+
+Traced as before (`fall-trace3.mjs free|tied`; the same seeded 40 against 40, 12 s, `full`; clean falls are those not ended by another):
+
+| | tied | free |
+|---|---|---|
+| falls traced (ended by another fall) | 83 (26) | 63 (10) |
+| toppled: pelvis, median m/s (fastest point) | 1.77 (8.2) | 0.05 (1.8) |
+| downed: the same | 0.66 (5.1) | 0.00 (0.13) |
+| root moved while down, net, median (most) m | 0.62 (4.1) | 0.59 (1.6) |
+| clean falls calm for 20 steps before he is up | 6 of 57 | 30 of 53 |
+
+- **The downed were moving because of the tie, not the legs.** Free, a downed body's pelvis is still and its fastest point moves at 0.13
+  m/s: the "kick" read above was the pelvis dragged after a root the crowd shoves about, more than the standing men's legs.
+- **Freed, more than half the falls lie still before the clock stands them up**, so reading downed and recovering from the body has something to
+  read. That is slice 2: the clocks become a shortest and a longest time down, and he gets up when his body is calm between them.
+
+Checks: `off` passes 98 of 108 with the same failures; `full` 99 of 108, its failures a subset of `off`'s; `ragdoll == hits` still; `full`
+run four times under render load (`renderWhenReady`) is the same battle each time. Impact damage (4c) is unmoved by the free roots: x0.975
+overall under `full` (x0.971 before), so a fallen man's moving root does not inflate closing speed.
