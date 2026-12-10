@@ -53,6 +53,7 @@ import { balanceFor, crowdPartsFor, freeFallenOn, impactFor, livingInWorld, part
 import { balance } from "./physics/balance";
 import { impact } from "./physics/impact";
 import { seededRandom, withOwnRandom } from "./physics/random";
+import { SoundEffects } from "./audio/sfx";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -407,11 +408,21 @@ const projectileSystem = new ProjectileSystem(scene);
 const visualEffects = new VisualEffects(scene);
 const impactPresentation = new ImpactPresentation();
 impactPresentation.visualEffects = visualEffects;
-impactPresentation.onShake = (intensity) => camCtrl.shake(intensity);
+impactPresentation.onShake = (intensity) => {
+  camCtrl.shake(intensity);
+  sfx.heavyImpact(intensity);
+};
 simulation.projectileSystem = projectileSystem;
 simulation.visualEffects = visualEffects;
 simulation.impactPresentation = impactPresentation;
-projectileSystem.onShake = (intensity) => camCtrl.shake(intensity);
+projectileSystem.onShake = (intensity) => {
+  camCtrl.shake(intensity);
+  sfx.explosion(intensity);
+};
+// Sound effects (audio/sfx.ts): battle sounds play only while the render loop runs its own tick, never under advanceTime or a scenario check
+const sfx = new SoundEffects(scene);
+sfx.massOf = (id) => getUnit(id)?.mass ?? 1;
+projectileSystem.onLaunch = (shape, origin) => sfx.launch(shape, origin);
 projectileSystem.visualEffects = visualEffects;
 projectileSystem.impactPresentation = impactPresentation;
 const unitFactory = new UnitFactory(scene);
@@ -1273,16 +1284,21 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
 
   const reason = placementValidator.validate(team, worldPoint, def.collisionRadius, placedUnits);
   if (reason) {
-    if (!opts.quiet) showStatus(reason);
+    if (!opts.quiet) {
+      showStatus(reason);
+      sfx.refuse();
+    }
     return false;
   }
 
   if (!campaignSession?.unlimited && !budgetSystem.trySpend(team, def.cost)) {
     showStatus("Not enough budget.");
+    sfx.refuse();
     return false;
   }
 
   spawnRuntimeUnit(def.id, team, worldPoint);
+  sfx.place(worldPoint, def.mass);
   updateBudgetDisplay();
   return true;
 }
@@ -1344,6 +1360,7 @@ function tryRemoveUnit(screenX: number, screenY: number): void {
   }
 
   removeRuntimeUnitTree(root, true);
+  sfx.remove(root.position);
 }
 
 // ─── Placement ghost ───
@@ -1432,6 +1449,7 @@ function startBattle(immediate = false): void {
 
   stateMachine.setState(GameState.Countdown);
   showStatus("Battle starting...");
+  if (!immediate && !galleryCaptureSession) sfx.countdown(BATTLE_CONFIG.countdownSeconds);
 
   if (immediate) {
     enterSimulation();
@@ -1440,6 +1458,8 @@ function startBattle(immediate = false): void {
 
   countdownTimer = setTimeout(() => {
     enterSimulation();
+    // The horn belongs to a battle started from the countdown, not to one a scenario starts at once
+    if (!galleryCaptureSession) sfx.fight();
     countdownTimer = null;
   }, BATTLE_CONFIG.countdownSeconds * 1000);
 }
@@ -1447,6 +1467,7 @@ function startBattle(immediate = false): void {
 /** Space, Tab or the touch Stop button during the countdown or the fight: call it off and go back to placement with the armies where they were set down. */
 function stopBattle(): void {
   endPaintStroke();
+  sfx.silence();
   if (stateMachine.currentState === GameState.Countdown) {
     if (countdownTimer) {
       clearTimeout(countdownTimer);
@@ -1466,6 +1487,7 @@ function stopBattle(): void {
 function enterSimulation(): void {
   simulation.beginSimulation(worldTimeSeconds);
   stateMachine.setState(GameState.Simulation);
+  sfx.resetBattle(simulation);
   bodyEl.classList.add("in-battle");
   setPlacementGuidesVisible(scene, false);
   // Countdown -> Simulation: swoop from the oblique placement view down to the clash line.
@@ -1817,6 +1839,8 @@ function showResult(result: BattleResult): void {
   resultTitleEl.textContent = result.isDraw ? "Draw" : (campaignSession && result.winner !== 0 ? "Defeat!" : "Victory!");
   resultDetailEl.textContent = lastBattleRecap.summaryLines.join("\n");
   resultOverlayEl.classList.add("visible");
+  // Only a battle the render loop played out gets its sting (live), not one a scenario check ran
+  if (sfx.live && !galleryCaptureSession) sfx.result(result.isDraw ? "draw" : (campaignSession && result.winner !== 0 ? "defeat" : "victory"));
   if (campaignSession) {
     const isPlayerVictory = !result.isDraw && result.winner === 0;
     pendingCampaignResultAction = isPlayerVictory ? "advance" : "retry";
@@ -1832,6 +1856,7 @@ function showResult(result: BattleResult): void {
 
 function playAgain(): void {
   lastBattleRecap = null;
+  sfx.silence();
   ragdolls.clear();
   if (campaignSession) {
     reloadCurrentCampaignScenario("Campaign battle reloaded.");
@@ -3870,6 +3895,10 @@ window.addEventListener("keydown", (e) => {
     case "KeyB":
       selectRelativeUnit(-1);
       break;
+    case "KeyM":
+      if (isTextEntryTarget(e.target)) return;
+      showStatus(sfx.toggleMuted() ? "Sound off (M)" : "Sound on (M)");
+      break;
   }
 });
 
@@ -3885,6 +3914,10 @@ window.addEventListener("blur", () => {
 
 // Expose to HTML onclick handlers
 const gameApi = {
+  get sfxStats() { return sfx.stats; },
+  setMuted: (muted: boolean) => sfx.setMuted(muted),
+  /** Plays a battle-end sting on its own, to hear one without fighting for it (a draw is rare). */
+  previewResultSound: (kind: "victory" | "defeat" | "draw") => sfx.result(kind),
   startBattle,
   stopBattle,
   startBattleImmediate: () => startBattle(true),
@@ -4353,7 +4386,14 @@ engine.runRenderLoop(() => {
   const dt = engine.getDeltaTime() / 1000;
   worldTimeSeconds += dt;
   camCtrl.update(dt);
-  tick(dt, worldTimeSeconds);
+  sfx.beginFrame();
+  sfx.live = true;
+  try {
+    tick(dt, worldTimeSeconds);
+  } finally {
+    sfx.live = false;
+  }
+  if (stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result) sfx.pollBattle(simulation);
   scene.render();
 });
 
