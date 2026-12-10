@@ -1953,6 +1953,28 @@ const PART_HIT_SCENARIOS: Record<string, ScenarioSpec> = {
     ],
     assertions: [{ kind: "ability-logged", value: "shield_block:ancient.hoplite:shield>=1" }],
   },
+  chronomancer_two_forms: {
+    name: "chronomancer_two_forms",
+    description: "Chronomancer: time cubes suspend their men; eight landed hits transform him (full heal), then his chest laser and Dial suspend in turn.",
+    autoStart: true,
+    advanceMs: 20000,
+    units: [
+      { unitId: "good.chronomancer", team: 0, position: { x: -10, z: 0 } },
+      { unitId: "medieval.knight", team: 1, position: { x: 6, z: -3 } },
+      { unitId: "medieval.knight", team: 1, position: { x: 6, z: -1 } },
+      { unitId: "medieval.knight", team: 1, position: { x: 6, z: 1 } },
+      { unitId: "medieval.knight", team: 1, position: { x: 6, z: 3 } },
+      { unitId: "medieval.squire", team: 1, position: { x: 8, z: -2 } },
+      { unitId: "medieval.squire", team: 1, position: { x: 8, z: 0 } },
+      { unitId: "medieval.squire", team: 1, position: { x: 8, z: 2 } },
+    ],
+    assertions: [
+      { kind: "ability-logged", value: "cast_time_cubes:good.chronomancer>=4" },
+      { kind: "ability-logged", value: "time_suspend:good.chronomancer>=3" },
+      { kind: "ability-logged", value: "chrono_transform:good.chronomancer>=1" },
+      { kind: "ability-logged", value: "cast_eye_laser:good.chronomancer>=1" },
+    ],
+  },
   hits_arrow_over_downed_unit: {
     name: "hits_arrow_over_downed_unit",
     description: "A squire thrown off his feet as the archers loose: arrows aimed at him standing pass over him where he lies.",

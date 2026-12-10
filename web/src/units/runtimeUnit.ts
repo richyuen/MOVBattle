@@ -112,6 +112,8 @@ const CHEER = { hold: 1.4, up: 2.5, fore: 0.35, pump: 1.1, hz: 2.5, elbow: 0.15 
  * elbow straight; the other arm draws back .back rad. Held .hold s at full reach, then eased back over .ease s. The icicle leaves that palm
  * (simulationSystem HAND_LAUNCH "palm", startIceThrow).
  */
+/** Suspended in time (RuntimeUnit.suspendInTime): s after one ends before another can take, s to rise to the held height, and the shell's colour, alpha and self-light */
+const SUSPEND = { immune: 1.5, rise: 0.35, color: new Color3(1.0, 0.86, 0.5), alpha: 0.28, glow: 0.55 };
 const ICE_THROW = { fore: 1.5, inward: 0.12, back: 0.45, hold: 0.22, ease: 0.25 };
 /** [S] 535 Banshee curse (spec at RuntimeUnit.applyGhostCurse): dye colour, dye share and self-light; wisps: count, length and width (torso widths), ring radius, orbit rad/s, colour. */
 // [535b] look 535: on an armoured knight the dye barely showed and four small wisps were lost: brighter self-light, six bigger wisps
@@ -246,6 +248,12 @@ export class RuntimeUnit {
   private _staggerTimer = 0;
   // Hung on the Reaper's tendril till then (simulationSystem REAPER_IMPALE): limp, pinned by hangAt
   private _hungUntil = 0;
+  // Suspended in time (suspendInTime): until when, when it began, the spot he is held over and how high, and the shell drawn round him
+  private _suspendUntil = -Infinity;
+  private _suspendedAt = 0;
+  private _suspendBase: Vector3 | null = null;
+  private _suspendLift = 0;
+  private _timeShell: Mesh | null = null;
   private _crowdPressure = 0;
   private _balancePressure = 0;
   private _balanceDirection = new Vector3(0, 0, 1);
@@ -451,6 +459,8 @@ export class RuntimeUnit {
   get isToppled(): boolean { return !this._isDead && RuntimeUnit.timeNowSeconds() < this._toppledUntil; }
   /** Pinned by hangAt (the Reaper's tendril), alive or dead */
   get isHung(): boolean { return RuntimeUnit.timeNowSeconds() < this._hungUntil; }
+  /** Suspended in time by the Chronomancer (suspendInTime): held still in the air, out of his own fight */
+  get isSuspended(): boolean { return !this._isDead && RuntimeUnit.timeNowSeconds() < this._suspendUntil; }
   /** Drawn limp: toppled, down, blasted and still in the air, or hung (the animator's setLimp in update) */
   /** When his topple, down and recovery end (battle seconds; past when over), for measuring them against his ragdoll */
   get fallClock(): { toppledUntil: number; downedUntil: number; recoveringUntil: number } {
@@ -889,6 +899,68 @@ export class RuntimeUnit {
     if (this._isDead) return;
     this._toppledUntil = 0; this._downedUntil = 0; this._recoveringUntil = 0;
     this._balancePressure = 0; this._leanX = 0; this._leanZ = 0;
+  }
+
+  /**
+   * Suspended in time (the Chronomancer's time cubes, eye laser and dial): till `until` he hangs `lift` m over the spot he stood on, rising there
+   * over SUSPEND.rise s; gravity, his walk and his blows are stopped and his pose is held as it was. Damage still lands. When it ends he falls from
+   * there. While he is held, and for SUSPEND.immune s after he is let go, he cannot be suspended again: a fast caster cannot hold one man for good.
+   */
+  suspendInTime(until: number, lift: number, now: number): boolean {
+    if (this._isDead || this._isAnchoredActor) return false;
+    if (now < this._suspendUntil + SUSPEND.immune) return false;
+    this._suspendBase = this.body.root.position.clone();
+    this._suspendedAt = now;
+    this._suspendLift = lift;
+    this._suspendUntil = until;
+    this.stopMoving();
+    this._velocity.setAll(0);
+    return true;
+  }
+
+  private _holdSuspended(now: number): void {
+    const base = this._suspendBase ?? this.body.root.position;
+    const k = Math.min(1, (now - this._suspendedAt) / SUSPEND.rise), e = k * k * (3 - 2 * k);
+    this.body.root.position.set(base.x, base.y + this._suspendLift * e, base.z);
+    this._velocity.setAll(0);
+    this._movementVelocity.setAll(0);
+    this._grounded = false;
+    this._isMoving = false;
+    this._moveTarget = null;
+    this._updateTimeShell(now);
+  }
+
+  private _endSuspension(): void {
+    this._timeShell?.dispose(false, false);
+    this._timeShell = null;
+    this._suspendBase = null;
+    if (!this._isDead && this.body.root.position.y > 0.01) this._grounded = false;
+  }
+
+  /** A pale gold-white shell round him while he is held, faintly pulsing like a held breath */
+  private _updateTimeShell(now: number): void {
+    if (!this._timeShell) {
+      const scene = this.body.root.getScene();
+      const shell = MeshBuilder.CreateIcoSphere("timeSuspendShell", { radius: 1, subdivisions: 1 }, scene);
+      shell.material = getMaterialFactory().get("cloth",SUSPEND.color, { alpha: SUSPEND.alpha, emissive: SUSPEND.color.scale(SUSPEND.glow), roughness: 0.2 });
+      shell.isPickable = false;
+      shell.convertToFlatShadedMesh();
+      this._timeShell = shell;
+    }
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const part of this.body.allMeshes) {
+      if (part.isDisposed() || !part.isEnabled() || !part.isVisible) continue;
+      part.computeWorldMatrix(true);
+      const box = part.getBoundingInfo().boundingBox;
+      lo.minimizeInPlace(box.minimumWorld);
+      hi.maximizeInPlace(box.maximumWorld);
+    }
+    if (!Number.isFinite(lo.x)) { lo.copyFrom(this.body.root.position); hi.copyFrom(lo).addInPlaceFromFloats(0, 1.8, 0); }
+    const size = hi.subtract(lo), pulse = 1 + 0.04 * Math.sin((now - this._suspendedAt) * 6);
+    const r = Math.max(size.x, size.z, size.y * 0.5) * 0.62 * pulse;
+    this._timeShell.position.copyFrom(lo.add(hi).scale(0.5));
+    this._timeShell.scaling.set(r, size.y * 0.62 * pulse, r);
+    this._timeShell.rotation.y = (now - this._suspendedAt) * 0.6;
   }
 
   /** Let go off the tendril: he falls from where he hangs (a corpse's fall wakes its death physics). */
@@ -1429,6 +1501,12 @@ export class RuntimeUnit {
   }
 
   update(dt: number, now: number): void {
+    // Suspended in time: no gravity, no step, no swing, the pose frozen where it was (the animator does not run); the shell goes when it ends or he dies
+    if (this._timeShell && (this._isDead || now >= this._suspendUntil)) this._endSuspension();
+    if (!this._isDead && now < this._suspendUntil) {
+      this._holdSuspended(now);
+      return;
+    }
     this._tendBalloons(now);
     // a poisoned man slowly dies (POISON)
     if (this.isPoisoned && now >= this._poisonTickAt) {
@@ -1927,6 +2005,7 @@ export class RuntimeUnit {
     if (now < this._downedUntil) return false;
     if (now < this._kneelUntil) return false; // [S] 475 kneeling before the Pharaoh (KNEEL_POSE)
     if (now < this._fireworkUntil) return false; // [S] 475 spun up by the Wizard's spell (fireworkLaunch)
+    if (now < this._suspendUntil) return false; // suspended in time by the Chronomancer (suspendInTime)
     if (!this._grounded || this.position.y > 0.04) return false;
     if (channel === "attack" && now < this._attackInterruptedUntil) return false;
     if (channel === "attack" && now < this._recoveringUntil) return false;
@@ -3196,6 +3275,8 @@ export class RuntimeUnit {
     this._downedUntil = 0;
     this._recoveringUntil = 0;
     this._pendingBlastSprawlSeconds = 0;
+    this._suspendUntil = -Infinity;
+    this._endSuspension();
     this._collisionPushTotal = 0;
     this._collisionPushPeak = 0;
     this._collisionContactCount = 0;

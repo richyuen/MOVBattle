@@ -25,7 +25,8 @@ import { lassoRope } from "../units/wildWestDress";
 import { bearerReach } from "../units/legacyDress";
 import { monarchDemonForm } from "../units/evilDress";
 import { clamCritter } from "../units/secretDress";
-import { aegisField, aegisOrbits, chronoLights, chronoRingLit, paladinGiantHammer } from "./goodMagic";
+import { aegisField, aegisOrbits, chronoLights, chronoRig, chronoRingLit, paladinGiantHammer, type ChronoRig } from "./goodMagic";
+import { setDrawLift } from "../map/terrain";
 import { TEAM_COLORS } from "../data/factionColors";
 
 import type { HazardRegion } from "../map/hazards";
@@ -44,6 +45,19 @@ const ARTEMIS_SHAFT = { size: 2.8, half: 0.375, chest: 1 };
 const SHOGUN_DASH = { rise: 2.65, settle: 0.02 };
 // [S] 485 Shockwave Hammer (SimulationSystem._stepHammers): reach m, cooldown s, power x the mace blow, splash radius m, push, daze s, hinge angles rad, hang/fall/linger s
 const CHRONO_TRANSFORM = { settle: 0.2, drop: 1.45, tilt: 1.15, grow: 0.25, spin: 1.6, orbit: 0.9 };
+/*
+ * The Chronomancer (good.chronomancer, preset iconic_chronomancer), in two forms.
+ * First form: each attack throws a time cube from each fist (the eight cubes circling his hands); a cube that strikes its man directly (not his shield)
+ * suspends him in time for the unit's statusDurationSeconds (RuntimeUnit.suspendInTime: held .lift m up, frozen, out of the fight), and counts as one
+ * hit on the clock behind him. At .hits landed hits he transforms.
+ * The transformation: full health, the wings and the chest eye open, the cubes leave his hands, and he hovers .hover m (drawn only: setDrawLift; the
+ * battle keeps him on the ground, where he still walks and fights).
+ * Second form: his gauntlets never fire (their cooldown is infinite); his attack is the chest eye's laser, one beam per attack with the two cubes'
+ * damage, suspending the man as a cube does. Every .dialEvery s with an enemy within .dialRadius m the Chronomancer Dial bursts round him and every
+ * enemy in it is suspended .dialSuspend s. An enemy nearer than .keep m and he backs away, facing him.
+ * Suspension lift by weight: .lift / sqrt(mass), at most .lift and at least .minLift; vehicles and giants are held where they stand.
+ */
+const CHRONO = { hits: 8, lift: 0.55, minLift: 0.15, hover: 0.9, hoverRise: 0.6, dialEvery: 6, dialFirst: 1.5, dialRadius: 5, dialSuspend: 2, keep: 6, laserWidth: 0.7, cubeBack: 0.45 };
 const PALADIN_HAMMER = { reach: 7, cooldown: 8, power: 1.5, radius: 2.5, push: 5, daze: 1.2, raised: -0.35, down: 1.5, hang: 0.4, fall: 0.3, linger: 0.35 };
 
 export interface SpawnUnitOptions {
@@ -1218,6 +1232,7 @@ export class SimulationSystem {
     if (this.projectileSystem) this.projectileSystem.reelIn ??= this._reelIn;
     if (this.projectileSystem) this.projectileSystem.necroCurseHook ??= this._necroCurse;
     if (this.projectileSystem) this.projectileSystem.iceBurstHook ??= this._ullrIceBurst;
+    if (this.projectileSystem) this.projectileSystem.timeCubeHook ??= this._timeCubeHit;
     if (this._tossed.length > 0) this._stepTossedGuns(dt);
 
     for (const unit of this._units) {
@@ -1266,6 +1281,7 @@ export class SimulationSystem {
     this._aegisFields(now);
     if (this._hammers.length > 0) this._stepHammers(now);
     if (this._chrono.size > 0) this._stepChrono(now);
+    this._stepChronomancers(now);
     this._firstLunges(now);
     if (this._recovers.size > 0) this._slideRecovers(dt, now);
     if (this._clings.size > 0) this._holdClings(now);
@@ -3210,13 +3226,15 @@ export class SimulationSystem {
       // ...and the sarissa keeps his pike's distance (SARISSA_KEEP)
       const sarissaKeeps = unit.definition.id === "ancient.sarissa" && canMove && !slot && unit.animator.state !== AnimState.Attacking
         && distance < engageDistance * SARISSA_KEEP.near;
-      const backing = farmerBacks || sarissaKeeps;
+      // ...and the transformed Chronomancer keeps his distance (CHRONO.keep)
+      const chronoKeeps = this._chronos.get(unit)?.form === 2 && canMove && !slot && distance < CHRONO.keep;
+      const backing = farmerBacks || sarissaKeeps || chronoKeeps;
       if (backing) {
         const away = unit.position.subtract(enemy.position);
         away.y = 0;
         away.normalize();
         unit.moveTo(unit.position.add(away.scale(0.5)));
-        unit.setCohesionMoveMultiplier(sarissaKeeps ? SARISSA_KEEP.pace : FARMER_BACKSTEP.pace);
+        unit.setCohesionMoveMultiplier(sarissaKeeps ? SARISSA_KEEP.pace : chronoKeeps ? 1 : FARMER_BACKSTEP.pace);
         unit.holdHeading(Math.atan2(-away.x, -away.z));
         if (!this._backingOff.has(unit)) this._logAbility(unit, "backstep", now, enemy.position);
         this._backingOff.add(unit);
@@ -4193,13 +4211,19 @@ export class SimulationSystem {
 
     // [S] 485 Time Ninja Gauntlets (card Weapons: one Time Ninja Projectile from each gauntlet, 150 damage, range 15): a bolt leaves the
     // right wrist, then the left .25 s on; each flies straight to the man and strikes him alone (no dome)
+    // ...rebuilt as the Chronomancer's two forms (CHRONO): a time cube from each fist, or once transformed the chest eye's laser
     if (preset === "iconic_chronomancer" && this.projectileSystem) {
+      const st = this._chronoState(attacker, now);
+      if (st.form === 2) {
+        this._chronoLaser(attacker, target, damage * 2, knockback.scale(0.4), now);
+        return;
+      }
       [attacker.body.rightHand, attacker.body.leftHand].forEach((hand, k) => {
         worldMatrixChain(hand);
-        this.projectileSystem!.spawnProjectile("time_bolt", hand.getAbsolutePosition().clone(), target, damage, knockback.scale(0.4), 0, attacker.team, this._units, undefined, k * 0.25, { originLift: 0, targetLift: 1, arc: .03 });
+        this.projectileSystem!.spawnProjectile("time_cube", hand.getAbsolutePosition().clone(), target, damage, knockback.scale(0.4), 0, attacker.team, this._units, undefined, k * 0.25, { originLift: 0, targetLift: 1, arc: .03, timeCube: attacker });
+        st.cubeBackAt[1 - k] = now + k * 0.25 + CHRONO.cubeBack;
       });
-      this._logAbility(attacker, "cast_time_bolts", now, target.position);
-      if (!this._chrono.has(attacker)) this._chronoTransform(attacker, now);
+      this._logAbility(attacker, "cast_time_cubes", now, target.position);
       return;
     }
 
@@ -4773,6 +4797,8 @@ export class SimulationSystem {
     }
   }
   private _clearChrono(): void {
+    for (const [unit, st] of this._chronos) { st.rig.dispose(); setDrawLift(unit.body.root, 0); }
+    this._chronos.clear();
     for (const st of this._chrono.values()) {
       st.ring.position.copyFrom(st.home); st.ring.rotation.x = 0; st.ring.scaling.setAll(1); st.spin.rotation.z = 0;
       for (const [m, mat] of st.mats) { m.material = mat; m.getScene().getGlowLayerByName("glow")?.addExcludedMesh(m); }
@@ -4780,6 +4806,120 @@ export class SimulationSystem {
     }
     this._chrono.clear();
   }
+  /** Each Chronomancer's form, landed hits, clock and rig (CHRONO); built at his first step of the battle */
+  private _chronos = new Map<RuntimeUnit, { form: 1 | 2; hits: number; shown: number; at: number; ascendedAt: number; dialAt: number; cubeBackAt: number[]; rig: ChronoRig; oldSpin: TransformNode | null }>();
+  private _chronoState(unit: RuntimeUnit, now: number) {
+    let st = this._chronos.get(unit);
+    if (!st) {
+      const ring = unit.body.torso.getChildren().find((n) => n.name === "chronoBackRing") as TransformNode | undefined;
+      const oldShown = !!ring && ring.getChildMeshes(false).some((m) => m.layerMask !== 0 && m.isEnabled());
+      const oldSpin = oldShown ? (ring!.getChildren().find((n) => n.name === "chronoRingSpin") as TransformNode | undefined) ?? null : null;
+      st = { form: 1, hits: 0, shown: 0, at: now, ascendedAt: 0, dialAt: 0, cubeBackAt: [0, 0], rig: chronoRig(unit, oldShown), oldSpin };
+      this._chronos.set(unit, st);
+    }
+    return st;
+  }
+
+  /** A time cube struck its man (ProjectileSystem.timeCubeHook): he is suspended, and the hit goes on the thrower's clock */
+  private _timeCubeHit = (target: RuntimeUnit, from: RuntimeUnit): void => {
+    const now = this._now;
+    this._suspendInTime(from, target, from.definition.statusDurationSeconds ?? 3, now);
+    const st = this._chronos.get(from);
+    if (!st || st.form !== 1 || from.isDead) return;
+    st.hits = Math.min(CHRONO.hits, st.hits + 1);
+    if (st.hits >= CHRONO.hits) this._chronoAscend(from, st, now);
+  };
+
+  private _suspendInTime(from: RuntimeUnit, target: RuntimeUnit, seconds: number, now: number): void {
+    if (target.isDead || target.team === from.team || target.linkedParent || target.isAnchoredActor || target.isHung) return;
+    if (this._balloonLifts.has(target) || Array.from(this._balloonLifts.values()).some((lift) => lift.target === target)) return;
+    const size = target.definition.size;
+    const held = isVehicleUnit(target.definition.id) || size === "giant" || size === "colossal";
+    const lift = held ? 0 : Math.max(CHRONO.minLift, Math.min(CHRONO.lift, CHRONO.lift / Math.sqrt(Math.max(0.5, target.definition.mass))));
+    if (target.suspendInTime(now + seconds, lift, now)) this._logAbility(from, "time_suspend", now, target.position);
+  }
+
+  /** The eighth landed hit: full health, the second form's wings and eye, the hover, and the old look's ring transformation */
+  private _chronoAscend(unit: RuntimeUnit, st: { form: 1 | 2; ascendedAt: number; dialAt: number; rig: ChronoRig }, now: number): void {
+    st.form = 2;
+    st.ascendedAt = now;
+    st.dialAt = now + CHRONO.dialFirst;
+    unit.heal(unit.maxHealth);
+    for (const orbit of st.rig.orbits) orbit.setEnabled(false);
+    st.rig.wings.setEnabled(true);
+    st.rig.eye.setEnabled(true);
+    if (!this._chrono.has(unit)) this._chronoTransform(unit, now);
+    if (!this._chrono.has(unit)) this._logAbility(unit, "chrono_transform", now, unit.position);
+    this.visualEffects?.spawnSpellDome(unit.position.add(new Vector3(0, 1, 0)), 2.2, new Color3(1, 0.85, 0.45));
+  }
+
+  /** The second form's attack: a beam from the chest eye to the man's chest, the two cubes' damage, and he is suspended */
+  private _chronoLaser(unit: RuntimeUnit, target: RuntimeUnit, damage: number, knockback: Vector3, now: number): void {
+    const st = this._chronos.get(unit)!;
+    worldMatrixChain(st.rig.eye);
+    const from = st.rig.eye.getAbsolutePosition().clone();
+    from.y += this._chronoHover(st, now);
+    const to = this._chestOf(target);
+    this.visualEffects?.spawnSolarRay(from, to, CHRONO.laserWidth);
+    this._applyDirectOrSplash(target, damage, 0, unit.team, knockback);
+    this._suspendInTime(unit, target, unit.definition.statusDurationSeconds ?? 3, now);
+    if (this.hitLog.length >= 200) this.hitLog.shift();
+    const neck = this._neckOf(target);
+    worldMatrixChain(target.body.headTop);
+    const head = target.body.headTop.getAbsolutePosition();
+    this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+    this._logAbility(unit, "cast_eye_laser", now, target.position);
+  }
+
+  private _chronoHover(st: { form: 1 | 2; ascendedAt: number }, now: number): number {
+    if (st.form !== 2) return 0;
+    const k = Math.min(1, (now - st.ascendedAt) / CHRONO.hoverRise);
+    return CHRONO.hover * k * k * (3 - 2 * k);
+  }
+
+  /** Every step: each Chronomancer's rig follows his form and clock, his hover is drawn, and the Dial bursts when it is due */
+  private _stepChronomancers(now: number): void {
+    for (const unit of this._units) {
+      if (getBehaviorPreset(unit) !== "iconic_chronomancer") continue;
+      const st = this._chronoState(unit, now);
+      const dt = Math.max(0, now - st.at);
+      st.at = now;
+      if (unit.isDead) {
+        setDrawLift(unit.body.root, 0);
+        st.rig.wings.setEnabled(false);
+        st.rig.eye.setEnabled(false);
+        for (const orbit of st.rig.orbits) orbit.setEnabled(false);
+        continue;
+      }
+      // the clock's hand eases round to his landed hits; in the second form it turns on its own
+      st.shown += (st.hits / CHRONO.hits - st.shown) * Math.min(1, dt * 6);
+      const handAngle = st.form === 2 ? -(Math.PI * 2 + (now - st.ascendedAt) * 1.2) : -st.shown * Math.PI * 2;
+      if (st.rig.clockHand) st.rig.clockHand.rotation.z = handAngle;
+      if (st.oldSpin && st.form === 1) st.oldSpin.rotation.z = handAngle;
+      if (st.rig.clock && st.form === 2) {
+        const pulse = Math.max(0, 1 - (now - (st.dialAt - CHRONO.dialEvery)) / 0.5);
+        st.rig.clock.scaling.setAll(1.1 + 0.25 * pulse);
+      }
+      if (st.form === 1) {
+        st.rig.orbits.forEach((orbit, side) => {
+          orbit.rotation.y = now * 3 * (side ? 1 : -1);
+          st.rig.cubes[side][0].setEnabled(now >= st.cubeBackAt[side]);
+        });
+        continue;
+      }
+      setDrawLift(unit.body.root, this._chronoHover(st, now));
+      st.rig.wingHalves.forEach((half, side) => { half.rotation.y = (side ? -1 : 1) * (0.35 + 0.18 * Math.sin(now * 5)); });
+      if (now >= st.dialAt) {
+        const caught = this._units.filter((u) => !u.isDead && u.team !== unit.team && !u.linkedParent && Vector3.Distance(u.position, unit.position) <= CHRONO.dialRadius);
+        if (caught.length === 0) continue;
+        st.dialAt = now + CHRONO.dialEvery;
+        for (const u of caught) this._suspendInTime(unit, u, CHRONO.dialSuspend, now);
+        this.visualEffects?.spawnSpellDome(unit.position, CHRONO.dialRadius, new Color3(1, 0.85, 0.45));
+        this._logAbility(unit, "time_dial_blast", now, unit.position);
+      }
+    }
+  }
+
   private _aegisState = new WeakMap<RuntimeUnit, { field: TransformNode; health: number; recharge: number; orbits?: TransformNode }>();
 
   private _aegisFields(now: number): void {

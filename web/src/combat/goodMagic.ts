@@ -1,4 +1,4 @@
-import { Color3, FresnelParameters, MeshBuilder, StandardMaterial, TransformNode } from "@babylonjs/core";
+import { Color3, FresnelParameters, Mesh, MeshBuilder, StandardMaterial, TransformNode } from "@babylonjs/core";
 import { TEAM_COLORS } from "../data/factionColors";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 
@@ -100,4 +100,113 @@ export function chronoRingLit(scene: import("@babylonjs/core").Scene): StandardM
   const lit = new StandardMaterial("chronoRingLit", scene);
   lit.emissiveColor = new Color3(1.35, 1.1, .55); lit.disableLighting = true;
   return lit;
+}
+
+/*
+ * The Chronomancer's two forms (SimulationSystem CHRONO). Everything here is built at battle time and parented to his own nodes, so it is drawn over
+ * either art (a spawn-time mesh would be hidden with the old look under a redesign). Sizes are in his body's own units, from its metrics.
+ * - hand cubes: four small glowing cubes circling each fist (eight in all), his first-form weapon;
+ * - clock: a dial standing behind his shoulders whose single hand goes once round over his eight landed hits (drawn only where the old look's
+ *   back ring is hidden; under ?art=none that ring is the clock);
+ * - wings: two mosaic wings of coloured glass tiles, shown from the transformation;
+ * - eye: the hidden eye in his chest, opened at the transformation; the laser leaves it.
+ */
+export const CHRONO_LOOK = {
+  cube: .14, cubeOrbit: .24, cubesPerHand: 4,
+  dial: .27, dialBack: .32, rimC: new Color3(.95, .68, .25), faceC: new Color3(.85, .8, .65), faceAlpha: .14, handC: new Color3(.25, .2, .45),
+  tile: .3, wingRows: 5, wingTiles: [new Color3(.25, .85, 1.1), new Color3(1.2, .9, .3), new Color3(1.1, 1.1, 1.05), new Color3(.7, .35, 1.1)], wingAlpha: .82,
+  eye: .13, eyeC: new Color3(1.5, 1.3, .7), pupilC: new Color3(.1, .05, .2),
+};
+
+function chronoMat(scene: import("@babylonjs/core").Scene, name: string, c: Color3, alpha = 1): StandardMaterial {
+  const m = new StandardMaterial(name, scene);
+  m.emissiveColor = c; m.diffuseColor = Color3.Black(); m.specularColor = Color3.Black(); m.disableLighting = true; m.alpha = alpha;
+  if (alpha < 1) m.backFaceCulling = false;
+  return m;
+}
+
+export interface ChronoRig {
+  /** One circling node per fist (left, right), each with its cubes */
+  orbits: TransformNode[];
+  cubes: Mesh[][];
+  /** The dial behind his shoulders and its hand; null where the old look's ring stands in for it */
+  clock: TransformNode | null;
+  clockHand: TransformNode | null;
+  wings: TransformNode;
+  wingHalves: TransformNode[];
+  eye: Mesh;
+  dispose(): void;
+}
+
+export function chronoRig(unit: RuntimeUnit, oldRingShown: boolean): ChronoRig {
+  const L = CHRONO_LOOK, b = unit.body, scene = b.root.getScene(), m = b.metrics, H = m.headTopY;
+  const owned: TransformNode[] = [], mats: StandardMaterial[] = [];
+  const mat = (name: string, c: Color3, alpha = 1): StandardMaterial => { const x = chronoMat(scene, name, c, alpha); mats.push(x); return x; };
+  const white = mat("chronoCubeWhite", new Color3(1.5, 1.45, 1.25)), gold = mat("chronoCubeGold", new Color3(1.3, .95, .4));
+
+  const orbits: TransformNode[] = [], cubes: Mesh[][] = [];
+  for (const hand of [b.leftHand, b.rightHand]) {
+    const orbit = new TransformNode("chronoHandOrbit", scene); orbit.parent = hand; owned.push(orbit);
+    const row: Mesh[] = [];
+    for (let k = 0; k < L.cubesPerHand; k++) {
+      const a = k * Math.PI * 2 / L.cubesPerHand;
+      const cube = MeshBuilder.CreateBox("chronoHandCube", { size: L.cube }, scene);
+      cube.parent = orbit; cube.position.set(Math.sin(a) * L.cubeOrbit, (k % 2 ? .05 : -.05), Math.cos(a) * L.cubeOrbit);
+      cube.rotation.set(k * .8, k * .5, 0); cube.material = k % 2 ? gold : white; cube.isPickable = false;
+      row.push(cube);
+    }
+    orbits.push(orbit); cubes.push(row);
+  }
+
+  let clock: TransformNode | null = null, clockHand: TransformNode | null = null;
+  if (!oldRingShown) {
+    const R = H * L.dial;
+    clock = new TransformNode("chronoClock", scene); clock.parent = b.root; owned.push(clock);
+    clock.position.set(0, H * .78, -H * L.dialBack * .5 - R * .15);
+    const rim = MeshBuilder.CreateTorus("chronoClockRim", { diameter: R * 2, thickness: R * .09, tessellation: 32 }, scene);
+    rim.parent = clock; rim.rotation.x = Math.PI / 2; rim.material = mat("chronoClockRimMat", L.rimC);
+    const face = MeshBuilder.CreateDisc("chronoClockFace", { radius: R * .96, tessellation: 32, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    face.parent = clock; face.material = mat("chronoClockFaceMat", L.faceC, L.faceAlpha);
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, tick = MeshBuilder.CreateBox("chronoClockTick", { width: R * .06, height: R * .2, depth: R * .04 }, scene);
+      tick.parent = clock; tick.position.set(Math.sin(a) * R * .8, Math.cos(a) * R * .8, -.01); tick.rotation.z = -a; tick.material = rim.material;
+    }
+    clockHand = new TransformNode("chronoClockHand", scene); clockHand.parent = clock;
+    const needle = MeshBuilder.CreateBox("chronoClockNeedle", { width: R * .07, height: R * .78, depth: R * .04 }, scene);
+    needle.parent = clockHand; needle.position.set(0, R * .39, -.02); needle.material = mat("chronoClockHandMat", L.handC);
+    for (const n of [rim, face, needle]) n.isPickable = false;
+    // kept out of the glow: lit, a dial this size blooms into a white disc over the whole man
+    for (const n of clock.getChildMeshes(false)) scene.getGlowLayerByName("glow")?.addExcludedMesh(n as Mesh);
+  }
+
+  // Mosaic wings: rows of glass tiles, shorter toward the bottom, swept up and back
+  const wings = new TransformNode("chronoWings", scene); wings.parent = b.root; owned.push(wings);
+  wings.position.set(0, H * .8, -H * .2);
+  const tileMats = L.wingTiles.map((c, i) => mat("chronoWingTile" + i, c, L.wingAlpha));
+  const wingHalves: TransformNode[] = [];
+  for (const side of [-1, 1]) {
+    const half = new TransformNode("chronoWing", scene); half.parent = wings; half.position.x = side * H * .1; wingHalves.push(half);
+    for (let r = 0; r < L.wingRows; r++) {
+      for (let c = 0; c < L.wingRows + 1 - r; c++) {
+        const tile = MeshBuilder.CreatePlane("chronoWingTile", { size: L.tile * H / 1.8 * .92, sideOrientation: Mesh.DOUBLESIDE }, scene);
+        const step = L.tile * H / 1.8;
+        tile.parent = half; tile.position.set(side * (step * .6 + c * step), step * (1.2 - r) + c * step * .32, 0);
+        tile.rotation.z = side * (.15 + c * .06); tile.material = tileMats[(r + c * 3 + (side > 0 ? 1 : 0)) % tileMats.length]; tile.isPickable = false;
+      }
+    }
+  }
+  wings.setEnabled(false);
+
+  // The chest eye: a glowing almond with a dark pupil, closed (hidden) until he transforms
+  const eye = MeshBuilder.CreateSphere("chronoEye", { diameter: L.eye * H / 1.8 * 2, segments: 10 }, scene);
+  eye.parent = b.root; eye.position.set(0, H * .6, H * .13); eye.scaling.set(1.5, .8, .45); eye.material = mat("chronoEyeMat", L.eyeC); eye.isPickable = false;
+  const pupil = MeshBuilder.CreateSphere("chronoPupil", { diameter: L.eye * H / 1.8 * .8, segments: 8 }, scene);
+  pupil.parent = eye; pupil.position.z = L.eye * H / 1.8 * .9; pupil.material = mat("chronoPupilMat", L.pupilC); pupil.isPickable = false;
+  owned.push(eye);
+  eye.setEnabled(false);
+
+  return {
+    orbits, cubes, clock, clockHand, wings, wingHalves, eye,
+    dispose: () => { for (const n of owned) n.dispose(false, false); for (const x of mats) x.dispose(); },
+  };
 }

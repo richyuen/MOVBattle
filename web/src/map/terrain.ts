@@ -18,6 +18,16 @@ export function groundHeightAt(x: number, z: number): number {
   return active ? active(x, z) : 0;
 }
 
+/**
+ * A drawn-only rise for one root node (the transformed Chronomancer's hover), added to the ground height in the same lift: the simulation keeps him
+ * on the ground (where he may still walk and fight), only the picture floats. 0 or a disposed node drops it.
+ */
+const drawLifts = new Map<TransformNode, number>();
+export function setDrawLift(node: TransformNode, dy: number): void {
+  if (dy === 0 || node.isDisposed()) drawLifts.delete(node);
+  else drawLifts.set(node, dy);
+}
+
 /** Called by the map loader: the new map's height field, or null for a flat map. */
 export function setActiveHeightField(field: HeightField | null): void {
   active = field;
@@ -35,16 +45,18 @@ export function installTerrainLift(scene: Scene): void {
   const liftedEmitters: Array<{ emitter: Vector3; dy: number }> = [];
   // After every other before-render observer (the game registers its own earlier): the simulation has finished its step by now
   scene.onBeforeRenderObservable.add(() => {
-    if (!active) return;
+    for (const node of drawLifts.keys()) if (node.isDisposed()) drawLifts.delete(node);
+    if (!active && drawLifts.size === 0) return;
     for (const node of scene.rootNodes) {
       if (staticNodes.has(node) || node instanceof Camera || node instanceof Light || !(node instanceof TransformNode)) continue;
       if (!node.isEnabled()) continue;
       const p = node.position;
-      const dy = active(p.x, p.z);
+      const dy = (active ? active(p.x, p.z) : 0) + (drawLifts.get(node) ?? 0);
       if (dy === 0) continue;
       p.y += dy;
       lifted.push({ node, dy });
     }
+    if (!active) return;
     for (const ps of scene.particleSystems) {
       if (!(ps instanceof ParticleSystem) || !(ps.emitter instanceof Vector3)) continue;
       const dy = active(ps.emitter.x, ps.emitter.z);

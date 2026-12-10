@@ -40,7 +40,7 @@ const STORAGE_KEY = "movbattle.muted";
 
 const GUN_SHAPES = new Set<ProjectileShape>(["gatling_bullet"]);
 const BIG_SHAPES = new Set<ProjectileShape>(["cannonball", "davinci_ball", "shell", "bomb", "barrel", "pumpkin", "stone", "rocket_arrow", "firework"]);
-const MAGIC_SHAPES = new Set<ProjectileShape>(["time_bolt", "radiant_glaive", "arbiter_light", "aegis_orb", "fireball", "spirit_fire", "wizard_spell", "necro_skull", "mushroom_spell"]);
+const MAGIC_SHAPES = new Set<ProjectileShape>(["time_bolt", "time_cube", "radiant_glaive", "arbiter_light", "aegis_orb", "fireball", "spirit_fire", "wizard_spell", "necro_skull", "mushroom_spell"]);
 const THROWN_SHAPES = new Set<ProjectileShape>(["sword", "shuriken", "leaves", "crow", "harpoon", "spear"]);
 
 export class SoundEffects {

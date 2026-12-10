@@ -102,7 +102,7 @@ function smoothStone(scene: Scene): Mesh {
   return stone;
 }
 
-export type ProjectileShape = "time_bolt" | "radiant_glaive" | "arbiter_light" | "aegis_orb" | "small_arrow" | "blowdart" | "arrow" | "bolt" | "gatling_bullet" | "spear" | "harpoon" | "bomb" | "stone" | "firework" | "shuriken" | "rocket_arrow" | "crow" | "fireball" | "leaves" | "sword" | "shell" | "cannonball" | "davinci_ball" | "pumpkin" | "spirit_fire" | "barrel" | "wizard_spell" | "necro_skull" | "mushroom_spell";
+export type ProjectileShape = "time_bolt" | "time_cube" | "radiant_glaive" | "arbiter_light" | "aegis_orb" | "small_arrow" | "blowdart" | "arrow" | "bolt" | "gatling_bullet" | "spear" | "harpoon" | "bomb" | "stone" | "firework" | "shuriken" | "rocket_arrow" | "crow" | "fireball" | "leaves" | "sword" | "shell" | "cannonball" | "davinci_ball" | "pumpkin" | "spirit_fire" | "barrel" | "wizard_spell" | "necro_skull" | "mushroom_spell";
 
 interface ActiveProjectile {
   mesh: TransformNode;
@@ -112,6 +112,8 @@ interface ActiveProjectile {
   iceBurst?: { radius: number; from: RuntimeUnit };
   /** A balloon arrow: its shooter's unit id (ProjectileSpawnOptions.balloons). */
   balloons?: string;
+  /** A Chronomancer time cube: who threw it (ProjectileSpawnOptions.timeCube; timeCubeHook). */
+  timeCube?: RuntimeUnit;
   /** A Fire Arrow: the man it strikes is set alight (RuntimeUnit.applyBurn). */
   fireArrow?: boolean;
   /** [S] 519 A love arrow: the man it strikes goes lovestruck (RuntimeUnit.applyLove). */
@@ -285,6 +287,8 @@ interface ProjectileSpawnOptions {
   suck?: string;
   /** Seconds of flight in place of the shape's own speed (a slow lob). */
   flight?: number;
+  /** A Chronomancer time cube, carrying its thrower: the man it strikes is suspended in time and the hit counts toward his transformation (timeCubeHook). */
+  timeCube?: RuntimeUnit;
 }
 
 interface MuzzleFlashOptions {
@@ -521,6 +525,7 @@ export class ProjectileSystem {
       case "arbiter_light": speed = 18; arcHeight = dist*.16; break;
       case "radiant_glaive": speed = 25; arcHeight = dist*.05; break;
       case "time_bolt": speed = 22; arcHeight = dist*.03; break;
+      case "time_cube": speed = 22; arcHeight = dist*.03; break;
       case "arrow":   speed = 35; arcHeight = dist * 0.08; break;
       case "small_arrow": speed = 35; arcHeight = dist * 0.08; break;
       case "blowdart": speed = 32; arcHeight = dist * 0.04; break;
@@ -643,6 +648,7 @@ export class ProjectileSystem {
       loose: options.at ? true : undefined,
       tumble: held ? options.tumble : undefined,
       iceBurst: options.iceBurst,
+      timeCube: options.timeCube,
       lineLaunch: options.lineLaunch,
     });
     const spawned = this._active[this._active.length - 1];
@@ -690,6 +696,8 @@ export class ProjectileSystem {
   necroCurseHook: ((target: RuntimeUnit, team: number) => void) | null = null;
   /** [S] 542 An ice-burst missile landed (ActiveProjectile.iceBurst): the simulation freezes the enemies round it and draws the burst. */
   iceBurstHook: ((at: Vector3, radius: number, from: RuntimeUnit) => void) | null = null;
+  /** A time cube struck its man directly (not on a shield): the simulation suspends him and counts the hit for the thrower. */
+  timeCubeHook: ((target: RuntimeUnit, from: RuntimeUnit) => void) | null = null;
   /** Set by the simulation: a snake archer's snake has come down at `at` (on its man or the ground), flown from `from`; it goes on as a live snake there. */
   snakeLand: ((at: Vector3, from: Vector3, team: number) => void) | null = null;
   /** Set by the simulation: a harpoon on its rope has struck `target`; the shooter (the gun whose muzzle is `tether`) reels him in. Returns how long the
@@ -886,6 +894,7 @@ export class ProjectileSystem {
         }
       }
 
+      if (p.shape === "time_cube") { const spin = p.mesh.getChildren().find((c) => c.name === "timeCubeSpin") as TransformNode | undefined; if (spin) { spin.rotation.x += dt * 9; spin.rotation.y += dt * 6; } }
       if (p.shape === "time_bolt") { const face = p.mesh.getChildren().find((c) => c.name === "timeBoltFace") as TransformNode | undefined; if (face) face.rotation.z += dt * 14; }
       if (p.shape === "radiant_glaive") { const spin = p.mesh.getChildren().find((c) => c.name === "glaiveSpin") as TransformNode | undefined; if (spin) spin.rotation.y += dt * 22; }
       // [S] 541 a thrown held prop that tumbles (Ullr's axe): the copy turns end over end about the root's sideways axis
@@ -1259,6 +1268,7 @@ export class ProjectileSystem {
         const blocked = p.part === "shield";
         if (blocked) this.abilityHook?.(p.target.definition.id, "shield_block", p.target.position, "shield");
         const delta = p.target.applyDamage(blocked ? p.damage * (1 - shieldBlockOf(p.target)) : p.damage, p.knockback);
+        if (p.timeCube && !blocked) this.timeCubeHook?.(p.target, p.timeCube);
         // A thrown spear launches the man it sticks in (LAUNCH.throw): thrown back off his feet from where it was thrown, not merely nudged
         const launch = LAUNCH[p.shape];
         if (launch?.throw && !p.target.isDead) p.target.staggerFromBlow(p.origin, launch.throw);
@@ -2021,6 +2031,16 @@ export class ProjectileSystem {
           const hand = MeshBuilder.CreateBox("timeBoltHand", { width: .03, height: len, depth: .05 }, this._scene);
           hand.parent = face; hand.rotation.z = ang; hand.position.set(-Math.sin(ang) * len / 2, Math.cos(ang) * len / 2, 0); hand.material = ink;
         }
+        break;
+      }
+      case "time_cube": {
+        // The Chronomancer's time cube: a small white-hot cube inside a larger pale-gold glass one, tumbling on two axes as it flies
+        const spin = new TransformNode("timeCubeSpin", this._scene); spin.parent = root;
+        const coreC = new Color3(1.6, 1.55, 1.3), glassC = new Color3(1.3, 1.0, .45);
+        const core = MeshBuilder.CreateBox("timeCubeCore", { size: .16 }, this._scene);
+        core.parent = spin; core.material = getMaterialFactory().get("unlit", coreC, { emissive: coreC });
+        const glass = MeshBuilder.CreateBox("timeCubeGlass", { size: .3 }, this._scene);
+        glass.parent = spin; glass.material = getMaterialFactory().get("unlit", glassC, { emissive: glassC, alpha: .45 });
         break;
       }
       case "radiant_glaive": {
