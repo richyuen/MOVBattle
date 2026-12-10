@@ -368,6 +368,8 @@ export class ProjectileSystem {
   private _litter: { mesh: TransformNode; owner: RuntimeUnit | null }[] = [];
   private _matCache = new Map<string, PBRMetallicRoughnessMaterial>();
   onShake?: (intensity: number) => void;
+  /** Sound hook: a missile leaves its thrower (spawnProjectile) or a pistol fires (spawnPistolShot). */
+  onLaunch?: (shape: ProjectileShape | "pistol", origin: Vector3) => void;
   visualEffects?: VisualEffects;
   impactPresentation?: ImpactPresentation;
 
@@ -508,6 +510,7 @@ export class ProjectileSystem {
   ): void {
     const targetPos = (options.at ?? target.position).clone();
     const launchOrigin = originOffset ? origin.add(originOffset) : origin;
+    this.onLaunch?.(shape, launchOrigin);
     const dist = Vector3.Distance(launchOrigin, targetPos);
 
     // Speed and arc vary by projectile type
@@ -707,6 +710,7 @@ export class ProjectileSystem {
    */
   spawnPistolShot(muzzles: Vector3[], to: Vector3, blast = 1): void {
     const S = PISTOL_SHOT;
+    if (muzzles.length > 0) this.onLaunch?.("pistol", muzzles[0]);
     for (const at of muzzles) {
       const dir = to.subtract(at);
       const dist = dir.length();
