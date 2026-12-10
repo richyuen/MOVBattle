@@ -623,3 +623,26 @@ The user signed off `full` under the wood art, and saw a lot of clipping under `
 - **The plan's limit (200 humanoids at 60 fps on desktop) does not hold here under `off` either.** The step is about 100 ms headless, and in
   the desktop app's own browser on this laptop (Intel UHD graphics) 200 wood men drew 0.7 frames a second under `off`. The limit needs a
   desktop to measure on; on this machine physics is not what decides it.
+
+### The finer balance run (2026-12-10)
+
+`loop/scripts/physics-4e/balance-sweep.mjs` with `OPP=tribal.clubber,medieval.knight,medieval.archer,viking.berserker,ancient.hoplite,dynasty.samurai SIDES=2`:
+every one of the 139 units (Custom left out) in 12 cost-matched fights, six opponents from both sides, each fight seeded by its pairing,
+under `off` and `full` (wood art). One fight is about 8 points.
+- **Mean shift: -0.3 points.** 82 units win the same number of fights; 33 move by one fight, 18 by two, 6 by three or four.
+- **Moves of one or two fights go both ways about evenly** (16 up and 17 down by one, 5 up and 14 down by two) and are taken as the noise of
+  seeded fights that a small change tips.
+- **Moves of three or four fights (25 points or more):**
+
+  | unit | wins off → full |
+  |---|---|
+  | `medieval.knight` | 5 → 9 |
+  | `ancient.shield_bearer` | 0 → 4 |
+  | `secret.mace_spinner` | 7 → 11 |
+  | `tribal.protector` | 3 → 7 |
+  | `secret.sensei` | 2 → 5 |
+  | `evil.exiled_sentinel` | 5 → 2 |
+
+  The four-fight run flagged the mace spinner (+2 of 4) and had the shield units up one each, so those are consistent. The shield units'
+  gain fits what `full` does on purpose: blows and missiles land on parts and a shield takes them (`SHIELD_BLOCK`), and a braced wall shares
+  a push. No knob is changed until the user has seen this list.
