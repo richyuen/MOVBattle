@@ -71,11 +71,14 @@ export class HealthBars {
     bg.material = this._background();
     const fill = MeshBuilder.CreatePlane("hpfill", { width, height: BAR_HEIGHT }, this._scene);
     fill.material = this._fill(unit.team);
+    // One object: the backing faces the camera and the fill rides on it, so the fill's offset (RuntimeUnit sets position.x as health drops) runs
+    // along the bar; two planes each facing the camera on their own measured it along the unit's facing, and the fill slid off when he turned
+    bg.parent = unit.body.root;
+    bg.position.y = y;
+    bg.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    fill.parent = bg;
     fill.position.z = -0.002;
     for (const [mesh, group] of [[bg, 1], [fill, 2]] as const) {
-      mesh.parent = unit.body.root;
-      mesh.position.y = y;
-      mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
       mesh.isPickable = false;
       mesh.renderingGroupId = group;
     }
