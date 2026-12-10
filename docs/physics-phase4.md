@@ -646,3 +646,23 @@ under `off` and `full` (wood art). One fight is about 8 points.
   The four-fight run flagged the mace spinner (+2 of 4) and had the shield units up one each, so those are consistent. The shield units'
   gain fits what `full` does on purpose: blows and missiles land on parts and a shield takes them (`SHIELD_BLOCK`), and a braced wall shares
   a push. No knob is changed until the user has seen this list.
+
+### Balance after the finer run (2026-12-10)
+
+The user agreed to trim the Mace Spinner and to look into the Sensei and the Exiled Sentinel first. Each unit's 12 fights were run again on
+their own (`loop/scripts/physics-4e/unit-fights.mjs`, one line a fight) under `off`, `hits`, `ragdoll` and `full`.
+- **The sweep's per-unit numbers carry what ran before them on the page.** A unit run alone repeats exactly (the Mace Spinner under `full`:
+  10 wins, margin 5.72, twice), but run after another unit it won 9, and in the sweep 11; the Sensei under `off` won 4 alone against 2 in
+  the sweep. Each fight is seeded, but the page's state (ids, fitted shapes, clocks) is not reset between units. So a sweep move of two or
+  three fights can be this alone; the health margin is the steadier measure.
+- **Mace Spinner: trimmed.** Alone it wins 7 under `off` and 10 under `full` (margin 3.65 → 5.72), every way it was run. It comes from the
+  `full`-only layers (under `hits` and `ragdoll` it wins 6): its fights against the berserker and the samurai turn from close losses into
+  clear wins. `damageMultiplier` 0.1 → 0.08 (`rosterManifest.ts`, noted on the row): 8 wins under `full`, margin 4.13. At 0.09 it still won
+  10. This is a hand change against the wiki ratio the stats script sets; a `stats.mjs` rerun would put it back. No scenario or campaign
+  stage uses the unit.
+- **Sensei: left.** Alone it wins 4 under `off` and 4 under `full`; the sweep's 2 → 5 was the page's history. Its single matchups do swing
+  with part hits (against the knight it loses under `off` and wins under `hits` and `full`; against the berserker and the hoplite the
+  reverse), and they cancel.
+- **Exiled Sentinel: left, a change from part hits.** Alone: 4 wins under `off`, 2 under `hits` and `ragdoll`, 3 under `full` (margin
+  -1.30 → -3.18). It is the `hits` layer, where blows land on parts and a shield takes them: its even fights with the hoplite turn into
+  losses, and it loses wider to the clubber. That is the mechanic working rather than a fault in it.
