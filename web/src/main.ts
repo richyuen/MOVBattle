@@ -54,6 +54,7 @@ import { balance } from "./physics/balance";
 import { impact } from "./physics/impact";
 import { seededRandom, withOwnRandom } from "./physics/random";
 import { SoundEffects } from "./audio/sfx";
+import { HealthBars } from "./ui/healthBars";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -136,6 +137,7 @@ const titleIntroEl = document.getElementById("titleIntro");
 const bodyEl = document.body;
 const btnCampaignEl = document.getElementById("btnCampaign") as HTMLButtonElement | null;
 const btnUnlimitedEl = document.getElementById("btnUnlimited") as HTMLButtonElement | null;
+const btnHealthBarsEl = document.getElementById("btnHealthBars") as HTMLButtonElement | null;
 const mapNameEl = document.getElementById("mapName") as HTMLButtonElement | null;
 const mapOverlayEl = document.getElementById("mapOverlay")!;
 const mapPickerGridEl = document.getElementById("mapPickerGrid")!;
@@ -423,6 +425,8 @@ projectileSystem.onShake = (intensity) => {
 const sfx = new SoundEffects(scene);
 sfx.massOf = (id) => getUnit(id)?.mass ?? 1;
 projectileSystem.onLaunch = (shape, origin) => sfx.launch(shape, origin);
+// Optional health bars (ui/healthBars.ts): a player setting, built and shown from the render loop only
+const healthBars = new HealthBars(scene);
 projectileSystem.visualEffects = visualEffects;
 projectileSystem.impactPresentation = impactPresentation;
 const unitFactory = new UnitFactory(scene);
@@ -1194,6 +1198,16 @@ updateSelectedUnitDisplay();
 updateCampaignStatusDisplay();
 unitSearchEl.addEventListener("input", () => populateUnitGrid());
 btnCampaignEl?.addEventListener("click", () => toggleCampaignOverlay(true));
+function setHealthBarsShown(shown: boolean): void {
+  healthBars.setEnabled(shown);
+  if (btnHealthBarsEl) {
+    btnHealthBarsEl.textContent = shown ? "HP Bars: On" : "HP Bars: Off";
+    btnHealthBarsEl.classList.toggle("active", shown);
+  }
+}
+setHealthBarsShown(healthBars.enabled);
+btnHealthBarsEl?.addEventListener("click", () => setHealthBarsShown(!healthBars.enabled));
+
 btnUnlimitedEl?.addEventListener("click", () => {
   if (!campaignSession) {
     showStatus("Load a campaign scenario first.");
@@ -3895,6 +3909,11 @@ window.addEventListener("keydown", (e) => {
     case "KeyB":
       selectRelativeUnit(-1);
       break;
+    case "KeyH":
+      if (isTextEntryTarget(e.target)) return;
+      setHealthBarsShown(!healthBars.enabled);
+      showStatus(healthBars.enabled ? "Health bars on (H)" : "Health bars off (H)");
+      break;
     case "KeyM":
       if (isTextEntryTarget(e.target)) return;
       showStatus(sfx.toggleMuted() ? "Sound off (M)" : "Sound on (M)");
@@ -3916,6 +3935,7 @@ window.addEventListener("blur", () => {
 const gameApi = {
   get sfxStats() { return sfx.stats; },
   setMuted: (muted: boolean) => sfx.setMuted(muted),
+  setHealthBarsShown,
   /** Plays a battle-end sting on its own, to hear one without fighting for it (a draw is rare). */
   previewResultSound: (kind: "victory" | "defeat" | "draw") => sfx.result(kind),
   startBattle,
@@ -4394,6 +4414,7 @@ engine.runRenderLoop(() => {
     sfx.live = false;
   }
   if (stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result) sfx.pollBattle(simulation);
+  healthBars.sync(simulation.units);
   scene.render();
 });
 
