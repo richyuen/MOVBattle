@@ -102,7 +102,7 @@ function smoothStone(scene: Scene): Mesh {
   return stone;
 }
 
-export type ProjectileShape = "time_bolt" | "time_cube" | "radiant_glaive" | "arbiter_light" | "aegis_orb" | "small_arrow" | "blowdart" | "arrow" | "bolt" | "gatling_bullet" | "spear" | "harpoon" | "bomb" | "stone" | "firework" | "shuriken" | "rocket_arrow" | "crow" | "fireball" | "leaves" | "sword" | "shell" | "cannonball" | "davinci_ball" | "pumpkin" | "spirit_fire" | "barrel" | "wizard_spell" | "necro_skull" | "mushroom_spell";
+export type ProjectileShape = "time_bolt" | "time_cube" | "radiant_glaive" | "arbiter_light" | "aegis_orb" | "small_arrow" | "blowdart" | "arrow" | "bolt" | "gatling_bullet" | "spear" | "harpoon" | "bomb" | "stone" | "firework" | "shuriken" | "rocket_arrow" | "crow" | "fireball" | "leaves" | "sword" | "shell" | "cannonball" | "davinci_ball" | "pumpkin" | "spirit_fire" | "barrel" | "wizard_spell" | "necro_skull" | "mushroom_spell" | "dark_bolt";
 
 interface ActiveProjectile {
   mesh: TransformNode;
@@ -322,6 +322,8 @@ const WIZARD_SPELL = { heart: new Color3(0.95, 0.97, 1), shell: new Color3(0.42,
 // [S] 475 the Wizard's firework (spec at ProjectileSystem._fireworkLaunch): launch m/s, spin rad/s, tip rad, burst after s, burst m over his root
 const WIZARD_FIREWORK = { up: 6.5, spin: 16, tip: 0.5, delay: 0.75, over: 0.9 };
 const SPIRIT_FIRE = { heart: new Color3(0.85, 1, 1), shell: new Color3(0.1, 0.85, 1), size: 1.15 };
+/** The Dark Peasant's dark bolt (combat/darkPeasant.ts DARK_KIT.stream): the fireball's build, a violet heart in a near-black shell */
+const DARK_BOLT = { heart: new Color3(0.75, 0.35, 1), shell: new Color3(0.12, 0.03, 0.2), size: 0.9 };
 // [S] 530 the Necromancer Skull (spec at its build): .size m skull, .tail m flame, card speed 25
 const NECRO_SKULL = { size: 0.34, tail: 0.7, speed: 25, arc: 0.06, bone: new Color3(0.95, 0.9, 0.75), hole: new Color3(0.04, 0.03, 0.05), flame: new Color3(0.35, 0.75, 1.3) };
 // [S] 534 the Witch's mushroom spell (spec at its build): .cap m across, .speed m/s, .arc of the distance, colours
@@ -546,6 +548,7 @@ export class ProjectileSystem {
       case "fireball": speed = 20; arcHeight = dist * 0.1; break;
       case "wizard_spell": speed = 18; arcHeight = dist * 0.08; break;
       case "spirit_fire": speed = 20; arcHeight = dist * 0.1; break;
+      case "dark_bolt": speed = 26; arcHeight = dist * 0.04; break;
       case "necro_skull": speed = NECRO_SKULL.speed; arcHeight = dist * NECRO_SKULL.arc; break;
       case "mushroom_spell": speed = MUSHROOM_SPELL.speed; arcHeight = dist * MUSHROOM_SPELL.arc; break;
       case "leaves": speed = 12; arcHeight = dist * 0.12; break;
@@ -601,6 +604,9 @@ export class ProjectileSystem {
           break;
         case "spirit_fire":
           trailSystem = createTrail(this._scene, trailMesh, SPIRIT_FIRE.shell, 10);
+          break;
+        case "dark_bolt":
+          trailSystem = createTrail(this._scene, trailMesh, DARK_BOLT.heart, 12);
           break;
         case "necro_skull":
           trailSystem = createTrail(this._scene, trailMesh, NECRO_SKULL.flame, 14);
@@ -694,6 +700,8 @@ export class ProjectileSystem {
   partHits: PartHits | null = null;
   /** [S] 535 a Necromancer skull struck this man (SimulationSystem._necroCurse) */
   necroCurseHook: ((target: RuntimeUnit, team: number) => void) | null = null;
+  /** A guard that can take a missile in flight (the Dark Peasant's hands): given where it is now and what it is, true if it was taken there. */
+  guardHook: ((at: Vector3, shape: ProjectileShape, team: number, origin: Vector3, damage: number, splash: number, knockback: Vector3) => boolean) | null = null;
   /** [S] 542 An ice-burst missile landed (ActiveProjectile.iceBurst): the simulation freezes the enemies round it and draws the burst. */
   iceBurstHook: ((at: Vector3, radius: number, from: RuntimeUnit) => void) | null = null;
   /** A time cube struck its man directly (not on a shield): the simulation suspends him and counts the hit for the thrower. */
@@ -927,6 +935,15 @@ export class ProjectileSystem {
             wing.rotation.z = side * (FLYING_CROW.lift + flapAngle);
           }
         }
+      }
+
+      // A guard in its way takes it (the Dark Peasant's hands, combat/darkPeasant.ts): it goes no further and does nothing where it was going
+      if (this.guardHook && t > 0.05 && this.guardHook(p.mesh.position, p.shape, p.attackerTeam, p.origin, p.damage, p.splashRadius, p.knockback)) {
+        if (p.trailSystem) { p.trailSystem.stop(); p.trailSystem.dispose(false); }
+        p.rope?.dispose();
+        p.mesh.dispose();
+        this._active.splice(i, 1);
+        continue;
       }
 
       // Collision-based early hit detection (check against enemy collision spheres)
@@ -2123,12 +2140,14 @@ export class ProjectileSystem {
         for (const m of [...parts, aura, tail]) glowLayer?.addExcludedMesh(m);
         break;
       }
+      case "dark_bolt":
       case "spirit_fire":
       case "fireball": {
         // [S] 434 "spirit_fire": the Candlehead's Candle Fire (audit 434 candlehead c.1: "two dark javelin shafts with blue points - TABS: cyan
         // spirit-fire ball thrown from the hand candle"; spooky.candlehead.jpg): the fireball's build in SPIRIT_FIRE's pale-cyan heart and cyan shell
-        const spirit = shape === "spirit_fire";
-        const HEART = spirit ? SPIRIT_FIRE.heart : FIREBALL_HEART, SHELL = spirit ? SPIRIT_FIRE.shell : FIREBALL_SHELL, WIDE = FIREBALL_WIDE * (spirit ? SPIRIT_FIRE.size : 1);
+        const spirit = shape === "spirit_fire", dark = shape === "dark_bolt";
+        const HEART = dark ? DARK_BOLT.heart : spirit ? SPIRIT_FIRE.heart : FIREBALL_HEART, SHELL = dark ? DARK_BOLT.shell : spirit ? SPIRIT_FIRE.shell : FIREBALL_SHELL;
+        const WIDE = FIREBALL_WIDE * (dark ? DARK_BOLT.size : spirit ? SPIRIT_FIRE.size : 1);
         // A wizard's fireball (units/legacy.wizard): fire in no team's colour, a self-lit faceted ball, a white-yellow heart inside an orange shell, with a
         // short tapering flame behind it on the line of flight, big enough (FIREBALL_WIDE) to read as a glowing thing at the throw_casters distance
         const mf = getMaterialFactory();

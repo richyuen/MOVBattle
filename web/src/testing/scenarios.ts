@@ -882,19 +882,19 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
   },
   boss_dark_peasant_pressure: {
     name: "boss_dark_peasant_pressure",
-    description: "Dark Peasant control-and-summon pressure check.",
+    description: "Dark Peasant grab-and-bolts check (2026-12-11 kit, combat/darkPeasant.ts): a magic hand seizes a man at range and his bolts burst.",
     autoStart: true,
-    advanceMs: 3400,
+    advanceMs: 4200,
     units: [
       { unitId: "legacy.dark_peasant", team: 0, position: { x: -6.5, z: 0 } },
       { unitId: "pirate.captain", team: 1, position: { x: 4.5, z: 0 } },
+      { unitId: "tribal.clubber", team: 1, position: { x: 4.5, z: 1.6 } },
+      { unitId: "tribal.clubber", team: 1, position: { x: 4.5, z: -1.6 } },
     ],
     assertions: [
-      { kind: "comparison-focus", value: "Dark Peasant should read as oppressive control plus dark summon pressure, not generic ranged magic." },
-      { kind: "units-present", value: "legacy.dark_peasant,evil.shadow_walker" },
-      { kind: "spawned-child-count", value: "legacy.dark_peasant:spawned-child>=2" },
-      { kind: "unit-hp-at-most", value: "pirate.captain<=820" },
-      { kind: "replay-stability", value: "legacy.dark_peasant:spawned-child>=2" },
+      { kind: "comparison-focus", value: "Dark Peasant should read as a caster whose two magic hands seize men at range and hurl or slam them, between streams of dark bolts." },
+      { kind: "units-present", value: "legacy.dark_peasant" },
+      { kind: "ability-logged", value: "dark_grab:legacy.dark_peasant>=1, dark_stream:legacy.dark_peasant>=1" },
     ],
   },
   boss_monkey_king_clones: {
@@ -926,7 +926,8 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
     assertions: [
       { kind: "comparison-focus", value: "Super Peasant should read as extreme speed, pursuit, and impact dominance." },
       { kind: "position-shift-at-least", value: "legacy.super_peasant>=5.5" },
-      { kind: "unit-hp-at-most", value: "pirate.captain<=820" },
+      // he lands his blows in the window (2026-12-11: priced at 8000 with our own stats, loop/scripts/balance; no longer the 11000-a-hit placeholder)
+      { kind: "unit-hp-at-most", value: "pirate.captain<=1600" },
     ],
   },
   boss_pirate_queen_duel: {
@@ -946,7 +947,7 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
   },
   bosses_dark_vs_super: {
     name: "bosses_dark_vs_super",
-    description: "High-risk boss comparison for deterministic validation.",
+    description: "High-risk boss comparison for deterministic validation: the Super Peasant charges in and the Dark Peasant's hands blast him back.",
     autoStart: true,
     advanceMs: 2400,
     units: [
@@ -954,9 +955,25 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { unitId: "legacy.super_peasant", team: 1, position: { x: 8, z: 0 } },
     ],
     assertions: [
-      { kind: "comparison-focus", value: "Dark Peasant should read as control/summon oppression; Super Peasant as mobility and impact." },
-      { kind: "spawned-child-count", value: "legacy.dark_peasant:spawned-child>=2" },
+      { kind: "comparison-focus", value: "Dark Peasant should read as a magic-hands caster who repulses whoever closes; Super Peasant as mobility and impact." },
+      { kind: "ability-logged", value: "dark_repulse:legacy.dark_peasant>=1" },
       { kind: "position-shift-at-least", value: "legacy.super_peasant>=4.5" },
+    ],
+  },
+  boss_dark_peasant_guard: {
+    name: "boss_dark_peasant_guard",
+    description: "Dark Peasant's hands take missiles: arrows stopped, a musket ball sent back at its shooter, a catapult stone thrown back.",
+    autoStart: true,
+    advanceMs: 10000,
+    units: [
+      { unitId: "legacy.dark_peasant", team: 0, position: { x: -14, z: 0 } },
+      { unitId: "medieval.archer", team: 1, position: { x: 10, z: 2 } },
+      { unitId: "renaissance.musketeer", team: 1, position: { x: 9, z: -2 } },
+      { unitId: "medieval.catapult", team: 1, position: { x: 16, z: 0 } },
+    ],
+    assertions: [
+      { kind: "comparison-focus", value: "Dark Peasant's free hands should visibly catch missiles before they reach him, sending bullets and round shot back." },
+      { kind: "ability-logged", value: "dark_block:legacy.dark_peasant>=1, dark_return_bullet:legacy.dark_peasant>=1, dark_return_shot:legacy.dark_peasant>=1" },
     ],
   },
   physics_crowd_separation: {

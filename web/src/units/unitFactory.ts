@@ -36,6 +36,7 @@ import { deathBringerBareTorso, deathBringerBelt, deathBringerShinWraps, sentine
 import { taekwondoTrousers, taekwondoHair, cheerleaderHair, cupidFeet, ballStone, balloonerGlueMitts, balloonerPack, bomberHair, chuKoNuRobe, chuKoNuTopknot, executionerHood, executionerVest, jesterCap, prisonerCap, prisonerShirt, prisonerTrousers, shouterHelm, shouterVest, teacherHair, chuKoNuHarness, chuKoNuBelt, teacherJabot, shouterFurTrim, shouterKneeWraps, shouterBreeches, shouterBracers, bomberShirt, fanBearerDress, jesterToeKnives, jesterShorts, jesterBelt, balloonerDoublet, teacherShoes, executionerBoots, bomberVest, jesterTunic, bomberHeadband, bomberBreeches, teacherTrousers, teacherSleeves, fanBearerWristGuards, balloonerRuff, chuKoNuSleeves, chuKoNuMitts, balloonerHead, balloonerBreeches, chuKoNuLeggings, clamsHands, taekwondoGi, cupidHair, cheerleaderSkirt, clamsHat, elfCap, presentElfPresent, iceMageHair, infernalRockHair, taekwondoBelt, cupidDiaper, cheerleaderSocks, maceSpinnerHelm, maceSpinnerBreastplate, maceSpinnerGreaves, cheerleaderTop, cheerleaderSash, bareRaptorRiderChest, infernalShirt, iceMagePinafore, iceMageFrostHands, presentElfShirt, clamsShirt, clamsCollar, bankRobberSleeves, bankRobberBoots, bankRobberVest, bankRobberBandana, bankRobberBelt, bansheeSpiritRings, bansheeGown, bansheeChainLegs, necromancerLantern, solarArchitectHalo, vladCrown, skeletonGiantHelm, cavalryHelm, gatlingGunnerHair, iceMageSash, presentElfVest, presentElfTrousers, iceMageShorts, clamsTrousers, clamsBoots, presentElfBoots, iceMageBoots, iceMageSleeves, infernalArmbands, infernalTrousers, raptorRiderHair, raptorRiderFeathers, raptorRiderLoincloth, witchHoodHat, barrowDriverOveralls, cavalryArmour, gatlingGunnerShirt, skeletonGiantGreaves, bombCrewCap, bombGunnerStripes, barrowDriverAfro, vladCoat } from "./secretDress";
 import { aegisButterflyHair, arbiterMitre, paladinCuirass, paladinLegArmour, chronoBackRing, radiantVest, aegisHoodie, aegisSkirt, arbiterPetalCollar, devoutArmWraps, devoutCirclet, devoutMoustache, devoutShoulders, devoutTrousers, chronoCrown, paladinHair, radiantHelmet, radiantTrousers, radiantCape, arbiterRobe, arbiterCoatSkirt, chronoCropTop, chronoBreeches, chronoArmBands } from "./goodDress";
 import { bardTunic, dressMedieval, healerRobeTrim, knightCuirass, squireTabardTrim } from "./medievalDress";
+import { buildDarkMagicHands } from "../combat/darkPeasant";
 import { halflingFootFur, halflingJacket, halflingMop, harvesterBraids, potionHead, potionJerkin } from "./farmerDress";
 import { dressHoplite, dressMinotaur, dressSarissa, dressShieldBearer, dressSnakeArcher, dressZeus, dressZeusToga, heldSnake, sarissaKit, snakeArcherKit, zeusLegs } from "./ancientDress";
 import { balloonArcherFront, featherClump, fencerTrim, halberdBreeches, halberdHose, heldBalloonArrow, musketeerHose, PAINTER_SWEATER, painterJabot, painterSweaterRib } from "./renaissanceDress";
@@ -1411,9 +1412,10 @@ export class UnitFactory {
       propMeshes.push(...dressSuperPeasant(this._scene, body));
     }
     // [S] 474 the Dark Peasant's messy brown hair over a bare head (audit 468 dark_peasant a.2; legacyDress DARK_PEASANT_HAIR)
-    if ((definition.id === "legacy.dark_peasant" || definition.id === "custom.dark_peasant") && !shouldUseVehicleBody) propMeshes.push(...darkPeasantHair(this._scene, body, definition.id === "legacy.dark_peasant"));
-    // [S] 473 the Dark Peasant's sphere of big black floating hands (audit 468 dark_peasant b.1; legacyDress DARK_HANDS)
-    if ((definition.id === "legacy.dark_peasant" || definition.id === "custom.dark_peasant") && !shouldUseVehicleBody) propMeshes.push(...darkPeasantHands(this._scene, body));
+    if ((definition.id === "legacy.dark_peasant" || definition.id === "custom.dark_puppetmaster") && !shouldUseVehicleBody) propMeshes.push(...darkPeasantHair(this._scene, body, definition.id === "legacy.dark_peasant"));
+    // [S] 473 the sphere of big black floating hands (audit 468 dark_peasant b.1; legacyDress DARK_HANDS): the Dark Puppetmaster's old look keeps it;
+    // the Dark Peasant has two magic hands of his own since 2026-12-11 (combat/darkPeasant.ts buildDarkMagicHands, after the design below)
+    if (definition.id === "custom.dark_puppetmaster" && !shouldUseVehicleBody) propMeshes.push(...darkPeasantHands(this._scene, body));
     // [S] 468 the Super Peasant's glowing gold wrist cuffs (legacyDress SUPER_CUFFS)
     if (definition.id === "legacy.super_peasant" && !shouldUseVehicleBody) propMeshes.push(...superPeasantCuffs(this._scene, body));
     // [S] 474 the Super Peasant's white mid-thigh tunic with a laced collar (audit 468 super_peasant a.2; legacyDress SUPER_TUNIC)
@@ -1592,6 +1594,8 @@ export class UnitFactory {
     if (definition.id === "secret.jester" && !shouldUseVehicleBody) jesterTunic(this._scene, body, teamColor, propMeshes);
 
     if (dress) propMeshes.push(...applyDesign(dress, this._scene, body, definition.id, team, teamColor, visual.proportions.scale ?? 1, designCrew));
+    // The Dark Peasant's two magic hands and his fists' auras, in every art style: built after the design so it does not hide them (DarkPeasantKit moves them)
+    if (definition.id === "legacy.dark_peasant" && !shouldUseVehicleBody) propMeshes.push(...buildDarkMagicHands(this._scene, body));
 
     body.root.position = position.clone();
     // Face the border: red (team 0) faces right (+X), blue (team 1) faces left (-X)

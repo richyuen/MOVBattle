@@ -940,6 +940,13 @@ export const UNIT_VISUALS: Record<string, UnitVisualConfig> = {
     },
   ),
   // Custom faction: our Void Monarch, a copy of evil.void_monarch as it stood before the loop reached the Evil batch
+  // The Dark Puppetmaster's Shadow Puppet: in the old look a small dark imp of a man, bare-handed, in the shadow walkers' ghost finish
+  "custom.shadow_puppet": vis(
+    { scale: 0.72, bulk: 0.8, headSize: 1.35, legLength: 0.9 }, "none", "none", "none", "none", "#3b2b59", undefined, {
+      materialPreset: "secret_ghost",
+      fxPreset: "spectral",
+    },
+  ),
   "custom.void_monarch": vis(
     { scale: 2.08, bulk: 1.46, headSize: 1.14, armLength: 1.16 }, "staff", "none", "none", "cape", "#5A4A8E", undefined, {
       posePreset: "monarch",
@@ -1038,8 +1045,8 @@ function getPresetVisual(id: string): UnitVisualConfig | null {
         bodyDetailLevel: "hero",
         stateVariants: { moving: ["shadow_orbit"], attacking: ["shadow_orbit"], "ability-active": ["shadow_orbit"] },
       });
-    case "custom_dark_peasant":
-      // Custom faction: our Dark Peasant, a copy of iconic_dark_peasant as of iteration 474 (the loop owns that one, not this)
+    case "custom_dark_puppetmaster":
+      // Custom faction: the Dark Puppetmaster's old look, a copy of iconic_dark_peasant as of iteration 474 (the loop owns that one, not this)
       return vis({ scale: 1.15, bulk: 0.82, torsoWidth: 0.92, headSize: 1.1, armLength: 1.06, legLength: 1.16, upperLegWidth: 0.88, lowerLegWidth: 0.8 }, "none", "none", "none", "none", "#3b2b59", undefined, {
         posePreset: "caster", materialPreset: "legacy_toy", attachmentPreset: "shadow_orbit", fxPreset: "spectral",
         bodyDetailLevel: "hero",

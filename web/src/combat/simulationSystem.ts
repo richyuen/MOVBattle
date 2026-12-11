@@ -34,6 +34,7 @@ import { isPointInsideHazard } from "../map/hazards";
 import type { PlacementZone } from "../map/placementValidator";
 import type { Obstacle } from "../map/obstacles";
 import { NavigationGrid } from "../map/navigation";
+import { DarkPeasantKit } from "./darkPeasant";
 
 /** [S] 460 the aura each bearer's ring lays on the allies inside it (RuntimeUnit.applyAura), in place of the support heal. */
 const BEARER_AURA_KIND: Record<string, "haste" | "stay"> = { "legacy.flag_bearer": "haste", "legacy.banner_bearer": "stay" };
@@ -214,10 +215,11 @@ const THROWS_HELD_PROP = new Set(["javelin", "bomb", "stone", "potion"]);
 // [S] 467 the Poacher draws his stave before he looses (audit 457 poacher c.1: "the arrow leaves from the hat while the bow hangs at the hip - TABS: the arrow
 // leaves the drawn bow"; card Poacher Bow warm-up 1 s, shoot delay 1 s)
 const DRAWS_BEFORE_LOOSE = new Set(["medieval.archer", "viking.ice_archer", "dynasty.firework_archer", "spooky.skeleton_archer", "legacy.poacher"]);
-// [S] the potionseller's potions splash men drunk instead of blowing up (342; ProjectileSystem DRUNK_SPLASH): drunk men stagger about, not fighting (DRUNK_WANDER)
+// [S] the potionseller's potions splash men drunk instead of blowing up (342; ProjectileSystem DRUNK_SPLASH)
 const DRUNK_POTIONS = new Set(["farmer.potion_seller"]);
-// A drunk man's wander: he reels off DRUNK_WANDER.reach m toward a heading that swings round at .swing rad/s from his own hashed start
-const DRUNK_WANDER = { reach: 2.5, swing: 0.9 };
+// A drunk man turns on his own side (2026-12-10, our change from TABS's wander): he goes for his nearest friend and strikes him with his own blow,
+// its damage and cooldown, never faster than once every DRUNK_TURN.every s; he closes to .reach m (his own reach up to .reachMax)
+const DRUNK_TURN = { reach: 1.1, reachMax: 1.6, every: 0.6 };
 // Archers whose arrows carry a balloon: the man struck floats up under balloons (renaissance.balloon_archer; RuntimeUnit.floatOnBalloons)
 const BALLOON_ARROWS = new Set(["renaissance.balloon_archer"]);
 // Bowmen whose arrows fly with a red shaft and a large black broadhead (ProjectileSystem._dressBroadhead; medieval.archer.blue.png)
@@ -892,6 +894,15 @@ export class SimulationSystem {
   private _balloonLifts = new Map<RuntimeUnit, { target: RuntimeUnit; start: number; base: number; offset: Vector3; logged: boolean }>();
   private _clings = new Map<RuntimeUnit, { target: RuntimeUnit; side: number; until: number }>();
   // Gunslingers' volleys into the sky and the bullets coming down (BULLET_RAIN): when the guns fire up, then each bullet's spot and landing time
+  /** The Dark Peasant's hands, grabs, bolts, guard and repulse (combat/darkPeasant.ts DARK_KIT) */
+  private readonly _dark = new DarkPeasantKit({
+    units: () => this._units,
+    projectiles: () => this.projectileSystem,
+    effects: () => this.visualEffects,
+    splash: (center, radius, team, damage, impulse) => this._applySplashDamage(center, radius, team, damage, impulse),
+    log: (unit, kind, now, at) => this._logAbility(unit, kind, now, at),
+    blowOf: (unit) => getAttackProfile(unit.definition.attackProfileId).damage * (unit.definition.damageMultiplier ?? 1),
+  });
   private _rains: { attacker: RuntimeUnit; target: RuntimeUnit; damage: number; knockback: Vector3; splash: number; upAt: number; drops: { at: Vector3; lands: number; shown: boolean }[] }[] = [];
   /** [S] 447 Quick Draw's shots still to fire this attack (QUICK_FAN). */
   private _rcbVolleys: { attacker: RuntimeUnit; target: RuntimeUnit; damage: number; knockback: Vector3; splash: number; nextAt: number; left: number }[] = [];
@@ -1152,6 +1163,7 @@ export class SimulationSystem {
     for (const v of this._latches.keys()) v.holdHeading(null);
     this._latches.clear();
     this._rains = [];
+    this._dark.reset();
     this._fans = [];
     this._rcbVolleys = [];
     for (const h of this._hammers) h.hinge.dispose(false, true);
@@ -1233,6 +1245,7 @@ export class SimulationSystem {
     if (this.projectileSystem) this.projectileSystem.necroCurseHook ??= this._necroCurse;
     if (this.projectileSystem) this.projectileSystem.iceBurstHook ??= this._ullrIceBurst;
     if (this.projectileSystem) this.projectileSystem.timeCubeHook ??= this._timeCubeHit;
+    if (this.projectileSystem) this.projectileSystem.guardHook ??= (at, shape, team, origin, damage, splash, kb) => this._dark.guardMissile(at, shape, team, origin, damage, splash, kb, this._now);
     if (this._tossed.length > 0) this._stepTossedGuns(dt);
 
     for (const unit of this._units) {
@@ -1288,6 +1301,7 @@ export class SimulationSystem {
     if (this._balloonLifts.size > 0) this._stepBalloonLifts(now);
     if (this._latches.size > 0) this._holdLatches(now);
     if (this._rains.length > 0) this._stepRains(now);
+    this._dark.update(this._units, now);
     if (this._fans.length > 0) this._stepFans(now);
     if (this._rcbVolleys.length > 0) this._stepRcbVolleys(now);
     if (this._impales.size > 0) this._holdImpales(now);
@@ -1539,6 +1553,8 @@ export class SimulationSystem {
         }
         if (d.shown && now >= d.lands) {
           rain.drops.splice(i, 1);
+          // a Dark Peasant's free hand catches a falling bullet near him; it is not sent back (combat/darkPeasant.ts catchDrop)
+          if (this._dark.catchDrop(d.at, rain.attacker.team, now)) continue;
           this.visualEffects?.spawnExplosionBurst(d.at, R.blast);
           let hit: RuntimeUnit | null = null, best = rain.splash * rain.splash;
           for (const u of this._units) {
@@ -2587,35 +2603,17 @@ export class SimulationSystem {
     const canMove = unit.hasCapability("move", now);
     unit.holdHeading(null);
 
-    // Drunk (RuntimeUnit.getDrunk): he does not fight, he reels about on a heading that keeps swinging round
+    // Drunk (RuntimeUnit.getDrunk): he turns on his own side, striking his nearest friend with his own blow (DRUNK_TURN)
     if (unit.isDrunk) {
-      const seed = this._units.indexOf(unit) * 2.4;
-      const a = seed + now * DRUNK_WANDER.swing + Math.sin(now * 2.3 + seed) * 1.2;
-      unit.moveTo(unit.position.add(new Vector3(Math.sin(a), 0, Math.cos(a)).scale(DRUNK_WANDER.reach)));
-      this._clearPathState(unit);
+      const own = getAttackProfile(unit.definition.attackProfileId);
+      const every = Math.max(DRUNK_TURN.every, own.cooldown * (unit.definition.cooldownMultiplier ?? 1));
+      this._turnOnFriend(unit, now, DRUNK_TURN.reach, DRUNK_TURN.reachMax, every, own.damage * (unit.definition.damageMultiplier ?? 1));
       return;
     }
 
     // [S] 536 Mushroomed (RuntimeUnit.applyMushrooms, the Witch's spell): he ignores his enemies and goes for his nearest friend, striking him (SHROOM_TURN)
     if (unit.isShroomed(now)) {
-      let friend: RuntimeUnit | null = null, best = Infinity;
-      for (const man of this._units) {
-        if (man === unit || man.isDead || man.team !== unit.team || man.isAnchoredActor) continue;
-        const d = Vector3.Distance(man.position, unit.position);
-        if (d < best) { best = d; friend = man; }
-      }
-      this._clearPathState(unit);
-      if (!friend) { unit.stopMoving(); return; }
-      const reach = Math.max(SHROOM_TURN.reach, Math.min(unit.definition.engageRange, SHROOM_TURN.reachMax));
-      if (best > reach) { unit.moveTo(friend.position); return; }
-      unit.stopMoving();
-      unit.faceTarget(friend.position);
-      if (now >= (this._kissAt.get(unit) ?? 0)) {
-        this._kissAt.set(unit, now + SHROOM_TURN.every);
-        unit.triggerAttackVisual(SHROOM_TURN.every * 0.6);
-        friend.applyDamage(SHROOM_TURN.damage, friend.position.subtract(unit.position).normalize().scale(0.3));
-        this._logAbility(unit, "turncoat", now, friend.position);
-      }
+      this._turnOnFriend(unit, now, SHROOM_TURN.reach, SHROOM_TURN.reachMax, SHROOM_TURN.every, SHROOM_TURN.damage);
       return;
     }
 
@@ -3991,6 +3989,27 @@ export class SimulationSystem {
     this._pathStates.delete(unit);
   }
 
+  /** A turncoat (mushroomed or drunk) goes for his nearest friend: closes to `reach` m (his own reach up to `reachMax`), then a blow of `damage` every `every` s. */
+  private _turnOnFriend(unit: RuntimeUnit, now: number, reach: number, reachMax: number, every: number, damage: number): void {
+    let friend: RuntimeUnit | null = null, best = Infinity;
+    for (const man of this._units) {
+      if (man === unit || man.isDead || man.team !== unit.team || man.isAnchoredActor) continue;
+      const d = Vector3.Distance(man.position, unit.position);
+      if (d < best) { best = d; friend = man; }
+    }
+    this._clearPathState(unit);
+    if (!friend) { unit.stopMoving(); return; }
+    if (best > Math.max(reach, Math.min(unit.definition.engageRange, reachMax))) { unit.moveTo(friend.position); return; }
+    unit.stopMoving();
+    unit.faceTarget(friend.position);
+    if (now >= (this._kissAt.get(unit) ?? 0)) {
+      this._kissAt.set(unit, now + every);
+      unit.triggerAttackVisual(Math.min(every * 0.6, 0.6));
+      friend.applyDamage(damage, friend.position.subtract(unit.position).normalize().scale(0.3));
+      this._logAbility(unit, "turncoat", now, friend.position);
+    }
+  }
+
   private _tryAttack(attacker: RuntimeUnit, target: RuntimeUnit, attackProfile: AttackProfile, now: number): void {
     if (!attacker.canAttack(now)) return;
 
@@ -4164,35 +4183,15 @@ export class SimulationSystem {
         break;
     }
 
+    // The Dark Peasant: a grab with a magic hand when one is ready and a man is in reach, else a stream of dark bolts (combat/darkPeasant.ts)
     if (preset === "iconic_dark_peasant") {
-      this._logAbility(attacker, "dark_volley", now, target.position);
-      const hands = attacker.body.root.getChildMeshes(false).filter((m): m is Mesh => m instanceof Mesh && m.name === "darkHand");
-      this.visualEffects?.spawnDarkVolley(hands, target.position.add(new Vector3(0, 1, 0)), () => {
-        if (!target.isDead) target.applyDamage(damage, knockback);
-      });
-      // Only the TABS original owns hand seizure. Custom keeps its summon/pull below.
-      if (Vector3.Distance(attacker.position, target.position) <= 5 && this.visualEffects) {
-        target.applySlow(0.02, 0.5, now);
-        this._logAbility(attacker, "dark_grab", now, target.position);
-        this.visualEffects.spawnDarkGrab(hands, () => [target.body.torsoMesh, target.body.headMesh].map(mesh => {
-          mesh.computeWorldMatrix(true);
-          const box = mesh.getBoundingInfo().boundingBox;
-          return { center: box.centerWorld.clone(), radius: Math.max(box.extendSizeWorld.x, box.extendSizeWorld.z) * 0.85 };
-        }), () => {
-          if (!this._units.includes(target) || target.isDead) return;
-          const away = target.position.subtract(attacker.position); away.y = 0;
-          if (away.lengthSquared() < 1e-6) away.set(1, 0, 0);
-          target.applyDamage(1000, Vector3.Zero());
-          target.applyBlastLaunch(away.normalize(), 18, 9);
-          this._logAbility(attacker, "dark_annihilate", RuntimeUnit.timeNowSeconds(), target.position);
-        });
-      }
+      this._dark.attack(attacker, target, now);
       return;
     }
 
-    // Custom faction: our Dark Peasant's summon-and-pull, a copy of the iconic_dark_peasant branch as it stood before the loop reworked it.
-    // The loop owns iconic_dark_peasant and never touches this one.
-    if (preset === "custom_dark_peasant") {
+    // Custom faction: the Dark Puppetmaster's summon-and-pull (the pre-loop Dark Peasant's, as it stood before the loop reworked iconic_dark_peasant):
+    // he lets his Shadow Puppets loose and drags the enemy in on his strings. The loop owns iconic_dark_peasant and never touches this one.
+    if (preset === "custom_dark_puppetmaster") {
       this._logAbility(attacker, "area_pull", now, target.position);
       this._summonUnits(attacker);
       const controlRadius = Math.max(5.2, splashRadius + 1.6);
@@ -4510,9 +4509,11 @@ export class SimulationSystem {
             const muzzle = smokeOriginInfo.position.add(new Vector3(0, originLiftForSource(smokeOriginInfo.source), 0));
             this.projectileSystem.spawnTracer(muzzle, this._chestOf(target));
           }
-          this._applyDirectOrSplash(target, damage, splashRadius, attacker.team, knockback);
+          // a Dark Peasant's free hand catches the ball and sends it back (combat/darkPeasant.ts catchShot)
+          const caught = this._dark.catchShot(attacker, target, damage, now);
+          if (!caught) this._applyDirectOrSplash(target, damage, splashRadius, attacker.team, knockback);
           const fling = GUN_FLING[attacker.definition.weaponHint ?? ""];
-          if (fling && !target.isDead) {
+          if (fling && !caught && !target.isDead) {
             const along = new Vector3(impulseDir.x, 0, impulseDir.z);
             if (along.lengthSquared() > 1e-6) target.applyBlastLaunch(along.normalize(), fling.speed, fling.lift);
           }
@@ -5682,7 +5683,7 @@ export class SimulationSystem {
         if (this.visualEffects) {
           this.visualEffects.spawnSmokePuff(
             pos,
-            preset === "iconic_dark_peasant" || preset === "custom_dark_peasant"
+            preset === "iconic_dark_peasant" || preset === "custom_dark_puppetmaster"
               ? new Color3(0.34, 0.22, 0.5)
               : preset === "iconic_monkey_king"
                 ? new Color3(0.95, 0.8, 0.35)
@@ -6778,6 +6779,7 @@ export class SimulationSystem {
     for (let i = this._units.length - 1; i >= 0; i--) {
       const unit = this._units[i];
       if (!unit.isDead || now < unit.deathCleanupAt) continue;
+      if (unit.spawnRole === "summoned") continue; // a summon is taken off the field instead (main.ts removeVanishedSummons)
 
       this._nextDecisionAt.delete(unit);
       for (const mesh of unit.body.allMeshes) {

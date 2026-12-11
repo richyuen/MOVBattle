@@ -2345,11 +2345,12 @@ function runScenarioSpec(
 ): ScenarioSpec {
   dismissTitleIntro();
   hydrateScenario(scenario, { preserveGallerySession: options.preserveGallerySession });
+  // every run reads its own ability log (an "ability-logged" assertion counted an earlier run's entries too)
+  simulation.abilityLog.length = 0;
   // Part hits (physics/hits.ts): on for a scenario that asks for them (resetBattle put them back to ?physics); it reads fresh logs
   if (scenario.physics === "hits") {
     partHits.enabled = true;
     simulation.hitLog.length = 0;
-    simulation.abilityLog.length = 0;
   }
   const autoStart = options.autoStart ?? scenario.autoStart ?? false;
   const advanceMs = options.advanceMs ?? scenario.advanceMs ?? 0;
@@ -4174,6 +4175,13 @@ const gameApi = {
   clearAbilityLog: () => {
     simulation.abilityLog.length = 0;
   },
+  // Changes a unit type's numbers in this page only, for units spawned after it (loop/scripts/balance: trying stats without a rebuild).
+  tuneUnit: (id: string, patch: { maxHealth?: number; damageMultiplier?: number; cooldownMultiplier?: number; cost?: number }) => {
+    const def = getUnit(id);
+    if (!def) return false;
+    Object.assign(def, patch);
+    return true;
+  },
   // Every roster unit's resolved numbers, for loop/scripts/stats.mjs (read out of a capture's summary.json, so the script needs no server of its own).
   listUnitDefinitions: () =>
     ALL_UNITS.map((u) => {
@@ -4418,12 +4426,29 @@ engine.runRenderLoop(() => {
   scene.render();
 });
 
+/**
+ * A fallen or expired summon is taken off the field once his cleanup time passes (RuntimeUnit SUMMON_VANISH after a fall, at once when his time
+ * runs out), in a puff of smoke: hiding him left his meshes in the scene, and a summoner whose men kept dying (the Void Sovereign's walkers against
+ * hoplites) slowed every frame with hundreds of bodies. The ragdolls drop a disposed man's doll themselves.
+ */
+function removeVanishedSummons(nowSeconds: number): void {
+  for (let i = placedUnits.length - 1; i >= 0; i--) {
+    const unit = placedUnits[i];
+    if (unit.spawnRole !== "summoned" || !unit.isDead || nowSeconds < unit.deathCleanupAt || unit.linkedChildren.length > 0) continue;
+    if (unit.body.allMeshes.some((m) => m.isVisible)) visualEffects.spawnSmokePuff(unit.position.add(new Vector3(0, 0.6, 0)));
+    simulation.unregisterUnit(unit);
+    placedUnits.splice(i, 1);
+    unit.dispose();
+  }
+}
+
 function tick(dt: number, nowSeconds: number): void {
   if (placementGhost && (stateMachine.currentState !== GameState.Placement || removeMode || placementGhost.unitId !== selectedUnitId)) clearPlacementGhost();
   if (stateMachine.currentState === GameState.Simulation) {
     simulation.update(dt, nowSeconds);
     projectileSystem.update(dt);
     visualEffects.update(dt);
+    removeVanishedSummons(nowSeconds);
     if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
   } else if (stateMachine.currentState === GameState.Result) {

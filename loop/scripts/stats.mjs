@@ -48,12 +48,16 @@ const wiki = (id) => {
 const oB = ours(BASE), wB = wiki(BASE);
 if (!oB || !wB) { console.error(`baseline ${BASE} missing from ours or wiki`); process.exit(2); }
 
+// Units balanced by our own fights (loop/scripts/balance/apply.mjs writes the list): their numbers leave the wiki on purpose and are not gated
+const ownFile = path.join(root, "loop", "scripts", "balance", "own.json");
+const OWN_BALANCE = new Set(fs.existsSync(ownFile) ? JSON.parse(fs.readFileSync(ownFile, "utf8")) : []);
 const KNOB = { hp: "healthMultiplier", dmg: "damageMultiplier", cd: "cooldownMultiplier" };
 const CUR = { hp: "hm", dmg: "dm", cd: "cm" };
 const results = {};
 const apply = {};
 const lines = [`stats vs tabs.wiki.gg, ratios to ${BASE}; per-preset damage scalings in simulationSystem._tryAttack are not seen here`];
 for (const id of ids) {
+  if (OWN_BALANCE.has(id)) { lines.push(`d ${id}: our own balance (loop/scripts/balance/own.json), not gated => d PASS`); results[id] = { pass: true, own: true }; continue; }
   const o = ours(id), w = wiki(id);
   if (!o || !w) { lines.push(`d ${id}: ${!o ? "not in ours.json" : "no wiki card"} => d FAIL`); results[id] = { pass: false, reason: "missing data" }; continue; }
   const fields = [];

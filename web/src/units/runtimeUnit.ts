@@ -73,7 +73,7 @@ const STEADFAST_UPRIGHT = 0.3;
 /*
  * [S] drunk (342; farmer.potion_seller.jpg, card: "making them green and confused ... These tipsy units will fail to concentrate on attacking and wander about;
  * they may even struggle to stand and walk"). While drunk his skin is DRUNK.dye of the way to DRUNK.green and lit .glow of it (his clothes .6 of that), his
- * trunk rolls .roll rad side to side at .rate rad/s with the head lolling against it, and he goes at .slow of his pace; the simulation has him wander.
+ * trunk rolls .roll rad side to side at .rate rad/s with the head lolling against it, and he goes at .slow of his pace; the simulation turns him on his own side (DRUNK_TURN, our change from the card's wander).
  */
 /*
  * [S] 460 a bearer's aura on the men inside his ring (applyAura; the Flag Bearer's speeds them up, the Banner Bearer's holds them still): a hastened man
@@ -113,6 +113,9 @@ const CHEER = { hold: 1.4, up: 2.5, fore: 0.35, pump: 1.1, hz: 2.5, elbow: 0.15 
  * (simulationSystem HAND_LAUNCH "palm", startIceThrow).
  */
 /** Suspended in time (RuntimeUnit.suspendInTime): s after one ends before another can take, s to rise to the held height, and the shell's colour, alpha and self-light */
+/** s a fallen summon's body lies before it is taken off the field in a puff (main.ts removeVanishedSummons) */
+export const SUMMON_VANISH = 2.5;
+
 const SUSPEND = { immune: 1.5, rise: 0.35, color: new Color3(1.0, 0.86, 0.5), alpha: 0.28, glow: 0.55 };
 const ICE_THROW = { fore: 1.5, inward: 0.12, back: 0.45, hold: 0.22, ease: 0.25 };
 /** [S] 535 Banshee curse (spec at RuntimeUnit.applyGhostCurse): dye colour, dye share and self-light; wisps: count, length and width (torso widths), ring radius, orbit rad/s, colour. */
@@ -1367,7 +1370,7 @@ export class RuntimeUnit {
     return this._auraKind === "stay" ? 0 : BEARER_AURA.haste;
   }
 
-  /** Splashed by a potion (DRUNK): green and tottering, slowed, for `seconds`; the simulation has him wander instead of fight while isDrunk. */
+  /** Splashed by a potion (DRUNK): green and tottering, slowed, for `seconds`; while isDrunk the simulation has him strike his own side instead (DRUNK_TURN). */
   getDrunk(seconds: number): void {
     if (this._isDead || this._isAnchoredActor) return;
     const now = RuntimeUnit.timeNowSeconds();
@@ -1783,7 +1786,8 @@ export class RuntimeUnit {
     this._moveTarget = null;
     this._isMoving = false;
     this._deathTime = RuntimeUnit.timeNowSeconds();
-    this._deathCleanupAt = this._deathTime + this._ragdollProfile.cleanupDelaySeconds;
+    // a summon's body goes SUMMON_VANISH s after he falls (main.ts removeVanishedSummons): a summoner kept at it all battle left hundreds of bodies
+    this._deathCleanupAt = this._deathTime + (this._spawnRole === "summoned" ? SUMMON_VANISH : this._ragdollProfile.cleanupDelaySeconds);
     this._physicsActive = true;
 
     // Strong launch: scale by impulse and ragdoll profile, inversely by mass
