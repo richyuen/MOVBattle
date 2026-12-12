@@ -17,6 +17,9 @@ const steps = +opt("--steps", "8");
 const target = +opt("--target", "0");
 const lo0 = +opt("--lo", "0.001"), hi0 = +opt("--hi", "1");
 const out = opt("--out", null);
+// --health-only: f scales maxHealth alone, damage stays (a summoner whose own damage is set against his summons'): strength then goes roughly as f
+const healthOnly = args.includes("--health-only");
+const dmgF = (f) => (healthOnly ? 1 : f);
 const pass = ["--url", "--escort"].flatMap((k) => (opt(k, null) ? [k, opt(k, null)] : []));
 if (out) fs.mkdirSync(path.dirname(out), { recursive: true });
 
@@ -46,7 +49,7 @@ async function fit({ id, price }) {
   const b = await base(id);
   const tried = [];
   const at = async (f) => {
-    const patch = { maxHealth: Math.max(1, Math.round(b.maxHealth * f)), damageMultiplier: +(b.damageMultiplier * f).toPrecision(4) };
+    const patch = { maxHealth: Math.max(1, Math.round(b.maxHealth * f)), damageMultiplier: +(b.damageMultiplier * dmgF(f)).toPrecision(4) };
     const r = await run(["0", "1", "--units", id, "--cost", String(price), "--tune", JSON.stringify({ [id]: patch }), ...pass]);
     const m = r && r.fights > 0 ? r.margin : NaN;
     tried.push({ f: +f.toPrecision(4), ...patch, margin: m, wins: r?.wins, fights: r?.fights, timeouts: r?.timeouts, hung: r?.hung });
@@ -61,7 +64,7 @@ async function fit({ id, price }) {
     if (m > target) hi = mid; else lo = mid;
   }
   const f = Math.sqrt(lo * hi);
-  const result = { id, price, target, base: b, f: +f.toPrecision(4), maxHealth: Math.round(b.maxHealth * f), damageMultiplier: +(b.damageMultiplier * f).toPrecision(4), tried };
+  const result = { id, price, target, base: b, f: +f.toPrecision(4), maxHealth: Math.round(b.maxHealth * f), damageMultiplier: +(b.damageMultiplier * dmgF(f)).toPrecision(4), ...(healthOnly ? { healthOnly: true } : {}), tried };
   console.log(JSON.stringify(result));
   if (out) fs.appendFileSync(out, JSON.stringify(result) + "\n");
 }

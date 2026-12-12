@@ -260,7 +260,7 @@ const ancient = makeFaction(FactionId.Ancient, "ancient", [
   ["hoplite", "Hoplite", 180, "shield_melee", { weaponHint: "spear", shieldHint: "round", hatHint: "plume_helmet", healthMultiplier: 0.47, damageMultiplier: 0.31, cooldownMultiplier: 0.58 }],
   ["snake_archer", "Snake Archer", 300, "archer", { weaponHint: "bow", abilities: ["poison"], projectileHint: "arrow", healthMultiplier: 0.527, damageMultiplier: 1.29, cooldownMultiplier: 6.36 }],
   ["ballista", "Ballista", 900, "artillery", { size: "large", projectileHint: "bolt", specialHint: "ballista", healthMultiplier: 0.86, damageMultiplier: 5.75, cooldownMultiplier: 1.67 }],
-  ["minotaur", "Minotaur", 2800, "giant_melee", { size: "giant", abilities: ["charge_impact"], specialHint: "minotaur", healthMultiplier: 0.116, damageMultiplier: 0.331, cooldownMultiplier: 0.43 }],
+  ["minotaur", "Minotaur", 2800, "giant_melee", { size: "giant", abilities: ["charge_impact"], specialHint: "minotaur", healthMultiplier: 0.105, damageMultiplier: 0.299, cooldownMultiplier: 0.43 }],
   ["zeus", "Zeus", 2000, "special_magic", { abilities: ["lightning_strike"], weaponHint: "lightning_bolt", visualPreset: "iconic_zeus", behaviorPreset: "iconic_zeus", controlStrength: 1.45, cooldownMultiplier: 0.42, healthMultiplier: 0.61, damageMultiplier: 0.27 }],
 ]);
 
@@ -342,7 +342,7 @@ const legacy = makeFaction(FactionId.Legacy, "legacy", [
   ["super_boxer", "Super Boxer", 7000, "boss_melee", { moveSpeedOverride: 5.2, size: "large", healthMultiplier: 0.342, damageMultiplier: 0.69, cooldownMultiplier: 0.05 }],
   // [S] our own kit since 2026-12-11 (combat/darkPeasant.ts DARK_KIT, after the TABS wiki's description): two magic hands that grab, throw, slam and fling,
   // guard him from missiles and blast away whoever closes; his bolts burst. Numbers reset to a starting point for loop/scripts/balance to fit
-  ["dark_peasant", "Dark Peasant", 6000, "special_magic", { abilities: [], size: "giant", visualPreset: "iconic_dark_peasant", behaviorPreset: "iconic_dark_peasant", healthMultiplier: 0.152, damageMultiplier: 0.562, cooldownMultiplier: 1 }],
+  ["dark_peasant", "Dark Peasant", 6000, "special_magic", { abilities: [], size: "giant", visualPreset: "iconic_dark_peasant", behaviorPreset: "iconic_dark_peasant", healthMultiplier: 0.127, damageMultiplier: 0.469, cooldownMultiplier: 1 }],
   ["super_peasant", "Super Peasant", 8000, "boss_melee", { abilities: ["flying_hover", "charge_impact"], size: "giant", moveSpeedOverride: 7.1, visualPreset: "iconic_super_peasant", behaviorPreset: "iconic_super_peasant", controlStrength: 2.05, cooldownMultiplier: 0.04, healthMultiplier: 0.0489, damageMultiplier: 0.913 }],
 ]);
 
@@ -357,7 +357,7 @@ const good = makeFaction(FactionId.Good, "good", [
 ]);
 
 const evil = makeFaction(FactionId.Evil, "evil", [
-  ["shadow_walker", "Shadow Walker", 200, "light_melee", { abilities: ["teleport"], weaponHint: "dagger", healthMultiplier: 0.27, damageMultiplier: 0.17, cooldownMultiplier: 1.5 }],
+  ["shadow_walker", "Shadow Walker", 200, "light_melee", { abilities: ["teleport"], weaponHint: "dagger", healthMultiplier: 1.95, damageMultiplier: 1.23, cooldownMultiplier: 1.5 }],
   ["exiled_sentinel", "Exiled Sentinel", 300, "shield_melee", { shieldHint: "tower", weaponHint: "sword", healthMultiplier: 1.86, damageMultiplier: 0.38, cooldownMultiplier: 0.77 }],
   // [S] 493 (c.1, card range 4.5): close in to spray claw fire (simulationSystem MECHANIC_FIRE), not lob bombs from 6 m
   ["mad_mechanic", "Mad Mechanic", 500, "thrower", { weaponHint: "hammer", projectileHint: "bomb", engageRangeOverride: 4.5,healthMultiplier: 0.7, damageMultiplier: 0.01, cooldownMultiplier: 0.45 }],
@@ -384,8 +384,9 @@ const custom = makeFaction(FactionId.Custom, "custom", [
   // His Shadow Puppet: a little horned ink imp cut loose from its strings; also sold on its own
   ["shadow_puppet", "Shadow Puppet", 100, "light_melee", { size: "small", weaponHint: "none", healthMultiplier: 0.824, damageMultiplier: 0.824 }],
   // Void Monarch before the loop, named Void Sovereign (2026-12-10): a staff-carrying giant who summons shadow walkers and causes fear. At most
-  // four walkers of his stand at once: uncapped he summoned all battle, and a long fight left hundreds of their bodies on the field
-  ["void_monarch", "Void Sovereign", 4000, "special_magic", { abilities: ["summon", "fear"], weaponHint: "staff", size: "giant", summonUnitIds: ["evil.shadow_walker"], summonCount: 2, maxActiveSummons: 4 }],
+  // two walkers of his stand at once (user, 2026-12-12; uncapped he summoned all battle, and a long fight left hundreds of their bodies on the field).
+  // His own damage is set so his bolts and his walkers land about equal damage over a fight (loop/scripts/balance/summon-share.mjs: 0.95 with two)
+  ["void_monarch", "Void Sovereign", 4000, "special_magic", { abilities: ["summon", "fear"], weaponHint: "staff", size: "giant", summonUnitIds: ["evil.shadow_walker"], summonCount: 2, maxActiveSummons: 2, damageMultiplier: 0.95, healthMultiplier: 0.484 }],
 ]);
 
 const secret = makeFaction(FactionId.Secret, "secret", [
@@ -428,7 +429,7 @@ const secret = makeFaction(FactionId.Secret, "secret", [
   ["lady_red_jade", "Lady Red Jade", 3500, "boss_melee", { abilities: ["jump_charge"], weaponHint: "sword", visualPreset: "secret_lady_red_jade", behaviorPreset: "secret_lady_red_jade", cooldownMultiplier: 0.33, healthMultiplier: 0.22, damageMultiplier: 0.39 }],
   ["sensei", "Sensei", 3500, "rapid_ranged", { abilities: ["rapid_fire"], projectileHint: "shuriken", hatHint: "conical_hat", visualPreset: "secret_sensei", behaviorPreset: "secret_sensei", burstCount: 7, cooldownMultiplier: 0.11, healthMultiplier: 0.16, damageMultiplier: 1.15 }],
   ["shogun", "Shogun", 3500, "boss_melee", { abilities: ["parry"], weaponHint: "katana", hatHint: "samurai_helmet", visualPreset: "secret_shogun", behaviorPreset: "secret_shogun", cooldownMultiplier: 0.15, healthMultiplier: 0.14 }],
-  ["tree_giant", "Tree Giant", 7000, "giant_melee", { size: "colossal", abilities: ["giant_slam"], specialHint: "mammoth", visualPreset: "secret_tree_giant", behaviorPreset: "secret_giant_slam", controlStrength: 1.6, healthMultiplier: 0.0736, damageMultiplier: 0.794, cooldownMultiplier: 0.43 }],
+  ["tree_giant", "Tree Giant", 7000, "giant_melee", { size: "colossal", abilities: ["giant_slam"], specialHint: "mammoth", visualPreset: "secret_tree_giant", behaviorPreset: "secret_giant_slam", controlStrength: 1.6, healthMultiplier: 0.0469, damageMultiplier: 0.506, cooldownMultiplier: 0.43 }],
   ["artemis", "Artemis", 5500, "special_magic", { abilities: ["volley_fire"], projectileHint: "arrow", weaponHint: "bow", visualPreset: "secret_artemis", behaviorPreset: "secret_artemis", volleyCount: 8, cooldownMultiplier: 0.14, healthMultiplier: 0.245, damageMultiplier: 0.925 }],
   ["ice_giant", "Ice Giant", 6000, "giant_melee", { size: "colossal", abilities: ["freeze", "giant_slam"], specialHint: "mammoth", visualPreset: "secret_ice_giant", behaviorPreset: "secret_ice_giant", controlStrength: 1.55, statusDurationSeconds: 3.4, healthMultiplier: 0.44, damageMultiplier: 2.7 }],
 ]);

@@ -1071,9 +1071,16 @@ export class RuntimeUnit {
 
   get isSpinning(): boolean { return this._spinning; }
 
-  applyDamage(damage: number, impulse: Vector3): ImpactDelta | null {
+  /** A giant or colossus keeps his footing under missiles and gunfire: a ranged hit hurts and shoves him but does not reset his attack (user, 2026-12-12) */
+  get hasRangedPoise(): boolean {
+    const size = this.definition.size;
+    return size === "giant" || size === "colossal";
+  }
+
+  /** ranged: the hit is a missile's or a gun's direct hit (not a splash, a blow or a blast), which a giant's poise shrugs off (hasRangedPoise) */
+  applyDamage(damage: number, impulse: Vector3, ranged = false): ImpactDelta | null {
     if (this._linkedParent && this._isAnchoredActor && this._damageRouting === "parent") {
-      return this._linkedParent.applyDamage(damage, impulse);
+      return this._linkedParent.applyDamage(damage, impulse, ranged);
     }
     if (this._isDead || damage <= 0) return null;
     const healthBefore = this._currentHealth;
@@ -1119,7 +1126,7 @@ export class RuntimeUnit {
       impulse,
       this._crowdPhysicsProfile.impactToppleScale,
     );
-    this._maybeInterruptAttack(impactPressure * this._crowdPhysicsProfile.impactToppleScale, RuntimeUnit.timeNowSeconds());
+    if (!(ranged && this.hasRangedPoise)) this._maybeInterruptAttack(impactPressure * this._crowdPhysicsProfile.impactToppleScale, RuntimeUnit.timeNowSeconds());
 
     // Flinch: tilt body toward impact (not while a dwelling blow's club rests on him, see holdFlinch)
     if (RuntimeUnit.timeNowSeconds() >= this._flinchHeldUntil) this.animator.triggerFlinch();

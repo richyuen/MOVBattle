@@ -4511,9 +4511,10 @@ export class SimulationSystem {
           }
           // a Dark Peasant's free hand catches the ball and sends it back (combat/darkPeasant.ts catchShot)
           const caught = this._dark.catchShot(attacker, target, damage, now);
-          if (!caught) this._applyDirectOrSplash(target, damage, splashRadius, attacker.team, knockback);
+          if (!caught) this._applyDirectOrSplash(target, damage, splashRadius, attacker.team, knockback, knockback, true);
           const fling = GUN_FLING[attacker.definition.weaponHint ?? ""];
-          if (fling && !caught && !target.isDead) {
+          // a giant's poise (RuntimeUnit.hasRangedPoise): the ball does not throw him
+          if (fling && !caught && !target.isDead && !target.hasRangedPoise) {
             const along = new Vector3(impulseDir.x, 0, impulseDir.z);
             if (along.lengthSquared() > 1e-6) target.applyBlastLaunch(along.normalize(), fling.speed, fling.lift);
           }
@@ -6624,12 +6625,12 @@ export class SimulationSystem {
   }
 
   /** `shock` is the push the crowd around him and the impact presentation see, the knockback itself unless the man's own share of it is held back (a dwelling blow). */
-  private _applyDirectOrSplash(target: RuntimeUnit, damage: number, splashRadius: number, attackerTeam: number, knockback: Vector3, shock: Vector3 = knockback): void {
+  private _applyDirectOrSplash(target: RuntimeUnit, damage: number, splashRadius: number, attackerTeam: number, knockback: Vector3, shock: Vector3 = knockback, ranged = false): void {
     if (splashRadius > 0) {
       // The neighbours in the splash take the blow's real push; only the man it is on has his held back
       this._applySplashDamage(target.position, splashRadius, attackerTeam, damage, shock, target, knockback);
     } else {
-      const delta = target.applyDamage(damage, knockback);
+      const delta = target.applyDamage(damage, knockback, ranged);
       if (this.impactPresentation) {
         this.impactPresentation.recordImpact({
           source: "simulation",

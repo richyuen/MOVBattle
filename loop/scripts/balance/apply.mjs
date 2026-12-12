@@ -36,7 +36,8 @@ for (const fit of fits) {
   const dm0 = +(body.match(/damageMultiplier: ([\d.]+)/)?.[1] ?? 1);
   const f = keep.has(fit.id) ? 1 : fit.f;
   const hm1 = +(hm0 * f * (c0 * hs + hb) / (c1 * hs + hb)).toPrecision(3);
-  const dm1 = +(dm0 * f).toPrecision(3);
+  // a health-only fit (fit.mjs --health-only) records its unchanged damageMultiplier: take it as it is
+  const dm1 = keep.has(fit.id) ? dm0 : fit.healthOnly || (fit.base && fit.damageMultiplier === fit.base.damageMultiplier) ? fit.damageMultiplier : +(dm0 * f).toPrecision(3);
   let nb = body;
   nb = /healthMultiplier: /.test(nb) ? nb.replace(/healthMultiplier: [\d.]+/, `healthMultiplier: ${hm1}`) : `${nb.replace(/\s*$/, "")}, healthMultiplier: ${hm1} `;
   nb = /damageMultiplier: /.test(nb) ? nb.replace(/damageMultiplier: [\d.]+/, `damageMultiplier: ${dm1}`) : `${nb.replace(/\s*$/, "")}, damageMultiplier: ${dm1} `;

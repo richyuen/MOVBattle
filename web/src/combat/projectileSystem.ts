@@ -1142,7 +1142,7 @@ export class ProjectileSystem {
     const B = { reach: 7, hops: 3, heavy: .8 };
     const struck = [...(p.bounced ?? []), p.target];
     if (!p.target.isDead && Vector3.DistanceSquared(p.target.position, p.targetPos) < 4) {
-      const delta = p.target.applyDamage(p.damage, p.knockback);
+      const delta = p.target.applyDamage(p.damage, p.knockback, true);
       this.impactPresentation?.recordImpact({ source: "projectile", path: "projectile-direct", position: p.target.position, target: p.target, impactDelta: delta, damage: p.damage, impulse: p.knockback, radius: 0, falloff: 1, attackerTeam: p.attackerTeam });
     }
     const left = (p.bounces ?? B.hops) - (p.target.collisionBodyRadius > B.heavy ? 2 : 1);
@@ -1284,7 +1284,7 @@ export class ProjectileSystem {
         // ?physics=hits: a missile his shield took is cut by its block, and carries nothing on to him (no fire, balloons, love or curse)
         const blocked = p.part === "shield";
         if (blocked) this.abilityHook?.(p.target.definition.id, "shield_block", p.target.position, "shield");
-        const delta = p.target.applyDamage(blocked ? p.damage * (1 - shieldBlockOf(p.target)) : p.damage, p.knockback);
+        const delta = p.target.applyDamage(blocked ? p.damage * (1 - shieldBlockOf(p.target)) : p.damage, p.knockback, true);
         if (p.timeCube && !blocked) this.timeCubeHook?.(p.target, p.timeCube);
         // A thrown spear launches the man it sticks in (LAUNCH.throw): thrown back off his feet from where it was thrown, not merely nudged
         const launch = LAUNCH[p.shape];
