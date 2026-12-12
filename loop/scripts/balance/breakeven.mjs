@@ -15,12 +15,14 @@ const ids = (args[0] ?? "").split(",").filter(Boolean);
 const steps = +opt("--steps", "5");
 const start = opt("--start", null);
 const out = opt("--out", null);
+// --url and --escort go through to score.mjs
+const pass = ["--url", "--escort"].flatMap((k) => (opt(k, null) ? [k, opt(k, null)] : []));
 if (out) fs.mkdirSync(path.dirname(out), { recursive: true });
 
 function score(id, cost) {
   return new Promise((resolve) => {
     let text = "";
-    const child = spawn(process.execPath, [path.join(here, "score.mjs"), "0", "1", "--units", id, ...(cost ? ["--cost", String(Math.round(cost))] : [])], { stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn(process.execPath, [path.join(here, "score.mjs"), "0", "1", "--units", id, ...(cost ? ["--cost", String(Math.round(cost))] : []), ...pass], { stdio: ["ignore", "pipe", "inherit"] });
     child.stdout.on("data", (d) => (text += d));
     child.on("exit", () => {
       const line = text.split("\n").find((l) => l.startsWith("{"));

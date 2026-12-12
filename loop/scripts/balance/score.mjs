@@ -33,6 +33,7 @@ const escort = opt("--escort", null)?.split(":");
 const tune = JSON.parse(opt("--tune", "{}"));
 const ESCORT_X = 4.5;
 
+export const REFERENCE_COST = { "tribal.clubber": 70, "ancient.hoplite": 180, "medieval.archer": 140, "dynasty.samurai": 140, "viking.berserker": 250, "renaissance.musketeer": 250, "medieval.knight": 650, "viking.jarl": 1500 };
 export const REFERENCES = ["tribal.clubber", "ancient.hoplite", "medieval.archer", "dynasty.samurai", "viking.berserker", "renaissance.musketeer", "medieval.knight", "viking.jarl"];
 const MIN_SPEND = 1500, MAX_HEADS = 40, SPEND_TOL = 0.06, WALL_CAP = 180000, HANG_MS = 300000;
 
@@ -80,6 +81,9 @@ async function freshPage() {
 let page = await freshPage();
 const defs = await page.evaluate(() => window.game.listUnitDefinitions().map((u) => ({ id: u.id, cost: u.cost, archetype: u.archetype })));
 const costOf = Object.fromEntries(defs.map((d) => [d.id, d.cost]));
+// The references fight at the prices the pass was measured at, whatever the roster says now: repricing one (the Archer, 2026-12-11) leaves
+// every other unit's score where it was
+for (const [id, cost] of Object.entries(REFERENCE_COST)) costOf[id] = cost;
 const only = opt("--units", null)?.split(",");
 let units = (only ? defs.filter((d) => only.includes(d.id)) : defs.filter((d) => d.cost > 0)).filter((_, i) => i % +of === +shard);
 const done = new Set(out && fs.existsSync(out) ? fs.readFileSync(out, "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l).id) : []);

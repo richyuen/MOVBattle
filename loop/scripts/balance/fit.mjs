@@ -49,8 +49,8 @@ async function fit({ id, price }) {
     const patch = { maxHealth: Math.max(1, Math.round(b.maxHealth * f)), damageMultiplier: +(b.damageMultiplier * f).toPrecision(4) };
     const r = await run(["0", "1", "--units", id, "--cost", String(price), "--tune", JSON.stringify({ [id]: patch }), ...pass]);
     const m = r && r.fights > 0 ? r.margin : NaN;
-    tried.push({ f: +f.toPrecision(4), ...patch, margin: m, wins: r?.wins, fights: r?.fights });
-    console.log(`${id} @ ${price}, f ${f.toPrecision(4)} (hp ${patch.maxHealth}, dmg x${patch.damageMultiplier}): margin ${m} (${r?.wins}/${r?.fights})`);
+    tried.push({ f: +f.toPrecision(4), ...patch, margin: m, wins: r?.wins, fights: r?.fights, timeouts: r?.timeouts, hung: r?.hung });
+    console.log(`${id} @ ${price}, f ${f.toPrecision(4)} (hp ${patch.maxHealth}, dmg x${patch.damageMultiplier}): margin ${m} (${r?.wins}/${r?.fights}, timeouts ${r?.timeouts}, hung ${r?.hung})`);
     return m;
   };
   let lo = lo0, hi = hi0;

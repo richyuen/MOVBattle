@@ -296,7 +296,7 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { unitId: "renaissance.da_vinci_tank", team: 0, position: { x: -8, z: 0 } },
     ],
     actions: [
-      { kind: "damage-linked-role", parentUnitId: "renaissance.da_vinci_tank", role: "pilot", damage: 9999 },
+      { kind: "damage-linked-role", parentUnitId: "renaissance.da_vinci_tank", role: "pilot", damage: 99999 },
     ],
     assertions: [
       { kind: "linked-role-targetable", value: "renaissance.da_vinci_tank:pilot=false" },
