@@ -299,7 +299,7 @@ const pirate = makeFaction(FactionId.Pirate, "pirate", [
   ["flintlock", "Flintlock", 100, "gunner", { healthMultiplier: 1.11, damageMultiplier: 0.628, cooldownMultiplier: 1.39, weaponHint: "flintlock", hatHint: "tricorn" }],
   ["blunderbuss", "Blunderbuss", 160, "shotgunner", { healthMultiplier: 1.53, damageMultiplier: 0.22, cooldownMultiplier: 2.22, abilities: ["shotgun_blast"], weaponHint: "blunderbuss", hatHint: "tricorn" }],
   ["bomb_thrower", "Bomb Thrower", 250, "thrower", { healthMultiplier: 0.81, damageMultiplier: 0.1, cooldownMultiplier: 2.27, weaponHint: "bomb", projectileHint: "bomb" }],
-  ["harpooner", "Harpooner", 300, "gunner", { healthMultiplier: 2.38, damageMultiplier: 0.238, abilities: ["pull_hook"], projectileHint: "spear", weaponHint: "harpoon" }],
+  ["harpooner", "Harpooner", 300, "gunner", { healthMultiplier: 1.19, damageMultiplier: 0.331, abilities: ["pull_hook"], projectileHint: "spear", weaponHint: "harpoon" }],
   ["cannon", "Cannon", 1000, "artillery", { healthMultiplier: 1.31, damageMultiplier: 0.54, specialHint: "cannon", size: "large", projectileHint: "stone" }],
   ["captain", "Captain", 1500, "heavy_melee", { healthMultiplier: 0.67, damageMultiplier: 0.53, cooldownMultiplier: 0.28, weaponHint: "cutlass", hatHint: "captain_hat" }],
   ["pirate_queen", "Pirate Queen", 4500, "boss_melee", { healthMultiplier: 0.237, damageMultiplier: 0.331, weaponHint: "cutlass", hatHint: "pirate_hat", visualPreset: "iconic_pirate_queen", behaviorPreset: "iconic_pirate_queen", controlStrength: 1.38, cooldownMultiplier: 0.33 }],
@@ -358,7 +358,7 @@ const good = makeFaction(FactionId.Good, "good", [
 
 const evil = makeFaction(FactionId.Evil, "evil", [
   ["shadow_walker", "Shadow Walker", 200, "light_melee", { abilities: ["teleport"], weaponHint: "dagger", healthMultiplier: 0.27, damageMultiplier: 0.17, cooldownMultiplier: 1.5 }],
-  ["exiled_sentinel", "Exiled Sentinel", 300, "shield_melee", { shieldHint: "tower", weaponHint: "sword", healthMultiplier: 1.59, damageMultiplier: 0.325, cooldownMultiplier: 0.77 }],
+  ["exiled_sentinel", "Exiled Sentinel", 300, "shield_melee", { shieldHint: "tower", weaponHint: "sword", healthMultiplier: 1.86, damageMultiplier: 0.38, cooldownMultiplier: 0.77 }],
   // [S] 493 (c.1, card range 4.5): close in to spray claw fire (simulationSystem MECHANIC_FIRE), not lob bombs from 6 m
   ["mad_mechanic", "Mad Mechanic", 500, "thrower", { weaponHint: "hammer", projectileHint: "bomb", engageRangeOverride: 4.5,healthMultiplier: 0.7, damageMultiplier: 0.01, cooldownMultiplier: 0.45 }],
   // [S] 493 (c.1, card Weapons "Void Cultist Mace": Bludgeon - Melee, range 2, cooldown 2 s): he walks in and clubs with the spiked mace
