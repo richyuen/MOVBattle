@@ -2,6 +2,31 @@ import { Matrix, Mesh, Quaternion, Vector3, type Node, type TransformNode } from
 import type { ArticulatedBody } from "./bodyBuilder";
 import { BLUNDERBUSS_OFF_GRIP, HARPOON_OFF_GRIP, SWORD_RING_BOB } from "./propBuilder";
 
+/**
+ * An angle difference brought into (-pi, pi]: an arm straight up over the head is +pi or -pi, and blending from -2.7 to +2.9 by the plain
+ * difference swung it down through the hanging arm and back up (traced in the aimed blow: the fist 0.6 m in one frame, twice a strike)
+ */
+function shortTurn(d: number): number {
+  return d - 2 * Math.PI * Math.round(d / (2 * Math.PI));
+}
+
+/**
+ * Turns the unit direction `tip` toward `to` by the share `w` of the angle between them, at an even rate. A straight blend of the two
+ * directions (lerp, then normalize) does most of a wide turn in the middle of the blend: a club 150 deg from its mark crossed in two frames
+ * of a twelve-frame strike. Opposite directions turn over the top.
+ */
+function turnTip(tip: Vector3, to: Vector3, w: number): void {
+  if (w <= 0) return;
+  const dot = Math.max(-1, Math.min(1, Vector3.Dot(tip, to)));
+  const angle = Math.acos(dot);
+  if (w >= 1 || angle < 1e-3) { Vector3.LerpToRef(tip, to, Math.min(1, w), tip).normalize(); return; }
+  let axis = Vector3.Cross(tip, to);
+  if (axis.lengthSquared() < 1e-8) axis = Vector3.Cross(tip, Vector3.UpReadOnly);
+  if (axis.lengthSquared() < 1e-8) axis = new Vector3(1, 0, 0);
+  tip.rotateByQuaternionToRef(Quaternion.RotationAxis(axis.normalize(), angle * w), tip);
+  tip.normalize();
+}
+
 export enum AnimState {
   Idle,
   Walking,
@@ -742,6 +767,17 @@ const BLOW_LAND = 0.55;
  */
 const STICK_WHACK = { cock: -2.1, out: 0.55, fold: -1.75, twist: 0.4, cockArc: -0.9, hit: -1.25, reach: -0.15, pitch: 0.3, hitArc: 1.9, land: 0.35, hold: 0.6, offSwing: 0.6 };
 const BLOW_AIM_FROM = 0.75;
+// ...but never later than this long before the landing (s): from 0.75 of a 0.32 s swing the whole strike, club from behind his heels onto the man's head
+// and the lunge with it, was two or three frames (traced: hand 40 m/s, club head 100 m/s), too fast to follow. A swing that lands sooner than this is aimed
+// from its start.
+const BLOW_STRIKE = 0.22;
+// A swing starts from the pose he stands in: over this long (s) his trunk, arms and legs and the weapon's line are eased from where the last frame left
+// them onto the windup. The windup starts from hanging arms, and a clubber waiting with his club laid forward snapped to it in one frame (traced: the
+// club head 1.2 m in a frame, 70 m/s) before winding up again.
+const SWING_EASE_IN = 0.12;
+// The design's drawn weapon follows the hidden prop through a swing (see _followDrawnWeapon): how fast it takes up and lets go the prop's line (1/s),
+// and the most of its reach that may lie behind the fist for it to have one far end
+const DRAWN_FOLLOW = { rate: 14, butt: 0.45 };
 const BLOW_HOLD = 0.6;
 const BLOW_HOLD_FADE = 0.15;
 // The hold is let go early once the fist stands farther than this many weapon reaches from the point the blow struck (the striker walked or turned away)
@@ -1001,6 +1037,11 @@ export class ProceduralAnimator {
     this._attackTimer = 0;
     this._attackDuration = windupTime + 0.25;
     this._attackMotion = motion ?? this.defaultAttackMotion;
+    if (this._attackMotion === "heavy_swing" || this._attackMotion === "blade_slash") {
+      this._easeFrom.set(this._poseKept);
+      this._easeTip = this._tipKept ? this._tipKept.clone() : null;
+      this._easeLeft = SWING_EASE_IN;
+    } else this._easeLeft = 0;
     this._chopDown = null;
     if (this._attackMotion === "thrust" && this._stabsFork()) {
       this._stabClock = 0;
@@ -1106,6 +1147,81 @@ export class ProceduralAnimator {
   private _aimTip = new Vector3(0, 1, 0);
   private _blowLunge = new Vector3(0, 0, 0);
 
+  // The pose as the layers before the aim left it last frame (10 joints' turns), and the weapon's line; what a starting swing is eased from (SWING_EASE_IN)
+  private _poseKept = new Float64Array(30);
+  private _easeFrom = new Float64Array(30);
+  private _easeLeft = 0;
+  private _easeShare = 1;
+  private _tipKept: Vector3 | null = null;
+  private _easeTip: Vector3 | null = null;
+  private _eased: TransformNode[] | null = null;
+  private _easedJoints(): TransformNode[] {
+    const b = this._body;
+    return (this._eased ??= [b.torso, b.neck, b.rightShoulder, b.rightElbow, b.leftShoulder, b.leftElbow, b.rightHip, b.leftHip, b.rightKnee, b.leftKnee]);
+  }
+
+  // An art design's weapon (redesign/kit.ts) is modelled fast in the fist, on the hand joint itself, while the carry turns the old look's hidden prop:
+  // the arm went up over his head for a blow whose club was to hinge down onto the man, and the club drawn stayed in the air through the blow and its
+  // hold. In a swing the design's pieces on the weapon hand are turned about the fist to lie along the hidden prop. Only then, by DRAWN_FOLLOW: a
+  // design's standing and marching carry is as its designer set it. Drawing only: nothing in the battle reads these meshes.
+  private _drawnWeapon: { pieces: TransformNode[]; tip: Vector3 } | null | undefined = undefined;
+  private _drawnW = 0;
+  private _measureDrawnWeapon(): { pieces: TransformNode[]; tip: Vector3 } | null {
+    const pieces = this._body.rightHand.getChildren().filter((n): n is Mesh => n instanceof Mesh && n.name === "wood");
+    let far = 0;
+    const each = (f: (x: number, y: number, z: number) => void) => {
+      for (const m of pieces) {
+        const p = m.getVerticesData("position") ?? [];
+        for (let i = 0; i < p.length; i += 3) f(p[i], p[i + 1], p[i + 2]);
+      }
+    };
+    each((x, y, z) => { far = Math.max(far, Math.hypot(x, y, z)); });
+    if (far < 1e-3) return null;
+    // Its far end: the middle of what lies in the last sixth of its reach
+    const tip = new Vector3();
+    each((x, y, z) => { if (Math.hypot(x, y, z) > far * 0.85) tip.addInPlaceFromFloats(x, y, z); });
+    if (tip.length() < 1e-6) return null;
+    tip.normalize();
+    // Held near one end only (a club, an axe, a sword): a thing held by its middle has no one end to lay on the man
+    let back = 0;
+    each((x, y, z) => { back = Math.max(back, -(x * tip.x + y * tip.y + z * tip.z)); });
+    return back > far * DRAWN_FOLLOW.butt ? null : { pieces, tip };
+  }
+  private _followDrawnWeapon(dt: number): void {
+    if (this._drawnWeapon === undefined) this._drawnWeapon = this._measureDrawnWeapon();
+    const drawn = this._drawnWeapon;
+    if (!drawn) return;
+    const weapon = this._carry?.weapon, node = weapon?.prop?.node;
+    const turned = node?.rotationQuaternion && this._state !== AnimState.Dead ? node.rotationQuaternion : null;
+    const want = turned ? Math.max(Math.min(1, this._clubHold) * (1 - Math.min(1, this._limp)), this._aimWeight) : 0;
+    this._drawnW = this._state === AnimState.Dead ? 0 : this._drawnW + (want - this._drawnW) * Math.min(1, dt * DRAWN_FOLLOW.rate);
+    if (this._drawnW < 0.002 || !turned) {
+      if (this._drawnW < 0.002) for (const p of drawn.pieces) if (p.rotationQuaternion) p.rotationQuaternion = null;
+      return;
+    }
+    const to = Vector3.UpReadOnly.rotateByQuaternionToRef(turned, new Vector3());
+    const tip = drawn.tip.clone();
+    turnTip(tip, to, this._drawnW);
+    const q = Quaternion.FromUnitVectorsToRef(drawn.tip, tip, new Quaternion());
+    for (const p of drawn.pieces) p.rotationQuaternion = q;
+  }
+  private _easeIntoSwing(dt: number): void {
+    const joints = this._easedJoints();
+    this._easeShare = 1;
+    if (this._easeLeft > 0 && this._state === AnimState.Attacking && this.walkStyle !== "quadruped") {
+      this._easeLeft -= dt;
+      const u = Math.max(0, Math.min(1, 1 - this._easeLeft / SWING_EASE_IN)), e = u * u * (3 - 2 * u);
+      this._easeShare = e;
+      joints.forEach((j, i) => {
+        const r = j.rotation, f = this._easeFrom;
+        r.x = f[i * 3] + shortTurn(r.x - f[i * 3]) * e;
+        r.y = f[i * 3 + 1] + shortTurn(r.y - f[i * 3 + 1]) * e;
+        r.z = f[i * 3 + 2] + shortTurn(r.z - f[i * 3 + 2]) * e;
+      });
+    } else this._easeLeft = 0;
+    joints.forEach((j, i) => { this._poseKept[i * 3] = j.rotation.x; this._poseKept[i * 3 + 1] = j.rotation.y; this._poseKept[i * 3 + 2] = j.rotation.z; });
+  }
+
   /** A swing that lands on a man: heavy (club, hammer, axe) or a blade's slash. */
   private _strikesAtMan(): boolean {
     // [S] 549 a sweep or slam posed over the attack by its unit (runtimeUnit JADE_SWEEP): the sim holds the hit for the pose's blow
@@ -1174,9 +1290,10 @@ export class ProceduralAnimator {
       const t = this._blowClock;
       const land = this._blowLandsAt;
       // From BLOW_AIM_FROM short of the landing the weapon comes round onto him, full at the landing, held BLOW_HOLD and let go over its last BLOW_HOLD_FADE
-      const from = land * BLOW_AIM_FROM;
+      const from = Math.max(0, Math.min(land * BLOW_AIM_FROM, land - BLOW_STRIKE));
       const s = Math.max(0, Math.min(1, (t - from) / Math.max(0.001, land - from)));
-      w = t <= land ? s * s * (3 - 2 * s) : Math.max(0, Math.min(1, (land + BLOW_HOLD - t) / BLOW_HOLD_FADE));
+      // slow off the cock and still gathering speed as it lands (half an eased curve, half a squared one), not slowing into the man
+      w = t <= land ? 0.5 * s * s * (3 - 2 * s) + 0.5 * s * s : Math.max(0, Math.min(1, (land + BLOW_HOLD - t) / BLOW_HOLD_FADE));
       if (w <= 0 && t > land) this._blowMark = null;
     }
     // A fencer out on his lunge is committed as a striker on his man is: a blow on him then snaps only his head back (see LUNGE)
@@ -1249,7 +1366,7 @@ export class ProceduralAnimator {
     const parent = b.rightShoulder.parent as TransformNode;
     const armDir = Vector3.TransformNormal(up, Matrix.Invert(parent.getWorldMatrix())).normalize();
     const pitch = Math.atan2(-armDir.z, -armDir.y);
-    b.rightShoulder.rotation.x += (pitch - b.rightShoulder.rotation.x) * w;
+    b.rightShoulder.rotation.x += shortTurn(pitch - b.rightShoulder.rotation.x) * w;
     b.rightShoulder.rotation.z += (0.08 - b.rightShoulder.rotation.z) * w;
     b.rightElbow.rotation.x += (BLOW_ELBOW - b.rightElbow.rotation.x) * w;
     for (const n of chain) n.computeWorldMatrix(true);
@@ -1295,7 +1412,7 @@ export class ProceduralAnimator {
       const armTo = fist.subtract(S);
       if (armTo.lengthSquared() > 1e-6) {
         const armHold = Vector3.TransformNormal(armTo.normalize(), Matrix.Invert(parent.getWorldMatrix())).normalize();
-        b.rightShoulder.rotation.x += (Math.atan2(-armHold.z, -armHold.y) - b.rightShoulder.rotation.x) * w;
+        b.rightShoulder.rotation.x += shortTurn(Math.atan2(-armHold.z, -armHold.y) - b.rightShoulder.rotation.x) * w;
         for (const n of chain) n.computeWorldMatrix(true);
       }
       if (struck && drive >= 1 && Vector3.Distance(b.rightHand.getAbsolutePosition(), point) > reach * BLOW_HOLD_SLIP) {
@@ -1315,7 +1432,7 @@ export class ProceduralAnimator {
         // along shoulder->point by k, and off it at right angles, upward, by s
         const upHold = toward.scale(k * ef - s * ey).addInPlace(new Vector3(0, k * ey + s * ef, 0));
         const armHold = Vector3.TransformNormal(upHold, Matrix.Invert(parent.getWorldMatrix())).normalize();
-        b.rightShoulder.rotation.x += (Math.atan2(-armHold.z, -armHold.y) - b.rightShoulder.rotation.x) * w * (solved ? 1 : follow);
+        b.rightShoulder.rotation.x += shortTurn(Math.atan2(-armHold.z, -armHold.y) - b.rightShoulder.rotation.x) * w * (solved ? 1 : follow);
         for (const n of chain) n.computeWorldMatrix(true);
       }
       // Walked or turned off the point meanwhile (the sim has him on to the next man) so the fist cannot stand a reach from it: the hold is let go now, over
@@ -2519,10 +2636,12 @@ export class ProceduralAnimator {
       this._body.torso.scaling.setAll(1);
     }
 
+    this._easeIntoSwing(dt);
     this._aimBlow(dt);
     this._squareShield();
     this._carrySpear();
     this._carryProp(dt);
+    this._followDrawnWeapon(dt);
     this._holdForkStab(dt);
     this._turnFork();
     this._holdBanjo();
@@ -3631,6 +3750,7 @@ export class ProceduralAnimator {
     if (club > this._carryTurn) this._carryTurn = club;
     const k = this._carryTurn;
     if (k <= 0.01) {
+      this._tipKept = null;
       if (node.rotationQuaternion) {
         node.rotationQuaternion = null;
         // (the quaternion has zeroed the Euler turn: let go, the prop runs up the fist +y) a two-fisted sword keeps that line through the fist (FISTS_ON_GRIP)
@@ -3650,16 +3770,23 @@ export class ProceduralAnimator {
       const landed = this._pressLand > 0.001 && pressed ? this._pressLand : 0;
       if (landed > 0 && pressed) arc += (this._pressDownArc(pressed, hand.getAbsolutePosition()) - arc) * landed;
       const swung = this._sweepTip ?? new Vector3(0.12 * (Math.sign(this._body.rightShoulder.position.x) || 1), Math.cos(arc), Math.sin(arc));
-      Vector3.LerpToRef(tip, swung, Math.min(1, club), tip).normalize();
+      turnTip(tip, swung, Math.min(1, club));
       // ...and, as it comes down, swung round onto the man wherever he stands, the shaft resting across his crown or board top (press-landed-contact)
       if (landed > 0) Vector3.LerpToRef(tip, this._pressTip, landed * landed * Math.min(1, club), tip).normalize();
     }
     // Coming down on a man (see _aimBlow): the head goes onto him, wherever he stands
-    if (this._aimWeight > 0.01 && weapon === this._carry?.weapon) Vector3.LerpToRef(tip, this._aimTip, this._aimWeight, tip).normalize();
+    if (this._aimWeight > 0.01 && weapon === this._carry?.weapon) turnTip(tip, this._aimTip, this._aimWeight);
     // Driven at the enemy (see _animateCast): the staff is laid level along the thrust arm, head at him, and held there while its missile flies
     if (this._castLevel > 0.01 && weapon === ready) Vector3.LerpToRef(tip, this._castTip, this._castLevel, tip).normalize();
     // Shooting: upright in the fist, canted a little toward the mark
     if (shooting > 0) Vector3.LerpToRef(tip, new Vector3(0, 1, 0.12), shooting, tip).normalize();
+    // A swing just started: the weapon's line eased from where it lay (SWING_EASE_IN)
+    if (this._easeShare < 1 && this._easeTip) {
+      const from = this._easeTip.clone();
+      turnTip(from, tip, this._easeShare);
+      tip.copyFrom(from);
+    }
+    (this._tipKept ??= new Vector3()).copyFrom(tip);
     const attitude = Quaternion.RotationYawPitchRoll(this._body.root.rotation.y, 0, 0).multiply(Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, tip, new Quaternion()));
     // The harvester's sweep lays the crescent flat as it cuts (SCYTHE_SWEEP.roll about the snath)
     const rolled = spin && this._sweepTip ? spin.multiply(Quaternion.RotationYawPitchRoll(SCYTHE_SWEEP.roll * (Math.sign(this._body.rightShoulder.position.x) || 1) * Math.min(1, club), 0, 0)) : spin;
