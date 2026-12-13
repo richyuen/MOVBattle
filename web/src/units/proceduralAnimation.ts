@@ -777,7 +777,7 @@ const BLOW_STRIKE = 0.22;
 const SWING_EASE_IN = 0.12;
 // The design's drawn weapon follows the hidden prop through a swing (see _followDrawnWeapon): how fast it takes up and lets go the prop's line (1/s),
 // and the most of its reach that may lie behind the fist for it to have one far end
-const DRAWN_FOLLOW = { rate: 14, butt: 0.45 };
+const DRAWN_FOLLOW = { rate: 14, butt: 0.45, long: 0.6 };
 const BLOW_HOLD = 0.6;
 const BLOW_HOLD_FADE = 0.15;
 // The hold is let go early once the fist stands farther than this many weapon reaches from the point the blow struck (the striker walked or turned away)
@@ -1164,9 +1164,9 @@ export class ProceduralAnimator {
   // the arm went up over his head for a blow whose club was to hinge down onto the man, and the club drawn stayed in the air through the blow and its
   // hold. In a swing the design's pieces on the weapon hand are turned about the fist to lie along the hidden prop. Only then, by DRAWN_FOLLOW: a
   // design's standing and marching carry is as its designer set it. Drawing only: nothing in the battle reads these meshes.
-  private _drawnWeapon: { pieces: TransformNode[]; tip: Vector3 } | null | undefined = undefined;
+  private _drawnWeapon: { pieces: TransformNode[]; tip: Vector3; reach: number } | null | undefined = undefined;
   private _drawnW = 0;
-  private _measureDrawnWeapon(): { pieces: TransformNode[]; tip: Vector3 } | null {
+  private _measureDrawnWeapon(): { pieces: TransformNode[]; tip: Vector3; reach: number } | null {
     const pieces = this._body.rightHand.getChildren().filter((n): n is Mesh => n instanceof Mesh && n.name === "wood");
     let far = 0;
     const each = (f: (x: number, y: number, z: number) => void) => {
@@ -1185,7 +1185,7 @@ export class ProceduralAnimator {
     // Held near one end only (a club, an axe, a sword): a thing held by its middle has no one end to lay on the man
     let back = 0;
     each((x, y, z) => { back = Math.max(back, -(x * tip.x + y * tip.y + z * tip.z)); });
-    return back > far * DRAWN_FOLLOW.butt ? null : { pieces, tip };
+    return back > far * DRAWN_FOLLOW.butt ? null : { pieces, tip, reach: far };
   }
   private _followDrawnWeapon(dt: number): void {
     if (this._drawnWeapon === undefined) this._drawnWeapon = this._measureDrawnWeapon();
@@ -1193,8 +1193,25 @@ export class ProceduralAnimator {
     if (!drawn) return;
     const weapon = this._carry?.weapon, node = weapon?.prop?.node;
     const turned = node?.rotationQuaternion && this._state !== AnimState.Dead ? node.rotationQuaternion : null;
+    // No prop the carry turns (a pick, a mace, an anchor: swung by the arm alone, the old look's prop mounted for that): a design's may stand another way
+    // in the fist, and the arm then brought down a weapon that still stood up through the blow. An aimed heavy swing lays it from the fist onto the man,
+    // along the line the arm was solved for (_aimTip). Not a short thing in the fist (DRAWN_FOLLOW.long): a glove is not laid on anyone.
+    if (!node && this.defaultAttackMotion === "heavy_swing" && drawn.reach > DRAWN_FOLLOW.long) {
+      this._drawnW = this._state === AnimState.Dead ? 0 : this._aimWeight;
+      if (this._drawnW < 0.002) { for (const p of drawn.pieces) if (p.rotationQuaternion) p.rotationQuaternion = null; return; }
+      const hand = this._body.rightHand;
+      for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) n.computeWorldMatrix(true);
+      const world = Vector3.TransformNormal(this._aimTip, Matrix.RotationY(this._body.root.rotation.y));
+      const onto = Vector3.TransformNormal(world, hand.getWorldMatrix().clone().invert()).normalize();
+      const tip = drawn.tip.clone();
+      turnTip(tip, onto, this._drawnW);
+      const q = Quaternion.FromUnitVectorsToRef(drawn.tip, tip, new Quaternion());
+      for (const p of drawn.pieces) p.rotationQuaternion = q;
+      return;
+    }
     const want = turned ? Math.max(Math.min(1, this._clubHold) * (1 - Math.min(1, this._limp)), this._aimWeight) : 0;
-    this._drawnW = this._state === AnimState.Dead ? 0 : this._drawnW + (want - this._drawnW) * Math.min(1, dt * DRAWN_FOLLOW.rate);
+    // The aim is eased already (_aimBlow): the drawn weapon keeps up with it, or it was a quarter short of the man when the blow landed
+    this._drawnW = this._state === AnimState.Dead ? 0 : Math.max(this._drawnW + (want - this._drawnW) * Math.min(1, dt * DRAWN_FOLLOW.rate), turned ? this._aimWeight : 0);
     if (this._drawnW < 0.002 || !turned) {
       if (this._drawnW < 0.002) for (const p of drawn.pieces) if (p.rotationQuaternion) p.rotationQuaternion = null;
       return;
