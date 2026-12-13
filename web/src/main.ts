@@ -4289,6 +4289,9 @@ const gameApi = {
   },
   softReport: () => ragdolls.softReport(),
   softTrace: (index: number) => ragdolls.softTrace(index),
+  softFadeTune: (seconds: number) => ragdolls.softFadeTune(seconds),
+  softRestoreCheck: (frames = 0) => { if (frames > 0) { ragdolls.checkRestores = frames; ragdolls.lastCheck = { worst: 0, nodes: 0, forced: 0 }; } return ragdolls.lastCheck; },
+  setFastRestore: (on: boolean) => { ragdolls.fastRestore = on; },
   softKickTune: (gain: number, most: number, limp?: number, limpTime?: number) => ragdolls.softKickTune(gain, most, limp, limpTime),
   softTune: (pull: number[], omega: number[], zeta: number[], carry?: number) => ragdolls.softTune(pull, omega, zeta, carry),
   // Phase 4d: the fallen free, their bodies moving them, for the next battle

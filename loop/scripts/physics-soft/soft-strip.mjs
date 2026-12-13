@@ -11,6 +11,8 @@ let from = +(process.argv[5] ?? 0.4);
 const atHit = process.argv[5] === "hit", nth = +(process.env.HIT ?? 1), kickTune = process.env.KICK ? process.env.KICK.split(",").map(Number) : null;
 const frames = +(process.argv[6] ?? 16), every = +(process.argv[7] ?? 3);
 const tag = `${redId.split(".")[1]}-${blueId.split(".")[1]}`;
+import { gameServer } from "./server.mjs";
+const { url: base, close: closeServer } = await gameServer();
 const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const cmp = !!process.env.NOKICK;
 const label = (soft) => soft === "0" ? "animation" : soft === "k0" ? "soft, no hit reaction" : "soft";
@@ -25,7 +27,7 @@ for (const soft of atHit ? ["1", ...rows] : rows) {
     Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`http://localhost:5173/MOVBattle/?art=wood&physics=full&soft=${soft === "0" ? 0 : 1}`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${base}?art=wood&physics=full&soft=${soft === "0" ? 0 : 1}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.addStyleTag({ content: "body > *:not(canvas) { display: none !important; }" });
   await page.evaluate(async ([redId, blueId, from, find, nth, kickTune, soft]) => {
@@ -62,5 +64,5 @@ writeFileSync(`${dir}/strip-${tag}.html`, `<html><body style="margin:0;backgroun
 const sheet = await browser.newPage({ viewport: { width: per * 304 + 90, height: 400 } });
 await sheet.goto(`file:///${dir}/strip-${tag}.html`);
 await sheet.screenshot({ path: `${dir}/strip-${tag}.png`, fullPage: true });
-await browser.close();
+await browser.close(); closeServer();
 console.log(`${dir}/strip-${tag}.png`);

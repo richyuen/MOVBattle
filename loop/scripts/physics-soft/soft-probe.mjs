@@ -12,6 +12,8 @@ const view = process.argv[3] ?? "close";
 const cam = view === "wide" ? [13, 0.95] : [5.5, 1.15];
 // A burst of frames 50 ms apart around first contact, then a few later moments
 const moments = view === "wide" ? (process.env.ROSTER === "ranged" ? [1.5, 3, 4.5, 6.5, 9, 12] : [1.5, 3, 4.5, 6.5]) : [0.5, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 3.5, 5];
+import { gameServer } from "./server.mjs";
+const { url: gameUrl, close: closeServer } = await gameServer();
 const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 // ROSTER=ranged: missiles, thrown props, a teleporter and summoners, which read hands and add nodes mid-battle
 const ranged = process.env.ROSTER === "ranged";
@@ -30,7 +32,7 @@ for (const soft of base ? ["0"] : ["0", "1"]) {
     Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`http://localhost:5173/MOVBattle/?art=wood&physics=full&soft=${soft}`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${gameUrl}?art=wood&physics=full&soft=${soft}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.evaluate(async ([red, blue, cam]) => {
     await window.artReady;
@@ -74,5 +76,5 @@ writeFileSync(`${dir}/soft-${tag}.html`, `<html><body style="margin:0;background
 const sheet = await browser.newPage({ viewport: { width: 1510, height: 400 } });
 await sheet.goto(`file:///${dir}/soft-${tag}.html`);
 await sheet.screenshot({ path: `${dir}/soft-${tag}.png`, fullPage: true });
-await browser.close();
+await browser.close(); closeServer();
 console.log(`${dir}/soft-${tag}.png`);

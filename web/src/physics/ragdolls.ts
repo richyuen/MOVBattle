@@ -81,6 +81,8 @@ const SOFT_SNAP = 1;
 const SOFT_JUMP = 24;
 /** Frames drawn with no battle step between before the soft bodies are let go (the battle has stopped: the animation has him) */
 const SOFT_IDLE_FRAMES = 3;
+// A man who falls or dies off his soft body: the gap to the animation he is handed over from fades out of what is drawn over this long (s)
+let SOFT_FADE = 0.25;
 // A blow on a standing man: his soft body is given SOFT_KICK times the square root of the push on him by his mass (m/s: a sword cut is 1.4 and
 // would not show, a flying kick 8), no more than SOFT_KICK_MAX, most where
 // his head (he tips about his hips, each point by its height above them) and SOFT_KICK_SPREAD more within SOFT_KICK_REACH (by his size) of where
@@ -172,8 +174,19 @@ interface Doll {
   aim?: Float64Array;
   /** Soft bodies: a blow not yet given to the body, [vx vy vz, where x y z (NaN: not known)] */
   kick?: Float64Array;
+  /** How far his soft body stood from the animation when he fell (per point, m), fading out of what is drawn over `left` s more */
+  fade?: { off: Float64Array; left: number };
   /** Soft bodies: how slack he is from the last blow, 1 to 0 */
   limp?: number;
+}
+
+/** The private fields of a Babylon 7.54 TransformNode that recompute reads and writes */
+interface FastNode {
+  _isDirty: boolean; _parentNode: FastNode | null; _worldMatrix: Matrix; _localMatrix: Matrix; _billboardMode: number; _transformToBoneReferal: unknown;
+  hasThinInstances?: boolean; _isWorldMatrixFrozen: boolean; _cache: { pivotMatrixUpdated: boolean }; _infiniteDistance: boolean;
+  _position: { _isDirty: boolean }; _scaling: { _isDirty: boolean }; _rotation: { _isDirty: boolean }; _rotationQuaternion: { _isDirty: boolean } | null;
+  _parentUpdateId: number; _childUpdateId: number; _currentRenderId: number; _boundingInfoIsDirty?: boolean; doNotSyncBoundingInfo?: boolean;
+  _absolutePosition: Vector3; _isAbsoluteSynced: boolean; _worldMatrixDeterminantIsDirty: boolean;
 }
 
 interface Pending { unit: RuntimeUnit; points: Float64Array; at: number }
@@ -332,6 +345,7 @@ export class Ragdolls {
     // Wants, targets and leaving
     const keep: Doll[] = [];
     for (const doll of this.dolls) {
+      if (doll.fade && (doll.fade.left -= dt) <= 0) doll.fade = undefined;
       const unit = doll.unit;
       if (doll.seen !== this.stepCount || unit.body.root.isDisposed()) { this.drop(doll); continue; }
       // Wanting nothing more, a man is brought back into his pose before he is let go
@@ -539,7 +553,9 @@ export class Ragdolls {
     const seen = new Set<RuntimeUnit>();
     const scale = new Vector3(), rot = new Quaternion(), tr = new Vector3();
     for (const unit of units) {
-      if (unit.isDead || this.byUnit.has(unit) || this.wantOf(unit) !== "none") continue;
+      if (this.byUnit.has(unit)) continue;
+      const going = unit.isDead || this.wantOf(unit) !== "none";
+      if (going && !this.softDolls.has(unit)) continue;
       if (!unit.body.root.isEnabled() || unit.body.root.isDisposed()) continue;
       const rig = this.rigOf(unit);
       if (!rig) continue;
@@ -547,9 +563,23 @@ export class Ragdolls {
       let finite = true;
       for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i])) { finite = false; break; }
       if (!finite) continue;
-      seen.add(unit);
       const size = bodySize(pts);
       let doll = this.softDolls.get(unit);
+      if (going && doll) {
+        // Falling or killed: his soft body stops here, and how far it stood from the animation fades out of what is drawn (the step
+        // before his ragdoll takes him, then on the ragdoll: handOver), so he does not jump back onto the animated pose
+        if (!doll.fade) {
+          this.softWorld.readPoints(doll.slot, this.points);
+          const off = new Float64Array(POINT_COUNT * 3);
+          for (let i = 0; i < off.length; i++) off[i] = this.points[i] - pts[i];
+          doll.fade = { off, left: SOFT_FADE };
+        } else doll.fade.left -= dt;
+        if (doll.fade.left <= 0) continue;
+        seen.add(unit);
+        this.softRef(doll, pts, scale, rot, tr);
+        continue;
+      }
+      seen.add(unit);
       if (!doll) {
         doll = {
           unit, rig, slot: this.softWorld.add(pts, new Float64Array(POINT_COUNT * 3), size), q0: new Float64Array(NODES * 4),
@@ -609,16 +639,7 @@ export class Ragdolls {
         }
         aim.set(pts);
       }
-      // The pose his joints hold now: the body's points are drawn as turns away from it
-      doll.p0.set(pts);
-      rig.nodes.forEach((node, i) => {
-        this.reader.world(node).decompose(scale, rot, tr);
-        doll.q0[i * 4] = rot.x; doll.q0[i * 4 + 1] = rot.y; doll.q0[i * 4 + 2] = rot.z; doll.q0[i * 4 + 3] = rot.w;
-        doll.scale0[i].copyFrom(scale);
-        doll.local0[i].copyFrom(node.position);
-        doll.localScale0[i].copyFrom(node.scaling);
-      });
-      rig.riders.forEach((node, i) => doll.riderLocal0[i].copyFrom(node.position));
+      this.softRef(doll, pts, scale, rot, tr);
     }
     for (const [unit, doll] of [...this.softDolls]) {
       if (seen.has(unit)) continue;
@@ -627,6 +648,19 @@ export class Ragdolls {
     }
     for (let i = 0; i < n; i++) this.softWorld.step();
     this.stats.softMs += performance.now() - t0;
+  }
+
+  /** The pose his joints hold now: the soft body's points are drawn as turns away from it */
+  private softRef(doll: Doll, pts: Float64Array, scale: Vector3, rot: Quaternion, tr: Vector3): void {
+    doll.p0.set(pts);
+    doll.rig.nodes.forEach((node, i) => {
+      this.reader.world(node).decompose(scale, rot, tr);
+      doll.q0[i * 4] = rot.x; doll.q0[i * 4 + 1] = rot.y; doll.q0[i * 4 + 2] = rot.z; doll.q0[i * 4 + 3] = rot.w;
+      doll.scale0[i].copyFrom(scale);
+      doll.local0[i].copyFrom(node.position);
+      doll.localScale0[i].copyFrom(node.scaling);
+    });
+    doll.rig.riders.forEach((node, i) => doll.riderLocal0[i].copyFrom(node.position));
   }
 
   /** A standing man was struck (RuntimeUnit.onBlow): his soft body takes it at its next step. Draws only */
@@ -645,6 +679,8 @@ export class Ragdolls {
     const kick = this.softDolls.get(unit)?.kick;
     if (kick) { kick[3] = x; kick[4] = y; kick[5] = z; }
   }
+
+  softFadeTune(seconds: number): void { SOFT_FADE = seconds; }
 
   softKickTune(gain: number, most: number, limp = SOFT_LIMP, limpTime = SOFT_LIMP_TIME): void { SOFT_KICK = gain; SOFT_KICK_MAX = most; SOFT_LIMP = limp; SOFT_LIMP_TIME = limpTime; }
 
@@ -744,6 +780,9 @@ export class Ragdolls {
       cacheT: new Float64Array(NODES * 3), cacheQ: new Float64Array(NODES * 4), cacheRoot: null,
       freed: false, rootX: NaN, rootZ: NaN, animX: NaN, animZ: NaN, fallTopple: -1, fallDown: 0, lastX: NaN, lastZ: NaN,
     };
+    // What his soft body stood off the animation goes on fading on his ragdoll (driveSoft); only what is drawn
+    const fade = this.softDolls.get(unit)?.fade;
+    if (fade && fade.left > 0) doll.fade = fade;
     this.dolls.push(doll);
     this.byUnit.set(unit, doll);
     this.stats.handed++;
@@ -803,7 +842,9 @@ export class Ragdolls {
     }
     for (const doll of this.softDolls.values()) {
       if (doll.unit.body.root.isDisposed() || !doll.unit.body.root.isEnabled()) continue;
-      this.softWorld.readPoints(doll.slot, this.points);
+      if (doll.fade) this.points.set(doll.p0);
+      else this.softWorld.readPoints(doll.slot, this.points);
+      this.addFade(doll, this.points);
       this.write(doll, this.points, true);
     }
     for (const doll of this.dolls) {
@@ -811,9 +852,18 @@ export class Ragdolls {
       if (doll.unit.body.root.isDisposed() || !doll.unit.body.root.isEnabled()) continue;
       if (doll.baked) this.points.set(doll.baked);
       else this.world.readPoints(doll.slot, this.points);
+      this.addFade(doll, this.points);
       this.write(doll, this.points);
     }
     this.stats.drawMs += performance.now() - t0;
+  }
+
+  /** What is left of a fallen man's soft pose, eased out, onto the points he is drawn from */
+  private addFade(doll: Doll, p: Float64Array): void {
+    const fade = doll.fade;
+    if (!fade || fade.left <= 0) return;
+    const u = Math.min(1, fade.left / SOFT_FADE), w = u * u * (3 - 2 * u);
+    for (let i = 0; i < p.length; i++) p[i] += fade.off[i] * w;
   }
 
   restorePose(): void {
@@ -833,22 +883,75 @@ export class Ragdolls {
     // animation now, so a hand or a blade the battle reads before then is where the animation has it (as the terrain lift does)
     // Only the living: they fight again, so the battle reads their hands and blades. A corpse's joints aren't read (ragdoll == hits checks it),
     // and recomputing every node of 150 wood corpses cost 176 ms a frame.
-    for (const doll of this.dolls) {
-      const root = doll.unit.body.root;
-      if (root.isDisposed() || doll.want === "free") continue;
-      root.computeWorldMatrix(true);
-      for (const child of root.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
-    }
-    // The soft living are every man standing, every frame: this is what they cost (about 0.3 ms a wood man a frame; keeping the list of
-    // nodes saved nothing, the matrices are the cost)
-    for (const doll of this.softDolls.values()) {
-      const root = doll.unit.body.root;
-      if (root.isDisposed()) continue;
-      root.computeWorldMatrix(true);
-      for (const child of root.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
-    }
+    // ...and the soft living, who are every man standing, every frame (see recompute)
+    const roots: TransformNode[] = [];
+    for (const doll of this.dolls) if (doll.want !== "free" && !doll.unit.body.root.isDisposed()) roots.push(doll.unit.body.root);
+    for (const doll of this.softDolls.values()) if (!doll.unit.body.root.isDisposed()) roots.push(doll.unit.body.root);
+    if (this.checkRestores > 0) {
+      this.checkRestores--;
+      const c = this.restoreCheck(roots);
+      this.lastCheck = { worst: Math.max(this.lastCheck.worst, c.worst), nodes: this.lastCheck.nodes + c.nodes, forced: this.lastCheck.forced + c.forced };
+    } else for (const root of roots) this.recompute(root, this.fastRestore);
     this.stats.restoreMs += performance.now() - t0;
     this.stats.frames++;
+  }
+
+  /** The fast path of recompute (off: Babylon's own, for measuring against) */
+  fastRestore = true;
+
+  /**
+   * Every node under `root` given the world matrix its joints hold now. Babylon's own (computeWorldMatrix(true)) cost 0.25 ms a wood man
+   * (130 to 280 nodes), nearly all of it bookkeeping. A node whose own position, turn and size have not changed since its matrix was last
+   * computed needs only that kept local matrix times its parent's new world matrix, which is the same arithmetic to the bit (restoreCheck);
+   * a joint that was written and put back is dirty and goes Babylon's way. Uses Babylon 7.54's private fields: check again on an upgrade.
+   */
+  private recompute(root: TransformNode, fast: boolean): void {
+    root.computeWorldMatrix(true);
+    const id = root.getScene().getRenderId();
+    for (const child of root.getDescendants(false)) {
+      if (!(child instanceof TransformNode)) continue;
+      const n = child as unknown as FastNode;
+      const parent = n._parentNode;
+      // A joint put back: its own matrix again, on its parent's (already done, parents come first), not forced, which would redo every parent above it
+      if (fast && n._isDirty && parent && !n._isWorldMatrixFrozen) { child.computeWorldMatrix(false); continue; }
+      if (!fast || n._isDirty || !parent || !parent._worldMatrix || n._billboardMode !== 0 || n._transformToBoneReferal || n.hasThinInstances || n._isWorldMatrixFrozen
+        || n._cache.pivotMatrixUpdated || n._infiniteDistance || n._position._isDirty || n._scaling._isDirty || n._rotation._isDirty || (n._rotationQuaternion && n._rotationQuaternion._isDirty)
+        || child.onAfterWorldMatrixUpdateObservable.hasObservers()) {
+        child.computeWorldMatrix(true);
+        continue;
+      }
+      n._localMatrix.multiplyToRef(parent._worldMatrix, n._worldMatrix);
+      n._parentUpdateId = parent._childUpdateId;
+      n._childUpdateId += 1;
+      n._currentRenderId = id;
+      if (n._boundingInfoIsDirty !== undefined && !n.doNotSyncBoundingInfo) n._boundingInfoIsDirty = true;
+      const m = n._worldMatrix.m;
+      n._absolutePosition.copyFromFloats(m[12], m[13], m[14]);
+      n._isAbsoluteSynced = false;
+      n._worldMatrixDeterminantIsDirty = true;
+    }
+  }
+
+  /** For tests: the next this-many frames are put back both ways and compared (restoreCheck), the outcome gathered in lastCheck */
+  checkRestores = 0;
+  lastCheck = { worst: 0, nodes: 0, forced: 0 };
+
+  /**
+   * For tests: the most any world-matrix entry differs between the fast path and Babylon's own (0 if it is exact), over how
+   * many nodes, how many of them joints just put back, under these roots
+   */
+  private restoreCheck(roots: TransformNode[]): { worst: number; nodes: number; forced: number } {
+    let worst = 0, nodes = 0, forced = 0;
+    for (const root of roots) {
+      const list = root.getDescendants(false).filter((c): c is TransformNode => c instanceof TransformNode);
+      forced += list.filter((c) => (c as unknown as FastNode)._isDirty).length;
+      this.recompute(root, true);
+      const got = list.map((c) => Float32Array.from(c.getWorldMatrix().m));
+      this.recompute(root, false);
+      list.forEach((c, i) => { const m = c.getWorldMatrix().m; for (let k = 0; k < 16; k++) worst = Math.max(worst, Math.abs(m[k] - got[i][k])); });
+      nodes += list.length;
+    }
+    return { worst, nodes, forced };
   }
 
   /**
@@ -894,7 +997,7 @@ export class Ragdolls {
     const root = doll.unit.body.root;
     const rootW = this.drawReader.world(root);
     // A frozen or baked corpse doesn't move: its joints get what they got last frame, unless the root it hangs from has moved
-    const still = !soft && (doll.baked !== null || this.world.isFrozen(doll.slot));
+    const still = !soft && !doll.fade && (doll.baked !== null || this.world.isFrozen(doll.slot));
     if (still && doll.cacheRoot && sameMatrix(doll.cacheRoot, rootW.m)) { this.apply(doll); return; }
     const lift = groundHeightAt(root.position.x, root.position.z);
     // The torso's turn: the frame of pelvis, neck and shoulders now against at handover
