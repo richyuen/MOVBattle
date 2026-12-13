@@ -61,7 +61,7 @@ const CALM_TO_RISE = 20;
 const POSE_PULL = 0.1;
 const RISE_LATE = 1;
 /**
- * The soft living (prototype, ?soft=1): a standing man is drawn from a body of his own that follows his animated pose on springs, so he
+ * The soft living (the default under full; ?soft=0 turns it off): a standing man is drawn from a body of his own that follows his animated pose on springs, so he
  * sways, lags and overshoots. Only the drawing: the battle, the hits and the ragdolls' world never see it. Per point (bench/rig order):
  * a pull (share of the gap closed per iteration; the pelvis and the feet, which carry him), or a spring of its own frequency (rad/s) and
  * damping ratio. The trunk hangs from the pelvis and the limbs from the trunk, so the further out, the looser.
@@ -204,7 +204,7 @@ export class Ragdolls {
    * to the battle's arc until he lands.
    */
   freeFallen = false;
-  /** The soft living (prototype, ?soft=1; SOFT_PULL above): standing men drawn from sprung bodies in a world of their own */
+  /** The soft living (the default under full, ?soft=0 turns it off; SOFT_PULL above): standing men drawn from sprung bodies in a world of their own */
   soft = false;
   readonly softWorld = new RagdollWorld();
   private softDolls = new Map<RuntimeUnit, Doll>();

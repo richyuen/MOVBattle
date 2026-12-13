@@ -1,4 +1,4 @@
-// The soft living (prototype, ?soft=1): the same seeded battle with and without it.
+// The soft living (the default under full; ?soft=0 turns it off): the same seeded battle with and without it.
 // - Proves the battle is the same one (every live unit's state at each moment).
 // - Reports how far the soft bodies are from the animation, and what they cost.
 // - Draws both at the same moments, close up, side by side (animation left, soft right).

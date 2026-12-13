@@ -6,7 +6,7 @@ import { bannerCoatee, bannerCuffs, blowdarterHair, bearerRing, boxerBoots, boxe
 import { deathBringerHair, deathBringerMask } from "./evilDress";
 import {
   Scene, Vector3, Color3, Mesh, MeshBuilder, Quaternion, TransformNode, VertexBuffer, VertexData,
-  type Material, type ShadowGenerator,
+  type AbstractMesh, type Material, type ShadowGenerator,
 } from "@babylonjs/core";
 import type { UnitDefinition } from "../data/unitDefinitions";
 import { cultistSleeves } from "./evilDress";
@@ -19,6 +19,8 @@ import { dressRaptorBody, dressRaptorSpots, dressRaptorTeeth } from "./raptorBod
 import { isVehicleUnit, buildVehicleBody, dressCannonCrew, wheelbarrowCrew, type WheelbarrowCrew } from "./vehicleBuilder";
 import { RuntimeUnit } from "./runtimeUnit";
 import { activeDesign, applyDesign } from "./redesign/kit";
+import { pinNonUniformScaling, type ShadowProxies } from "./shadowProxy";
+import { restWhileUndrawn, type DrawBatches } from "./drawBatch";
 import { getMaterialFactory } from "./materialFactory";
 import { mechanicHair } from "./evilDress";
 import { getLinkedActorPreset } from "./linkedActorPresets";
@@ -411,6 +413,10 @@ function shouldFavorTeamBodyColor(materialPreset: MaterialPreset): boolean {
 export class UnitFactory {
   private _scene: Scene;
   shadowGenerator?: ShadowGenerator;
+  /** Joins each unit's shadow casters into one mesh for the shadow maps (shadowProxy.ts); without it every piece is its own caster */
+  shadowProxies?: ShadowProxies;
+  /** Joins each unit's pieces by material so a pass draws ten meshes for it and not fifty (drawBatch.ts) */
+  drawBatches?: DrawBatches;
 
   constructor(scene: Scene) {
     this._scene = scene;
@@ -1629,14 +1635,22 @@ export class UnitFactory {
     // Register shadow casters
     if (this.shadowGenerator) {
       // layerMask 0 is a mesh an ?art design hid (redesign/kit.ts applyDesign): it must not leave the old look's shadow on the ground
+      const casters = new Set<AbstractMesh>();
       for (const mesh of body.allMeshes) {
-        if (mesh.layerMask !== 0) this.shadowGenerator.addShadowCaster(mesh);
+        if (mesh.layerMask === 0) continue;
+        casters.add(mesh);
+        for (const child of mesh.getChildMeshes(false)) casters.add(child);
       }
       // Solid props cast too, so a shield or a spear shows in the shadow; see-through effect props do not
       for (const mesh of propMeshes) {
-        if (mesh.layerMask !== 0 && (mesh.material?.alpha ?? 1) >= 1 && mesh.visibility >= 1) this.shadowGenerator.addShadowCaster(mesh, false);
+        if (mesh.layerMask !== 0 && (mesh.material?.alpha ?? 1) >= 1 && mesh.visibility >= 1) casters.add(mesh);
       }
+      if (this.shadowProxies) this.shadowProxies.add(body.root, [...casters]);
+      else for (const mesh of casters) this.shadowGenerator.addShadowCaster(mesh, false);
     }
+    for (const mesh of body.root.getChildMeshes(false)) { pinNonUniformScaling(mesh); restWhileUndrawn(mesh); }
+    // Only a unit that is really drawn (it throws a shadow): the bare rigs physics measures (unitShapes.ts) are left as they are
+    if (this.shadowGenerator) this.drawBatches?.add(body.root, body.root.getChildMeshes(false));
 
     // No per-unit health bars: TABS never draws them; damage reads from the body alone.
 

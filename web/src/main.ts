@@ -48,6 +48,9 @@ import {
   type ImpactTier,
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
+import { ShadowProxies } from "./units/shadowProxy";
+import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
+import { markMaterialsByOwnMeshes } from "./units/materialDirty";
 import { RuntimeUnit } from "./units/runtimeUnit";
 import { balanceFor, crowdPartsFor, freeFallenOn, impactFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn, softLiving } from "./physics/mode";
 import { balance } from "./physics/balance";
@@ -156,7 +159,10 @@ const btnTouchCameraUpEl = document.getElementById("btnTouchCameraUp") as HTMLBu
 // ─── Engine & Scene ───
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
 const BASE_SCALE = engine.getHardwareScalingLevel();
-const scene = new Scene(engine);
+// Each material keeps the list of its own meshes: a change to one is told to those, not looked for among every mesh in the scene (materialDirty.ts)
+const scene = new Scene(engine, { useMaterialMeshMap: true });
+markMaterialsByOwnMeshes();
+walkOnlyDrawn(scene);
 scene.clearColor = new Color4(0.14, 0.62, 0.46, 1);
 // Under the physics modes that change the battle (hits and after), a frame draws from its own random numbers, not the battle's: Babylon's
 // particles emit by real elapsed time and draw Math.random as they do, so a frame drawn after a busy pause shifted every number the battle
@@ -451,6 +457,10 @@ simulation.ragdolls = ragdolls; RuntimeUnit.onBlow = (unit, x, y, z) => ragdolls
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
 unitFactory.shadowGenerator = shadowGen;
+// ?shadowproxy=0 leaves every piece of a unit as its own shadow caster, to compare against
+if (new URLSearchParams(location.search).get("shadowproxy") !== "0") unitFactory.shadowProxies = new ShadowProxies(scene, shadowGen);
+// ?batch=0 draws every piece of a unit on its own, to compare against
+if (new URLSearchParams(location.search).get("batch") !== "0") unitFactory.drawBatches = new DrawBatches(scene);
 let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_MAP_ID);
 // Visual terrain height (map/terrain.ts): everything in the scene so far is fixed; units, missiles and effects made from here on are drawn on the
 // active map's ground. Its draw-time lift is the last before-render observer, after the sim's step.
@@ -1427,6 +1437,8 @@ function showPlacementGhost(groundPoint: Vector3 | null): void {
     clearPlacementGhost();
     const unit = unitFactory.spawn(def, team, point);
     // A see-through body throws no shadow: the slab under it marks its place
+    unitFactory.shadowProxies?.release(unit.body.root);
+    unitFactory.drawBatches?.release(unit.body.root);
     for (const mesh of unit.body.root.getChildMeshes(false)) shadowGen.removeShadowCaster(mesh, false);
     placementGhost = { unit, tile: buildGhostTile(team, def.collisionRadius), unitId: def.id, team };
   }
@@ -4240,6 +4252,10 @@ const gameApi = {
   },
   // Capture harness: the living units on the field (the lineup shot turns them to face its camera), and a gallery scenario's camera as applied.
   listLiveUnits: () => placedUnits.filter((unit) => !unit.isDead),
+  /** Draws every unit piece on its own (true) or joined by material (false): for comparing the two pictures of one frame */
+  pauseDrawBatches: (paused: boolean) => { if (unitFactory.drawBatches) unitFactory.drawBatches.paused = paused; },
+  /** Whether every piece is on the side it should be (a switch waits for the shader it needs) */
+  drawBatchesSettled: () => unitFactory.drawBatches?.settled ?? true,
   // Phase 1 physics (physics/unitShapes.ts): each unit on the field with its collision shapes, how well they cover the rig they were fitted
   // to (fit) and the body as last drawn (drawn: the same under ?art=none, the design's meshes under another style). Works under any ?physics.
   // Call it outside a battle: reading a body's joints mid-battle shifts the battle (docs/physics-phase1.md).

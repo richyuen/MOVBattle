@@ -51,5 +51,8 @@ export function balanceFor(mode: PhysicsMode): "off" | "shadow" | "on" {
   return mode === "full" ? "on" : "off";
 }
 
-/** The soft living (prototype, physics/ragdolls.ts soft): ?soft=1 draws standing men from sprung bodies; the battle is unchanged */
-export const softLiving: boolean = typeof location !== "undefined" && new URLSearchParams(location.search).get("soft") === "1";
+/**
+ * The soft living (physics/ragdolls.ts soft): standing men are drawn from sprung bodies; the battle is unchanged. On under full since
+ * 2026-12-13 (the user's sign-off, once the frame rate allowed it); ?soft=0 draws the stiff living, and under any other mode it is off.
+ */
+export const softLiving: boolean = physicsMode === "full" && typeof location !== "undefined" && new URLSearchParams(location.search).get("soft") !== "0";
