@@ -5350,6 +5350,7 @@ export class SimulationSystem {
     for (const n of chain) n.computeWorldMatrix(true);
     const head = target.body.headTop.getAbsolutePosition();
     this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: impactOrigin.x, y: impactOrigin.y, z: impactOrigin.z, head: { x: head.x, y: head.y, z: head.z }, ...(touch ? { part: touch.part } : {}) });
+    this.ragdolls?.softKickAt(target, impactOrigin.x, impactOrigin.y, impactOrigin.z);
     // Melee sparks
     if (this.visualEffects) this.visualEffects.spawnHitSparks(target.position);
     if (attacker.definition.id === "secret.tree_giant") {

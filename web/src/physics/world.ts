@@ -90,6 +90,15 @@ export class RagdollWorld {
   private kleft = new Int32Array(0);
   /** Per body: no point moves faster than this (m/s; 0 no limit) */
   private speedCap = new Float64Array(0);
+  // Sprung bodies (the soft living, ragdolls.ts): each point is drawn to its target by a spring (k, 1/s²) damped against the target's own
+  // speed (c, 1/s), and the targets move on at tvel each substep, so a pose given once a battle step is reached evenly
+  private sprung = new Uint8Array(0);
+  private spring = new Float64Array(0);
+  private sdamp = new Float64Array(0);
+  private tvel = new Float64Array(0);
+  /** Bodies here touch nothing: no pairs, no ground, no obstacles (the soft living's own world) */
+  alone = false;
+  gravity = GRAVITY;
   // Broadphase
   private cellStart = new Int32Array(HASH_SIZE + 1);
   private cellOf = new Int32Array(0);
@@ -146,6 +155,10 @@ export class RagdollWorld {
     this.kto = g(this.kto, POINT_COUNT * 3);
     this.kleft = g(this.kleft, 1);
     this.speedCap = g(this.speedCap, 1);
+    this.sprung = g(this.sprung, 1);
+    this.spring = g(this.spring, POINT_COUNT);
+    this.sdamp = g(this.sdamp, POINT_COUNT);
+    this.tvel = g(this.tvel, POINT_COUNT * 3);
     this.cellOf = g(this.cellOf, 1);
     this.sorted = g(this.sorted, 1);
     this.stamp = g(this.stamp, 1);
@@ -175,6 +188,7 @@ export class RagdollWorld {
     this.kin[b] = 0;
     this.kleft[b] = 0;
     this.speedCap[b] = 0;
+    this.sprung[b] = 0;
     this.move[b] = 0.1; // a slot may be reused: no stale slack
     this.speed2[b] = 4 * SLEEP_SPEED * SLEEP_SPEED;
     const base = b * POINT_COUNT;
@@ -263,6 +277,29 @@ export class RagdollWorld {
     }
   }
 
+  /**
+   * Springs toward the targets (set them with setTargets first): point k is drawn there at `k[k]` (1/s², 0 none), damped at `c[k]` (1/s)
+   * against the target's speed, and the targets move on at `tvel` (45 numbers, m/s) each substep
+   */
+  setSprings(b: number, k: ArrayLike<number>, c: ArrayLike<number>, tvel: ArrayLike<number>): void {
+    const base = b * POINT_COUNT;
+    this.sprung[b] = 1;
+    for (let i = 0; i < POINT_COUNT; i++) {
+      this.spring[base + i] = k[i];
+      this.sdamp[base + i] = c[i];
+      for (let x = 0; x < 3; x++) this.tvel[(base + i) * 3 + x] = tvel[i * 3 + x];
+    }
+  }
+
+  /** The body's bone lengths taken again from `points`: a living pose bends where a ragdoll's trunk is one block */
+  setRest(b: number, points: ArrayLike<number>, size: number): void {
+    for (let c = 0; c < LINK_COUNT; c++) {
+      const L = LINKS[c];
+      const len = Math.hypot(points[L.j * 3] - points[L.i * 3], points[L.j * 3 + 1] - points[L.i * 3 + 1], points[L.j * 3 + 2] - points[L.i * 3 + 2]);
+      this.rest[b * LINK_COUNT + c] = L.mode === 1 ? Math.min((L.min ?? 0) * size, len) : len;
+    }
+  }
+
   /** Never moves again: a collider for the others, at no cost of its own */
   freeze(b: number): void {
     this.frozen[b] = 1;
@@ -300,6 +337,13 @@ export class RagdollWorld {
     }
   }
 
+  /** Point `k` of the body is given (vx, vy, vz) m/s more, at once */
+  kick(b: number, k: number, vx: number, vy: number, vz: number): void {
+    const i = (b * POINT_COUNT + k) * 3;
+    this.q[i] -= vx * SUBSTEP; this.q[i + 1] -= vy * SUBSTEP; this.q[i + 2] -= vz * SUBSTEP;
+    this.wakeNext[b] = 1;
+  }
+
   /** No point of the body moves faster than `speed` m/s from now on (0: no limit) */
   capSpeed(b: number, speed: number): void { this.speedCap[b] = speed; }
 
@@ -332,27 +376,40 @@ export class RagdollWorld {
         if (left > 0) this.kleft[b] = left - 1;
         continue;
       }
+      const sprung = this.sprung[b];
       for (let k = 0; k < POINT_COUNT; k++) {
-        const i = (b * POINT_COUNT + k) * 3;
-        const vx = (p[i] - q[i]) * DAMPING;
-        const vy = (p[i + 1] - q[i + 1]) * DAMPING + GRAVITY * dt * dt;
-        const vz = (p[i + 2] - q[i + 2]) * DAMPING;
+        const g = b * POINT_COUNT + k, i = g * 3;
+        let vx = (p[i] - q[i]) * DAMPING;
+        let vy = (p[i + 1] - q[i + 1]) * DAMPING + this.gravity * dt * dt;
+        let vz = (p[i + 2] - q[i + 2]) * DAMPING;
+        if (sprung) {
+          const t = this.target, tv = this.tvel;
+          t[i] += tv[i] * dt; t[i + 1] += tv[i + 1] * dt; t[i + 2] += tv[i + 2] * dt;
+          const kk = this.spring[g];
+          if (kk > 0) {
+            const c = this.sdamp[g], dd = dt * dt;
+            vx += (kk * (t[i] - p[i]) - c * (vx / dt - tv[i])) * dd;
+            vy += (kk * (t[i + 1] - p[i + 1]) - c * (vy / dt - tv[i + 1])) * dd;
+            vz += (kk * (t[i + 2] - p[i + 2]) - c * (vz / dt - tv[i + 2])) * dd;
+          }
+        }
         q[i] = p[i]; q[i + 1] = p[i + 1]; q[i + 2] = p[i + 2];
         p[i] += vx; p[i + 1] += vy; p[i + 2] += vz;
-        this.groundY[b * POINT_COUNT + k] = this.groundAt(p[i], p[i + 2]);
+        if (!this.alone) this.groundY[g] = this.groundAt(p[i], p[i + 2]);
       }
     }
-    this.broadphase();
+    if (!this.alone) this.broadphase();
     for (let it = 0; it < this.iterations; it++) {
       this.solveTargets();
       this.solveLinks();
+      if (this.alone) continue;
       this.solveContacts();
       this.solveStatics();
       this.solveGround();
     }
     // Ground friction
     for (let b = 0; b < cap; b++) {
-      if (!used[b] || asleep[b] || this.kin[b]) continue;
+      if (!used[b] || asleep[b] || this.kin[b] || this.alone) continue;
       for (let k = 0; k < POINT_COUNT; k++) {
         const g = b * POINT_COUNT + k, i = g * 3;
         if (p[i + 1] <= this.groundY[g] + this.r[g] + 1e-3 || this.onTop[g]) {

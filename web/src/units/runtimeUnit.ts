@@ -341,6 +341,8 @@ export class RuntimeUnit {
 
   /** Shared obstacle list — set once from main.ts after map build */
   static obstacles: readonly Obstacle[] = [];
+  /** A man was struck and lives: the push on him, by his mass (m/s). Only the drawing may listen (the soft living's hit reaction) */
+  static onBlow: ((unit: RuntimeUnit, x: number, y: number, z: number) => void) | null = null;
   static hazards: readonly HazardRegion[] = [];
 
   // Health bar
@@ -1127,6 +1129,9 @@ export class RuntimeUnit {
       this._crowdPhysicsProfile.impactToppleScale,
     );
     if (!(ranged && this.hasRangedPoise)) this._maybeInterruptAttack(impactPressure * this._crowdPhysicsProfile.impactToppleScale, RuntimeUnit.timeNowSeconds());
+
+    // The soft living's hit reaction (physics/ragdolls.ts softKick), which only draws
+    if (RuntimeUnit.onBlow && (impulse.x !== 0 || impulse.y !== 0 || impulse.z !== 0)) RuntimeUnit.onBlow(this, impulse.x * knockScale, impulse.y * knockScale, impulse.z * knockScale);
 
     // Flinch: tilt body toward impact (not while a dwelling blow's club rests on him, see holdFlinch)
     if (RuntimeUnit.timeNowSeconds() >= this._flinchHeldUntil) this.animator.triggerFlinch();

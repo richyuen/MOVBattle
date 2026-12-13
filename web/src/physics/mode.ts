@@ -50,3 +50,6 @@ export function impactFor(mode: PhysicsMode): "off" | "shadow" | "on" {
 export function balanceFor(mode: PhysicsMode): "off" | "shadow" | "on" {
   return mode === "full" ? "on" : "off";
 }
+
+/** The soft living (prototype, physics/ragdolls.ts soft): ?soft=1 draws standing men from sprung bodies; the battle is unchanged */
+export const softLiving: boolean = typeof location !== "undefined" && new URLSearchParams(location.search).get("soft") === "1";

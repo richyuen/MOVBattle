@@ -60,6 +60,39 @@ const CALM_TO_RISE = 20;
  */
 const POSE_PULL = 0.1;
 const RISE_LATE = 1;
+/**
+ * The soft living (prototype, ?soft=1): a standing man is drawn from a body of his own that follows his animated pose on springs, so he
+ * sways, lags and overshoots. Only the drawing: the battle, the hits and the ragdolls' world never see it. Per point (bench/rig order):
+ * a pull (share of the gap closed per iteration; the pelvis and the feet, which carry him), or a spring of its own frequency (rad/s) and
+ * damping ratio. The trunk hangs from the pelvis and the limbs from the trunk, so the further out, the looser.
+ */
+//                          pelvis neck head  Lsho Lelb Lhand Rsho Relb Rhand Lhip Lknee Lfoot Rhip Rknee Rfoot
+export const SOFT_PULL  = [0.5,   0,   0,    0,   0,   0,    0,   0,   0,    0,   0,    0.35, 0,   0,    0.35];
+export const SOFT_OMEGA = [0,     30,  24,   30,  22,  18,   30,  22,  18,   40,  30,   0,    40,  30,   0];
+export const SOFT_ZETA  = [0,     0.5, 0.4,  0.5, 0.4, 0.35, 0.5, 0.4, 0.35, 0.7, 0.6,  0,    0.7, 0.6,  0];
+/**
+ * This share of what his root moves across the ground carries his body with it, and only the rest is felt as a start or a stop: the
+ * battle starts and stops a man in one step (4 m/s to none), and felt whole that threw his head 0.8 m forward at every halt
+ */
+let SOFT_CARRY = 0.75;
+/** A soft body whose pelvis is this far (m) from his pose is put back on it (a teleport, a leap) */
+const SOFT_SNAP = 1;
+/** and so is one whose root moved faster than this (m/s) over the battle step: no man runs it (a slow frame is a long step, so not a distance) */
+const SOFT_JUMP = 24;
+/** Frames drawn with no battle step between before the soft bodies are let go (the battle has stopped: the animation has him) */
+const SOFT_IDLE_FRAMES = 3;
+// A blow on a standing man: his soft body is given SOFT_KICK times the square root of the push on him by his mass (m/s: a sword cut is 1.4 and
+// would not show, a flying kick 8), no more than SOFT_KICK_MAX, most where
+// his head (he tips about his hips, each point by its height above them) and SOFT_KICK_SPREAD more within SOFT_KICK_REACH (by his size) of where
+// it landed, when the battle knows; none to the points SOFT_KICK_SHARE leaves out (the pelvis and feet are held to the animation)
+let SOFT_KICK = 4.2;
+let SOFT_KICK_MAX = 12;
+const SOFT_KICK_REACH = 0.45;
+// ...and he is slack for a moment: his springs down to SOFT_LIMP of their strength under a kick of SOFT_KICK_MAX (less under less), back over SOFT_LIMP_TIME s
+let SOFT_LIMP = 0.25;
+let SOFT_LIMP_TIME = 0.45;
+const SOFT_KICK_SPREAD = 0.5;
+const SOFT_KICK_SHARE = [0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0];
 /** Obstacle heights the battle doesn't know (it has none): a wall or a crate comes to the waist; a tree or a pillar is tall */
 const BOX_HEIGHT = 1.1;
 const CYLINDER_HEIGHT = 3;
@@ -135,6 +168,12 @@ interface Doll {
   fallDown: number;
   lastX: number;
   lastZ: number;
+  /** Soft living only: where the world's targets will be once its substeps are run */
+  aim?: Float64Array;
+  /** Soft bodies: a blow not yet given to the body, [vx vy vz, where x y z (NaN: not known)] */
+  kick?: Float64Array;
+  /** Soft bodies: how slack he is from the last blow, 1 to 0 */
+  limp?: number;
 }
 
 interface Pending { unit: RuntimeUnit; points: Float64Array; at: number }
@@ -152,6 +191,13 @@ export class Ragdolls {
    * to the battle's arc until he lands.
    */
   freeFallen = false;
+  /** The soft living (prototype, ?soft=1; SOFT_PULL above): standing men drawn from sprung bodies in a world of their own */
+  soft = false;
+  readonly softWorld = new RagdollWorld();
+  private softDolls = new Map<RuntimeUnit, Doll>();
+  private limpK = new Float64Array(POINT_COUNT);
+  private limpC = new Float64Array(POINT_COUNT);
+  private softIdle = 0;
   private alive = new Map<RuntimeUnit, number>();
   /** Each living man's posed points as last driven, with his root then: the crowd resolver's shapes (physics/crowd.ts) */
   private shapes = new Map<RuntimeUnit, LivingShape>();
@@ -174,10 +220,13 @@ export class Ragdolls {
   readonly fallTraces: FallTrace[] = [];
   private readonly _traceOpen = new Map<RuntimeUnit, { trace: FallTrace; last: Float64Array | null }>();
   clearFallTraces(): void { this.fallTraces.length = 0; this._traceOpen.clear(); }
-  stats = { freed: 0, heldDown: 0, slid: 0, followed: 0, cappedHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
+  stats = { softMs: 0, softSnaps: 0, softKicks: 0, softKickLast: 0, freed: 0, heldDown: 0, slid: 0, followed: 0, cappedHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
 
   constructor() {
     this.world.groundAt = groundHeightAt;
+    this.softWorld.alone = true;
+    // The pose he is drawn to already stands against gravity: his springs hold him up as muscles would
+    this.softWorld.gravity = 0;
   }
 
   /** The map's obstacles, as colliders with an assumed height */
@@ -198,6 +247,8 @@ export class Ragdolls {
     this.alive.clear();
     this.shapes.clear();
     this.world.clear();
+    this.softDolls.clear();
+    this.softWorld.clear();
     this.acc = 0;
   }
 
@@ -230,11 +281,11 @@ export class Ragdolls {
   }
 
   /** The animated pose's 15 points in the ragdoll's world (the battle's, raised onto the drawn ground under the unit) */
-  private animatedPoints(unit: RuntimeUnit, rig: Rig, out: Float64Array): void {
+  private animatedPoints(unit: RuntimeUnit, rig: Rig, out: Float64Array, reader = this.reader): void {
     const lift = groundHeightAt(unit.body.root.position.x, unit.body.root.position.z);
     const v = new Vector3();
     for (let k = 0; k < POINT_COUNT; k++) {
-      const m = this.reader.world(rig.points[k]);
+      const m = reader.world(rig.points[k]);
       if (k === 11 || k === 14) Vector3.TransformCoordinatesToRef(k === 11 ? rig.footL : rig.footR, m, v);
       else m.getTranslationToRef(v);
       out[k * 3] = v.x;
@@ -346,6 +397,9 @@ export class Ragdolls {
     }
     this.dolls = keep;
     this.capBodies();
+    this.softIdle = 0;
+    if (this.soft) this.driveSoft(units, Math.min(MAX_SUBSTEPS, Math.floor((this.acc + dt) / SUBSTEP)), dt);
+    else if (this.softDolls.size > 0) this.dropSoft();
     this.runSubsteps(dt);
     if (this.freeFallen) this.followBodies();
     if (this.traceFalls > 0) this.traceStep(dt, now);
@@ -475,6 +529,164 @@ export class Ragdolls {
     }
   }
 
+  /**
+   * The soft living: every standing humanoid who is not a ragdoll gets a sprung body in softWorld, its targets moved to his animated pose
+   * over the next `n` substeps, and what his joints hold now is kept as the pose his body's points are measured against when drawn
+   */
+  private driveSoft(units: readonly RuntimeUnit[], n: number, dt: number): void {
+    const t0 = performance.now();
+    const pts = new Float64Array(POINT_COUNT * 3), tvel = new Float64Array(POINT_COUNT * 3);
+    const seen = new Set<RuntimeUnit>();
+    const scale = new Vector3(), rot = new Quaternion(), tr = new Vector3();
+    for (const unit of units) {
+      if (unit.isDead || this.byUnit.has(unit) || this.wantOf(unit) !== "none") continue;
+      if (!unit.body.root.isEnabled() || unit.body.root.isDisposed()) continue;
+      const rig = this.rigOf(unit);
+      if (!rig) continue;
+      this.animatedPoints(unit, rig, pts);
+      let finite = true;
+      for (let i = 0; i < pts.length; i++) if (!Number.isFinite(pts[i])) { finite = false; break; }
+      if (!finite) continue;
+      seen.add(unit);
+      const size = bodySize(pts);
+      let doll = this.softDolls.get(unit);
+      if (!doll) {
+        doll = {
+          unit, rig, slot: this.softWorld.add(pts, new Float64Array(POINT_COUNT * 3), size), q0: new Float64Array(NODES * 4),
+          scale0: rig.nodes.map(() => new Vector3()), local0: rig.nodes.map(() => new Vector3()), riderLocal0: rig.riders.map(() => new Vector3()),
+          localScale0: rig.nodes.map(() => new Vector3()), p0: pts.slice(), want: "none", since: this.now, landed: false, baked: null, seen: this.stepCount,
+          cacheT: new Float64Array(NODES * 3), cacheQ: new Float64Array(NODES * 4), cacheRoot: null,
+          freed: false, rootX: NaN, rootZ: NaN, animX: NaN, animZ: NaN, fallTopple: -1, fallDown: 0, lastX: NaN, lastZ: NaN, aim: pts.slice(),
+        };
+        this.softDolls.set(unit, doll);
+      }
+      const aim = doll.aim!;
+      // Thrown far from his pose (a teleport, a leap, a solver gone wrong): back onto it, at rest
+      this.softWorld.readPoints(doll.slot, this.points);
+      const gap = Math.hypot(this.points[0] - pts[0], this.points[1] - pts[1], this.points[2] - pts[2]);
+      const root = unit.body.root.position;
+      // or his root jumped: his pelvis, pulled hard, is back on him within a few substeps, and the rest of him would trail it for metres
+      const jump = Number.isFinite(doll.rootX) ? Math.hypot(root.x - doll.rootX, root.z - doll.rootZ) : 0;
+      if (!(gap < SOFT_SNAP) || jump > SOFT_JUMP * Math.max(dt, 1 / 60)) { this.softWorld.setPoints(doll.slot, pts); aim.set(pts); this.stats.softSnaps++; doll.rootX = root.x; doll.rootZ = root.z; }
+      if (n > 0) {
+        if (Number.isFinite(doll.rootX)) {
+          const cx = SOFT_CARRY * (root.x - doll.rootX), cz = SOFT_CARRY * (root.z - doll.rootZ);
+          if (cx !== 0 || cz !== 0) {
+            this.softWorld.translate(doll.slot, cx, cz);
+            for (let k = 0; k < POINT_COUNT; k++) { aim[k * 3] += cx; aim[k * 3 + 2] += cz; }
+          }
+        }
+        doll.rootX = root.x; doll.rootZ = root.z;
+        for (let i = 0; i < tvel.length; i++) tvel[i] = (pts[i] - aim[i]) / (n * SUBSTEP);
+        this.softWorld.setRest(doll.slot, pts, size);
+        this.softWorld.setTargets(doll.slot, aim, SOFT_PULL);
+        const kick = doll.kick;
+        if (kick) doll.limp = Math.max(doll.limp ?? 0, Math.min(1, Math.hypot(kick[0], kick[1], kick[2]) / SOFT_KICK_MAX));
+        const limp = doll.limp ?? 0;
+        if (limp > 0) {
+          // the same damping ratio on the weaker spring
+          const f = 1 - (1 - SOFT_LIMP) * limp, g = Math.sqrt(f);
+          for (let k = 0; k < POINT_COUNT; k++) { this.limpK[k] = SOFT_K[k] * f; this.limpC[k] = SOFT_C[k] * g; }
+          this.softWorld.setSprings(doll.slot, this.limpK, this.limpC, tvel);
+          doll.limp = Math.max(0, limp - n * SUBSTEP / SOFT_LIMP_TIME);
+        } else this.softWorld.setSprings(doll.slot, SOFT_K, SOFT_C, tvel);
+        if (kick) {
+          doll.kick = undefined;
+          const known = Number.isFinite(kick[3]), reach = SOFT_KICK_REACH * size;
+          // He tips about his hips: each point by how high above them it is, the head the whole of it, and more where the blow landed
+          const tall = Math.max(1e-3, pts[7] - pts[1]);
+          for (let k = 0; k < POINT_COUNT; k++) {
+            if (SOFT_KICK_SHARE[k] === 0) continue;
+            let w = Math.min(1, Math.max(0, (pts[k * 3 + 1] - pts[1]) / tall));
+            if (known) {
+              const d = Math.hypot(pts[k * 3] - kick[3], pts[k * 3 + 1] - kick[4], pts[k * 3 + 2] - kick[5]) / reach;
+              w += SOFT_KICK_SPREAD * Math.exp(-d * d);
+            }
+            if (w > 0) this.softWorld.kick(doll.slot, k, kick[0] * w, kick[1] * w, kick[2] * w);
+          }
+          this.stats.softKicks++;
+          this.stats.softKickLast = Math.hypot(kick[0], kick[1], kick[2]);
+        }
+        aim.set(pts);
+      }
+      // The pose his joints hold now: the body's points are drawn as turns away from it
+      doll.p0.set(pts);
+      rig.nodes.forEach((node, i) => {
+        this.reader.world(node).decompose(scale, rot, tr);
+        doll.q0[i * 4] = rot.x; doll.q0[i * 4 + 1] = rot.y; doll.q0[i * 4 + 2] = rot.z; doll.q0[i * 4 + 3] = rot.w;
+        doll.scale0[i].copyFrom(scale);
+        doll.local0[i].copyFrom(node.position);
+        doll.localScale0[i].copyFrom(node.scaling);
+      });
+      rig.riders.forEach((node, i) => doll.riderLocal0[i].copyFrom(node.position));
+    }
+    for (const [unit, doll] of [...this.softDolls]) {
+      if (seen.has(unit)) continue;
+      this.softWorld.remove(doll.slot);
+      this.softDolls.delete(unit);
+    }
+    for (let i = 0; i < n; i++) this.softWorld.step();
+    this.stats.softMs += performance.now() - t0;
+  }
+
+  /** A standing man was struck (RuntimeUnit.onBlow): his soft body takes it at its next step. Draws only */
+  softKick(unit: RuntimeUnit, x: number, y: number, z: number): void {
+    const doll = this.soft ? this.softDolls.get(unit) : undefined;
+    if (!doll) return;
+    const kick = doll.kick ?? (doll.kick = new Float64Array([0, 0, 0, NaN, NaN, NaN]));
+    const gain = SOFT_KICK / Math.sqrt(Math.max(1e-6, Math.hypot(x, y, z)));
+    kick[0] += x * gain; kick[1] += y * gain; kick[2] += z * gain;
+    const v = Math.hypot(kick[0], kick[1], kick[2]);
+    if (v > SOFT_KICK_MAX) { kick[0] *= SOFT_KICK_MAX / v; kick[1] *= SOFT_KICK_MAX / v; kick[2] *= SOFT_KICK_MAX / v; }
+  }
+
+  /** ...and where on him it landed, when the battle knows */
+  softKickAt(unit: RuntimeUnit, x: number, y: number, z: number): void {
+    const kick = this.softDolls.get(unit)?.kick;
+    if (kick) { kick[3] = x; kick[4] = y; kick[5] = z; }
+  }
+
+  softKickTune(gain: number, most: number, limp = SOFT_LIMP, limpTime = SOFT_LIMP_TIME): void { SOFT_KICK = gain; SOFT_KICK_MAX = most; SOFT_LIMP = limp; SOFT_LIMP_TIME = limpTime; }
+
+  private dropSoft(): void {
+    this.softDolls.clear();
+    this.softWorld.clear();
+  }
+
+  /** Measuring: how far (m) each point of the soft bodies is from the animated pose now, mean and most over the men */
+  softReport(): { men: number; mean: number[]; most: number[]; ms: number; snaps: number; kicks: number; kickLast: number } {
+    const mean = new Array<number>(POINT_COUNT).fill(0), most = new Array<number>(POINT_COUNT).fill(0);
+    const p = new Float64Array(POINT_COUNT * 3);
+    for (const doll of this.softDolls.values()) {
+      this.softWorld.readPoints(doll.slot, p);
+      for (let k = 0; k < POINT_COUNT; k++) {
+        const d = Math.hypot(p[k * 3] - doll.p0[k * 3], p[k * 3 + 1] - doll.p0[k * 3 + 1], p[k * 3 + 2] - doll.p0[k * 3 + 2]);
+        mean[k] += d / this.softDolls.size;
+        if (d > most[k]) most[k] = d;
+      }
+    }
+    return { men: this.softDolls.size, mean: mean.map((v) => +v.toFixed(4)), most: most.map((v) => +v.toFixed(4)), ms: +this.stats.softMs.toFixed(1), snaps: this.stats.softSnaps, kicks: this.stats.softKicks, kickLast: +this.stats.softKickLast.toFixed(2) };
+  }
+
+  /** Measuring: the `index`th soft body's points less the animated pose's (45 numbers, m), with whose it is and where his root is */
+  softTrace(index: number): { id: string; x: number; z: number; off: number[] } | null {
+    const doll = [...this.softDolls.values()][index];
+    if (!doll) return null;
+    const p = new Float64Array(POINT_COUNT * 3);
+    this.softWorld.readPoints(doll.slot, p);
+    return { id: doll.unit.definition.id, x: doll.unit.position.x, z: doll.unit.position.z, off: Array.from(p, (v, i) => +(v - doll.p0[i]).toFixed(4)) };
+  }
+
+  /** The soft living's pulls, spring frequencies (rad/s) and damping ratios per point, for tuning */
+  softTune(pull: readonly number[], omega: readonly number[], zeta: readonly number[], carry = SOFT_CARRY): void {
+    SOFT_CARRY = carry;
+    for (let i = 0; i < POINT_COUNT; i++) {
+      SOFT_PULL[i] = pull[i];
+      SOFT_K[i] = omega[i] * omega[i];
+      SOFT_C[i] = 2 * zeta[i] * omega[i];
+    }
+  }
+
   /** A living man's shape for crowd contact, if he has a kinematic body */
   livingShape(unit: RuntimeUnit): LivingShape | undefined {
     return this.living && this.alive.has(unit) ? this.shapes.get(unit) : undefined;
@@ -573,9 +785,27 @@ export class Ragdolls {
 
   /** Writes every ragdoll's pose onto its joints, remembering what they held; also for tests (restorePose undoes it) */
   drawPose(): void {
-    if (!this.enabled || this.dolls.length === 0) return;
+    if (!this.enabled || (this.dolls.length === 0 && this.softDolls.size === 0)) return;
     const t0 = performance.now();
     this.drawReader.invalidate();
+    // The battle has stopped stepping (the result, a menu): a man whose animation has moved on since is let go, or his soft body would
+    // hold him in his last pose. One who stands as he stood (a pause) keeps it.
+    if (this.softDolls.size > 0 && ++this.softIdle > SOFT_IDLE_FRAMES) {
+      const now = new Float64Array(POINT_COUNT * 3);
+      for (const [unit, doll] of [...this.softDolls]) {
+        let moved = unit.body.root.isDisposed();
+        if (!moved) {
+          this.animatedPoints(unit, doll.rig, now, this.drawReader);
+          for (let i = 0; i < now.length && !moved; i++) moved = !(Math.abs(now[i] - doll.p0[i]) < 1e-6);
+        }
+        if (moved) { this.softWorld.remove(doll.slot); this.softDolls.delete(unit); }
+      }
+    }
+    for (const doll of this.softDolls.values()) {
+      if (doll.unit.body.root.isDisposed() || !doll.unit.body.root.isEnabled()) continue;
+      this.softWorld.readPoints(doll.slot, this.points);
+      this.write(doll, this.points, true);
+    }
     for (const doll of this.dolls) {
       if (doll.slot < 0 && !doll.baked) continue;
       if (doll.unit.body.root.isDisposed() || !doll.unit.body.root.isEnabled()) continue;
@@ -606,6 +836,14 @@ export class Ragdolls {
     for (const doll of this.dolls) {
       const root = doll.unit.body.root;
       if (root.isDisposed() || doll.want === "free") continue;
+      root.computeWorldMatrix(true);
+      for (const child of root.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
+    }
+    // The soft living are every man standing, every frame: this is what they cost (about 0.3 ms a wood man a frame; keeping the list of
+    // nodes saved nothing, the matrices are the cost)
+    for (const doll of this.softDolls.values()) {
+      const root = doll.unit.body.root;
+      if (root.isDisposed()) continue;
       root.computeWorldMatrix(true);
       for (const child of root.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
     }
@@ -652,11 +890,11 @@ export class Ragdolls {
   private s = new Vector3();
 
   /** The pose in `p` onto the doll's joints. Each joint is turned from its handover rotation by how its bone has turned since. */
-  write(doll: Doll, p: Float64Array): void {
+  write(doll: Doll, p: Float64Array, soft = false): void {
     const root = doll.unit.body.root;
     const rootW = this.drawReader.world(root);
     // A frozen or baked corpse doesn't move: its joints get what they got last frame, unless the root it hangs from has moved
-    const still = doll.baked !== null || this.world.isFrozen(doll.slot);
+    const still = !soft && (doll.baked !== null || this.world.isFrozen(doll.slot));
     if (still && doll.cacheRoot && sameMatrix(doll.cacheRoot, rootW.m)) { this.apply(doll); return; }
     const lift = groundHeightAt(root.position.x, root.position.z);
     // The torso's turn: the frame of pelvis, neck and shoulders now against at handover
@@ -778,6 +1016,9 @@ export class Ragdolls {
     return { dolls: this.dolls.length, bodies: this.world.bodies, awake: this.world.awakeBodies(), inBake: this.dolls.filter((d) => d.baked).length, ...this.stats };
   }
 }
+
+const SOFT_K = SOFT_OMEGA.map((w) => w * w);
+const SOFT_C = SOFT_OMEGA.map((w, i) => 2 * SOFT_ZETA[i] * w);
 
 /** Which crowd part (bench PARTS index) a shape riding the node at `bone` (child indices from the root) stands for, or -1 */
 function partOfBoneFor(unit: RuntimeUnit): (bone: readonly number[]) => number {
