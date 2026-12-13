@@ -103,11 +103,10 @@ import {
 
 // ─── DOM references ───
 const canvas = document.getElementById("renderCanvas") as HTMLCanvasElement;
-const budgetAEl = document.getElementById("budgetA")!;
 const budgetAmountEl = document.getElementById("budgetAmount")!;
 const budgetUnitsEl = document.getElementById("budgetUnits")!;
-// Side the budget counter shows: the half the player last placed on.
-let budgetHudTeam = 0;
+const budgetAmountBEl = document.getElementById("budgetAmountB")!;
+const budgetUnitsBEl = document.getElementById("budgetUnitsB")!;
 const selectedUnitEl = document.getElementById("selectedUnit")!;
 const statusTextEl = document.getElementById("statusText")!;
 const campaignStatusEl = document.getElementById("campaignStatus")!;
@@ -713,13 +712,16 @@ const btnRemoveEl = document.getElementById("btnRemove") as HTMLButtonElement | 
 
 // ─── HUD ───
 function updateBudgetDisplay(): void {
-  const team = isCampaignModeActive() ? 0 : budgetHudTeam;
-  budgetAEl.classList.toggle("team-b", team === 1);
-  // Sandbox counts up what the side has spent, from 0, as TABS does: its budget is too deep to read as a countdown. A campaign scenario counts down what is left of its own.
-  const sandboxBudget = team === 0 ? BATTLE_CONFIG.teamABudget : BATTLE_CONFIG.teamBBudget;
-  const amount = isCampaignModeActive() ? budgetSystem.getRemaining(team) : sandboxBudget - budgetSystem.getRemaining(team);
-  budgetAmountEl.textContent = campaignSession?.unlimited ? "∞" : `${amount}`;
-  budgetUnitsEl.textContent = `${placedUnits.filter((unit) => !unit.linkedParent && unit.team === team).length}`;
+  // Both sides show at once, the first on the left and the second on the right. Sandbox counts up what a side has spent, from 0, as TABS does: its budget is too deep to read as a countdown. A campaign scenario counts down what is left of the player's own, and shows what the enemy army it set out is worth.
+  const campaign = isCampaignModeActive();
+  const roots = placedUnits.filter((unit) => !unit.linkedParent);
+  const worth = (team: number): number => roots.reduce((sum, unit) => sum + (unit.team === team ? unit.definition.cost : 0), 0);
+  const count = (team: number): number => roots.filter((unit) => unit.team === team).length;
+  const spentA = campaign ? budgetSystem.getRemaining(0) : BATTLE_CONFIG.teamABudget - budgetSystem.getRemaining(0);
+  budgetAmountEl.textContent = campaignSession?.unlimited ? "∞" : String(spentA);
+  budgetUnitsEl.textContent = String(count(0));
+  budgetAmountBEl.textContent = String(campaign ? worth(1) : BATTLE_CONFIG.teamBBudget - budgetSystem.getRemaining(1));
+  budgetUnitsBEl.textContent = String(count(1));
   updateCampaignStatusDisplay();
 }
 
@@ -1282,10 +1284,6 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
   // Auto-detect team from placement position: left half = Team A (0), right half = Team B (1)
   const team = worldPoint.x < 0 ? 0 : 1;
   if (opts.team !== undefined && opts.team !== team) return false;
-  if (budgetHudTeam !== team) {
-    budgetHudTeam = team;
-    updateBudgetDisplay();
-  }
   if (campaignSession && team === 1) {
     if (!opts.quiet) showStatus("Campaign enemies are locked.");
     return false;

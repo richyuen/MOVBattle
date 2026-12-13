@@ -141,7 +141,7 @@
       pointer-events: none;
     }
 
-    /* Budget block in the bottom-left corner: two stacked outlined boxes, unit count over cost, each number on the left and its icon on the right, active side only. A thin arc sweeps from above the boxes down to the unit tray's left end. */
+    /* Budget block in the bottom-left corner: two stacked outlined boxes, unit count over cost, each number on the left and its icon on the right, for the first side; the second side has the same block mirrored in the bottom-right corner. A thin arc sweeps from above the boxes down to the unit tray's left end. */
     .budget-label {
       position: fixed; bottom: 0; left: 0; width: calc(50% - 358px); height: 88px; box-sizing: border-box;
       display: flex; flex-direction: column-reverse; justify-content: flex-start; align-items: flex-start;
@@ -158,8 +158,8 @@
       min-width: 138px; height: 37px; padding: 0 10px 1px 12px; margin-top: -1px;
       background: rgba(10,14,20,0.45); border: 1px solid rgba(255,255,255,0.6); border-left: none; border-radius: 0 19px 19px 0;
     }
-    .budget-label #budgetAmount { border-bottom: none; }
-    .budget-label #budgetAmount::after {
+    .budget-label .budget-amount { border-bottom: none; }
+    .budget-label .budget-amount::after {
       content: ""; flex: none; width: 24px; height: 24px; color: #f4b8b0; box-sizing: border-box;
       background: currentColor; border-radius: 50%;
     }
@@ -171,11 +171,17 @@
       border-radius: 0 0 3px 3px;
     }
     /* Tray spans the viewport: no room beside it, so the boxes sit as a badge above its left end */
-    .budget-label.team-b #budgetAmount::after, .budget-label.team-b .budget-units::after { color: #b4c8f8; }
+    .budget-label.team-b .budget-amount::after, .budget-label.team-b .budget-units::after { color: #b4c8f8; }
+    .budget-label.team-b { left: auto; right: 0; align-items: flex-end; }
+    .budget-label.team-b::before { border-left: 1px solid rgba(255,255,255,0.6); border-right: none; border-radius: 100% 0 0 0; }
+    .budget-label.team-b > span { flex-direction: row-reverse; padding: 0 12px 1px 10px; border-left: 1px solid rgba(255,255,255,0.6); border-right: none; border-radius: 19px 0 0 19px; }
     @media (max-width: 968px) {
       .budget-label { left: 8px; bottom: calc(var(--tray-h, 110px) + 8px); width: auto; height: auto; }
       .budget-label::before { display: none; }
-      .budget-label > span, .budget-label #budgetAmount { border: 1px solid rgba(255,255,255,0.6); }
+      .budget-label > span, .budget-label .budget-amount { border: 1px solid rgba(255,255,255,0.6); }
+      .budget-label.team-b { left: auto; right: 8px; }
+      /* The second side's badge sits where the touch camera buttons were: they move up above it */
+      :root { --badge-lift: 56px; }
     }
 
     #selectedUnit {
@@ -475,7 +481,7 @@
     #touchCameraControls {
       position: absolute;
       right: 12px;
-      bottom: calc(var(--tray-h, 200px) + 36px);
+      bottom: calc(var(--tray-h, 200px) + 36px + var(--badge-lift, 0px));
       display: none;
       grid-template-columns: auto auto auto;
       align-items: center;
@@ -636,7 +642,7 @@
       .budget-label { font-size: 18px; }
       #touchCameraControls {
         right: 8px;
-        bottom: calc(var(--tray-h, 180px) + 28px);
+        bottom: calc(var(--tray-h, 180px) + 28px + var(--badge-lift, 0px));
         gap: 6px;
       }
       .touch-rotate-btn {
@@ -682,7 +688,8 @@
       </div>
     </div>
     <div id="hudInfo">
-      <span class="budget-label" id="budgetA"><span id="budgetAmount">1000000</span><span class="budget-units" id="budgetUnits">0</span></span>
+      <span class="budget-label" id="budgetA"><span class="budget-amount" id="budgetAmount">0</span><span class="budget-units" id="budgetUnits">0</span></span>
+      <span class="budget-label team-b" id="budgetB"><span class="budget-amount" id="budgetAmountB">0</span><span class="budget-units" id="budgetUnitsB">0</span></span>
       <div id="campaignStatus">Mode: Sandbox</div>
     </div>
     <div id="selectedUnit">Selected: Clubber (70g)</div>
