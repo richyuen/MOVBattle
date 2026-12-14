@@ -1,3 +1,4 @@
+import { seededRandom } from "../physics/random";
 import { ArcRotateCamera, ArcRotateCameraPointersInput, Vector3, Scene } from "@babylonjs/core";
 
 export type GalleryCameraPresetId =
@@ -44,6 +45,8 @@ const FOLLOW_DROP_SPEED = 0.8;
 const RESULT_DRIFT_RATE = 0.055;
 
 export interface ShotBody { x: number; z: number; y: number; r: number; h: number; standing: boolean; survivor: boolean; giant: boolean; /** Unit vector along the ground the body's front points down. */ fx: number; fz: number }
+
+const shakeRandom = seededRandom(0xca3e7a);
 
 export class CameraController {
   readonly camera: ArcRotateCamera;
@@ -610,8 +613,10 @@ export class CameraController {
     }
 
     if (this._shakeIntensity > 0.001) {
-      this._shakeOffset.x = (Math.random() - 0.5) * this._shakeIntensity;
-      this._shakeOffset.y = (Math.random() - 0.5) * this._shakeIntensity * 0.5;
+      // Its own random, never the battle's: the shake is drawn once a frame, and a battle that shared its numbers played differently at
+      // every frame rate
+      this._shakeOffset.x = (shakeRandom() - 0.5) * this._shakeIntensity;
+      this._shakeOffset.y = (shakeRandom() - 0.5) * this._shakeIntensity * 0.5;
       this.camera.target.addInPlace(this._shakeOffset);
       this._shakeIntensity *= this._shakeDamping;
     } else {

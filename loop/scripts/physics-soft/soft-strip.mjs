@@ -1,5 +1,6 @@
 // The soft living: one duel, frame by frame, animation above and soft below at the same moments.
 //   node soft-strip.mjs <out dir> [red id] [blue id] [from s | hit] [frames] [every steps]
+// SWINGS=1: the rows are the clock and the weapon-body prototype (?swings=body), both soft
 // from "hit": starts just before the first blow a standing man takes (HIT=n: the nth). KICK=gain,most tunes the hit reaction
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -15,8 +16,9 @@ import { gameServer } from "./server.mjs";
 const { url: base, close: closeServer } = await gameServer();
 const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const cmp = !!process.env.NOKICK;
-const label = (soft) => soft === "0" ? "animation" : soft === "k0" ? "soft, no hit reaction" : "soft";
-const rows = cmp ? ["k0", "1"] : ["0", "1"];
+const label = (soft) => soft === "clock" ? "clock" : soft === "body" ? "weapon body" : soft === "0" ? "animation" : soft === "k0" ? "soft, no hit reaction" : "soft";
+const swingRows = !!process.env.SWINGS;
+const rows = swingRows ? ["clock", "body"] : cmp ? ["k0", "1"] : ["0", "1"];
 for (const soft of atHit ? ["1", ...rows] : rows) {
   const find = atHit && !Number.isFinite(from);
   const page = await browser.newPage({ viewport: { width: 300, height: 260 } });
@@ -27,7 +29,7 @@ for (const soft of atHit ? ["1", ...rows] : rows) {
     Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`${base}?art=wood&physics=full&soft=${soft === "0" ? 0 : 1}`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${base}?art=wood&physics=full&soft=${soft === "0" ? 0 : 1}${soft === "body" ? "&swings=body" : ""}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.addStyleTag({ content: "body > *:not(canvas) { display: none !important; }" });
   await page.evaluate(async ([redId, blueId, from, find, nth, kickTune, soft]) => {

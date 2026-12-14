@@ -16,6 +16,10 @@ import { shieldBlockOf, type PartHits } from "../physics/hits";
 import type { Ragdolls } from "../physics/ragdolls";
 import { ALL_PARTS, TRUNK_AND_LEGS, partContact } from "../physics/crowd";
 import { impact, impactScale } from "../physics/impact";
+import { supportAlong } from "../physics/balance";
+import { swings, BODY_FALL, BODY_AIM, BODY_STOOP, BODY_LUNGE, BODY_STROKE, BODY_THRUST_SHARE, BODY_REF, BODY_SCALE, BODY_POP, BODY_THROW } from "../physics/swings";
+import type { SwingTrack } from "../physics/hits";
+import { AIM_MOST, AIM_MOST_DOWN, type WeaponBodies } from "../physics/weapons";
 import { balance } from "../physics/balance";
 import type { PartTag } from "../physics/shapes";
 import { HARPOON_MUZZLE, launchRingSword } from "../units/propBuilder";
@@ -876,7 +880,7 @@ export class SimulationSystem {
   // when he takes it (trailer_3_sheet_01 r2c3: the club is on the head at the hit). See _tryAttack and _landPendingBlows.
 
   private _pendingThrows: Array<{ attacker: RuntimeUnit; target: RuntimeUnit; shape: ProjectileShape; damage: number; splashRadius: number; knockback: Vector3; leavesAt: number; fromStaff?: boolean; fromBow?: boolean; artemisKnockback?: boolean }> = [];
-  private _pendingBlows: Array<{ attacker: RuntimeUnit; target: RuntimeUnit; damage: number; splashRadius: number; knockback: Vector3; landAt: number }> = [];
+  private _pendingBlows: Array<{ attacker: RuntimeUnit; target: RuntimeUnit; damage: number; splashRadius: number; knockback: Vector3; landAt: number; track?: SwingTrack | null }> = [];
   // A landed heavy blow dwells on the man before it throws him (trailer_3_sheet_01 r2c3: the club head is on the red man, chest to chest, as he starts to go):
   // the damage, the striker's pinned aim and the flinch are the land step's, the push and the throw off his feet (staggerFromBlow) come BLOW_DWELL s later,
   // so for that long he crumples under the club head where it struck instead of being a body-length off in the air on the next frame. See _landMeleeBlow
@@ -1148,6 +1152,9 @@ export class SimulationSystem {
     this._necroCursed.clear(); this._necroTickAt = 0; this._solarShots.clear(); this._maelstromReady.clear(); this._maelstroms = [];
     this._jadeTornadoReady.clear(); this._jadeTornadoes = [];
     this._pendingBlows = [];
+    this._bodyStrokes = [];
+    this.weapons?.clear();
+    this.partHits?.clearSwings();
     this._lashes = [];
     for (const h of this._safeHurls) h.mesh.dispose(false, false);
     this._safeHurls = [];
@@ -1252,11 +1259,15 @@ export class SimulationSystem {
       unit.update(dt, now);
     }
     // ?physics=hits: every body's parts placed as this step has posed it (physics/hits.ts)
-    if (this.partHits?.enabled) this.partHits.beginStep(this._units, dt);
+    this._stepDt = dt;
+    if (this.partHits?.enabled) this.partHits.beginStep(this._units, dt, now);
     if (this.ragdolls?.enabled) this.ragdolls.step(this._units, dt, now);
+    if (this.weapons) this.weapons.step(this._units, dt);
+    if (RuntimeUnit.fallsFromBody && this.ragdolls?.enabled) this._stepBodyBalance(now, dt);
     if (this._superFlights.size > 0) this._stepSuperFlights(now);
     if (this._boxerDashes.size > 0) this._stepBoxerDashes(now);
     // After the animation step, so the frame a blow lands on is the frame its club is down on the man
+    if (this._bodyStrokes.length > 0) this._stepBodyStrokes(now);
     if (this._pendingBlows.length > 0) this._landPendingBlows(now);
     if (this._lashes.length > 0) this._landLashes(now);
     if (this._safeHurls.length > 0) this._stepSafeHurls(now);
@@ -4662,14 +4673,24 @@ export class SimulationSystem {
 
     // A swing has only gone up: it is struck at this man, and he takes the blow when it comes down on him
     const landIn = attacker.blowLandsIn();
+    // The weapon-body prototype (physics/swings.ts body): no clock lands this blow, the weapon does (_stepBodyStrokes)
+    // (men only: a beast, a machine or a mount strikes with no arm or weapon to sweep, and stays on the clock)
+    if (swings.bodyUnit(attacker.definition.id) && this.partHits?.enabled && this.partHits.hasParts(attacker) && attacker.animator.walkStyle !== "quadruped" && !isVehicleUnit(attacker.definition.id)) {
+      if (landIn > 0) attacker.aimBlowAt(target, landIn);
+      const from = landIn > 0 ? now + landIn - BODY_STROKE.early : now;
+      const until = landIn > 0 ? now + landIn + BODY_STROKE.late : now + Math.max(0.2, attackProfile.cooldown * cooldownMultiplier * 0.5 * BODY_THRUST_SHARE);
+      this._bodyStrokes.push({ attacker, target, damage, splashRadius, knockback, from, until, landAt: now + landIn });
+      return;
+    }
     if (landIn > 0) {
       attacker.aimBlowAt(target, landIn);
-      this._pendingBlows.push({ attacker, target, damage, splashRadius, knockback, landAt: now + landIn });
+      this._pendingBlows.push({ attacker, target, damage, splashRadius, knockback, landAt: now + landIn, track: this._trackSwing(attacker, target, now, now + landIn) });
       // a fencer at the end of it may sidestep out of its arc (FENCER_DODGE)
       this._tryDodge(target, attacker, now);
       return;
     }
     if (target.definition.id === "secret.jester" && this._tryDodge(target, attacker, now)) return;
+    if (swings.mode === "shadow") swings.instant.set(attacker.definition.id, (swings.instant.get(attacker.definition.id) ?? 0) + 1);
     this._landMeleeBlow(attacker, target, damage, splashRadius, knockback, now, impactOrigin);
   }
 
@@ -5234,7 +5255,7 @@ export class SimulationSystem {
     }
     // ?physics=hits (physics/hits.ts): what the swing met on him. A blow his shield took is cut by its block (combatProfiles SHIELD_BLOCK); one
     // that passed over him where he lies misses. A body with no shapes is struck as before.
-    const touch = this.partHits?.enabled ? this.partHits.meleeTouch(attacker, target) : null;
+    const touch = this.partHits?.enabled ? this.partHits.meleeTouch(attacker, target, this._strokePart) : null;
     if (touch === "miss") {
       this._logAbility(attacker, "swing_miss", now, target.position);
       return;
@@ -5269,7 +5290,9 @@ export class SimulationSystem {
     const heavy = !impaled && !raptorBite && attacker.animator.defaultAttackMotion === "heavy_swing";
     // A heavy blow that leaves him standing dwells on him (BLOW_DWELL): the push is withheld from the damage step and fired with the throw; the crowd
     // around him still takes the blow's shock now
-    const dwells = heavy && target.currentHealth > damage;
+    // (the weapon-body prototype: the blow landed where the weapon met him, so nothing is held back; BODY_THROW)
+    const body = this._bodyBlow;
+    const dwells = !body && heavy && target.currentHealth > damage;
     // Contact first, recoil second (trailer_3_sheet_01 r2c3: the club head is on the man as he starts to go): while the blow dwells on him his flinch is
     // held, so the land frame shows the club on his crown or shoulders and not his head already snapped 0.8 m back off it (pose bench, hoplite duel);
     // the throw at the dwell's end lays the recoil on
@@ -5342,7 +5365,7 @@ export class SimulationSystem {
     // ...and under a heavy weapon he is thrown back off his feet as hard as the blow pushed, whether it was held for the drop or struck at once from a swing the
     // walk cut short: after the dwell with the club head on him, or at once when the blow killed him
     if (dwells) this._pendingLaunches.push({ target, from: attacker.position.clone(), knockback: knockback.length(), at: now + BLOW_DWELL });
-    else if (heavy) target.staggerFromBlow(attacker.position, knockback.length());
+    else if (heavy && (!body || body.f * body.level >= BODY_THROW.least)) target.staggerFromBlow(attacker.position, knockback.length(), body?.push);
     if (this.hitLog.length >= 200) this.hitLog.shift();
     // His pose was written after the last render: bring the chain down to the head up to date before reading it
     const chain: TransformNode[] = [];
@@ -5430,17 +5453,156 @@ export class SimulationSystem {
     this._applyOnHitStatuses(attacker, target, now, impactOrigin);
   }
 
+  private _stepDt = 1 / 60;
+  private readonly _lean = new Float64Array(3);
+
+  /**
+   * Falling from the body (physics/swings.ts BODY_FALL): every man whose soft body decides it, his chest against his feet. Run after the soft
+   * bodies have stepped, so a blow landed last step shows in it now
+   */
+  private _stepBodyBalance(now: number, dt: number): void {
+    const lean = this._lean, F = BODY_FALL;
+    for (const u of this._units) {
+      if (!RuntimeUnit.fallsFromBody!(u) || u.isToppled || u.isDowned || u.isAirborne || u.isBlowThrown) continue;
+      if (!this.ragdolls!.softLean(u, lean)) continue;
+      const off = Math.hypot(lean[0], lean[1]);
+      if (!(off > 1e-4)) continue;
+      const dx = lean[0] / off, dz = lean[1] / off;
+      const shape = this.ragdolls!.livingShape(u);
+      const support = shape ? supportAlong(shape, dx, dz) : 0.2 * lean[2];
+      const share = off / support;
+      if (share > swings.fallLog.most) swings.fallLog.most = share;
+      if (share >= F.fall) {
+        u.fallFromBody(now, dx, dz);
+        swings.fallLog.falls++;
+        this._logAbility(u, "body_fall", now);
+      } else if (share >= F.step) {
+        const step = Math.min(off - F.step * support, F.speed * lean[2] * dt);
+        u.staggerStep(dx * step, dz * step, F.hold);
+        this.ragdolls!.softStep(u, dx * step, dz * step);
+        swings.fallLog.steps++;
+      }
+    }
+  }
+  /** The weapons that are bodies (physics/weapons.ts), stepped after the ragdolls */
+  weapons: WeaponBodies | null = null;
+  private _bodyStrokes: Array<{ attacker: RuntimeUnit; target: RuntimeUnit; damage: number; splashRadius: number; knockback: Vector3; from: number; until: number; landAt: number; met?: { skipped: boolean }; gap?: number; lunged?: number; near?: number; closing?: number; stooped?: boolean }> = [];
+
+  /**
+   * The weapon-body prototype: each stroke under way, its weapon swept over this step against every enemy. The first man it meets takes the
+   * blow where it met him, scaled by the weapon's speed there against the type's usual (BODY_REF), pushed between the line from the striker
+   * and the way the weapon was going. A stroke that ends having met no one is a miss; a striker felled mid-stroke strikes no one.
+   */
+  private _stepBodyStrokes(now: number): void {
+    const keep: typeof this._bodyStrokes = [];
+    for (const s of this._bodyStrokes) {
+      const a = s.attacker;
+      if (a.isDead || a.isToppled || a.isDowned || !this._units.includes(a)) continue;
+      // the aim: the weapon is brought onto the man it is meant for as the blow comes (BODY_AIM)
+      // (a man on the ground is struck down at: the same moment, a wider turn, BODY_STOOP)
+      const low = !s.target.isDead && !s.target.isAirborne && (s.target.isDowned || s.target.isToppled);
+      if (this.weapons && !s.target.isDead && now >= s.landAt - BODY_AIM.before && now <= s.landAt + BODY_AIM.after) {
+        const t = (now - (s.landAt - BODY_AIM.before)) / BODY_AIM.before;
+        const w = t >= 1 ? 1 : t * t * (3 - 2 * t);
+        const at = s.target.position.clone();
+        at.y += s.target.body.metrics.overallHeight * (s.target.isDowned ? 0.15 : 0.6);
+        this.weapons.aim(a, at, w, low ? AIM_MOST_DOWN : AIM_MOST);
+      }
+      if (now < s.from) { keep.push(s); continue; }
+      let c = this.partHits!.weaponContact(a, this._units, (s.met ??= { skipped: false }));
+      if (!c && low && now >= s.landAt - BODY_STOOP.early) {
+        // the stoop (BODY_STOOP): over a man on the ground, as near as it will come
+        const gap = this.partHits!.weaponGap(a, s.target), m = this.partHits!.weaponMotion(a);
+        if (s.near !== undefined) s.closing = Math.max(s.closing ?? 0, (s.near - gap) / this._stepDt);
+        // (only a weapon that came at him: one held still over him has struck nothing)
+        if (m && gap <= BODY_STOOP.reach * a.body.metrics.overallHeight && s.near !== undefined && (s.closing ?? 0) >= BODY_STOOP.speed && now >= s.until) {
+          const at = s.target.position.clone(); at.y += s.target.body.metrics.overallHeight * 0.15;
+          c = { unit: s.target, part: "torso", speed: s.closing ?? m.speed, dir: m.dir, at };
+          s.stooped = true;
+        }
+        s.near = gap;
+      } else s.near = undefined;
+      if (!c) {
+        if (!s.target.isDead) {
+          const gap = this.partHits!.weaponGap(a, s.target);
+          s.gap = Math.min(s.gap ?? Infinity, gap);
+          // the step into the blow (BODY_LUNGE)
+          const held = this.partHits!.weaponLine(a);
+          const reachOf = held && Vector3.Distance(held.hand, held.tip) >= BODY_LUNGE.short * a.body.metrics.overallHeight ? BODY_LUNGE : BODY_LUNGE.bare;
+          const size = a.body.root.scaling.y, left = reachOf.most * size - (s.lunged ?? 0);
+          const dx = s.target.position.x - a.position.x, dz = s.target.position.z - a.position.z, apart = Math.hypot(dx, dz);
+          const room = apart - (a.collisionBodyRadius + s.target.collisionBodyRadius) * reachOf.close;
+          // (a weapon that already reaches past him is not carried farther over him)
+          const fist = held ? Math.hypot(s.target.position.x - held.hand.x, s.target.position.z - held.hand.z) : Infinity;
+          const short = !held || fist > Vector3.Distance(held.hand, held.tip) * BODY_LUNGE.within;
+          if (short && gap > 0.01 && Number.isFinite(gap) && left > 0 && room > 0 && apart > 1e-6 && now <= Math.max(s.landAt, s.from + BODY_LUNGE.least) && !a.isAirborne && !a.isLimp && !a.isRecovering && !a.wallBraced) {
+            const step = Math.min(gap, left, room, BODY_LUNGE.speed * size * this._stepDt);
+            a.moveWithBody((dx / apart) * step, (dz / apart) * step);
+            s.lunged = (s.lunged ?? 0) + step;
+          }
+        }
+        if (now < s.until) keep.push(s);
+        else {
+          // met only a weapon: the two have clashed, sparks where his weapon is
+          if (s.met.skipped) this.visualEffects?.spawnHitSparks(a.getImpactOrigin().position, 1.2);
+          const tg = s.target;
+          swings.recordBody(a.definition.id, { state: tg.isDead ? "dead" : tg.isAirborne ? "air" : tg.isDowned || tg.isToppled ? "down" : "up", apart: Math.hypot(tg.position.x - a.position.x, tg.position.z - a.position.z), lunged: s.lunged ?? 0, span: s.until - s.from, gap: s.gap !== undefined && Number.isFinite(s.gap) ? s.gap : -1, clash: s.met.skipped, hit: false, speed: 0, part: "none", aimed: false, at: now - s.landAt, target: s.target.definition.id });
+          this._logAbility(a, "swing_miss", now, s.target.position);
+        }
+        continue;
+      }
+      const ref = BODY_REF[a.definition.id];
+      const f = ref && c.speed <= ref * BODY_POP ? Math.min(BODY_SCALE.most, Math.max(BODY_SCALE.least, c.speed / ref)) : 1;
+      const away = c.unit.position.subtract(a.position); away.y = 0;
+      if (away.lengthSquared() > 1e-6) away.normalize();
+      const along = new Vector3(c.dir.x, 0, c.dir.z);
+      const push = away.add(along.scale(0.8));
+      if (push.lengthSquared() > 1e-6) push.normalize();
+      swings.recordBody(a.definition.id, { stooped: s.stooped, level: Math.hypot(c.dir.x, c.dir.z), hit: true, speed: c.speed, part: c.part, aimed: c.unit === s.target, at: now - s.landAt, target: c.unit.definition.id });
+      this._strokePart = c.part;
+      const mag = s.knockback.length() * f;
+      const knock = push.scale(mag);
+      // a blow coming down drives his soft body down with it (the battle's own push stays level)
+      knock.y = Math.min(0, c.dir.y) * mag * BODY_THROW.down;
+      this._bodyBlow = { f, level: Math.hypot(c.dir.x, c.dir.z), push };
+      this._landMeleeBlow(a, c.unit, s.damage * f, s.splashRadius, knock, now, c.at);
+      this._bodyBlow = null;
+      // ...and the weapon is stopped by him
+      this.weapons?.stop(a);
+      this._strokePart = null;
+    }
+    this._bodyStrokes = keep;
+  }
+
+  /** The weapon-body blow being landed: its speed share, how level the weapon was travelling, and the level way it drove him */
+  private _bodyBlow: { f: number; level: number; push: Vector3 } | null = null;
+
+  /** The part the followed stroke met, for the blow being landed (swings on) */
+  private _strokePart: PartTag | null = null;
+
+  /** Physical swings (physics/swings.ts): the swing is followed from here, when the switch is on and both men have shapes */
+  private _trackSwing(attacker: RuntimeUnit, target: RuntimeUnit, now: number, landAt: number): SwingTrack | null {
+    return swings.mode !== "off" && this.partHits?.enabled ? this.partHits.trackSwing(attacker, target, now, landAt) : null;
+  }
+
   /** Lands the heavy blows whose clubs have come down. A striker who died, was knocked down or was knocked out of reach meanwhile, or whose man is already down, has swung at air. */
   private _landPendingBlows(now: number): void {
-    const due = this._pendingBlows.filter((b) => now >= b.landAt);
+    // Swings on (physics/swings.ts): a followed blow lands the step its stroke first meets the man, up to STROKE_EARLY before the clock would
+    // land it, on the part it met; one whose stroke has met nothing by the clock's moment lands then, as before
+    const isDue = (b: { landAt: number; track?: SwingTrack | null }): boolean => now >= b.landAt || (swings.mode === "on" && !!b.track && b.track.strokeAt !== null);
+    const due = this._pendingBlows.filter(isDue);
     if (due.length === 0) return;
-    this._pendingBlows = this._pendingBlows.filter((b) => now < b.landAt);
+    this._pendingBlows = this._pendingBlows.filter((b) => !isDue(b));
     for (const b of due) {
       const { attacker, target } = b;
+      if (b.track) { b.track.clock = "dropped"; b.track.state = target.isDead ? "dead" : target.physicsState; }
       if (attacker.isDead || attacker.isToppled || attacker.isDowned || target.isDead || !this._units.includes(attacker) || !this._units.includes(target)) continue;
       const reach = attacker.definition.engageRange + this.attackRangePadding + Math.max(0, target.collisionBodyRadius - attacker.collisionBodyRadius) + this.blowStrikeReach;
       if (Vector3.Distance(attacker.position, target.position) > reach) continue;
+      if (b.track) b.track.clock = "landed";
+      this._strokePart = swings.mode === "on" ? b.track?.strokePart ?? null : null;
       this._landMeleeBlow(attacker, target, b.damage, b.splashRadius, b.knockback, now, attacker.getImpactOrigin().position);
+      this._strokePart = null;
     }
   }
 

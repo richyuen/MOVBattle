@@ -52,6 +52,16 @@ export function balanceFor(mode: PhysicsMode): "off" | "shadow" | "on" {
 }
 
 /**
+ * Physical swings (physics/swings.ts): off until signed off. ?swings=on lands a followed blow when its stroke meets the man, on the part it
+ * met; ?swings=shadow only logs. Under full only.
+ */
+export function swingsFor(mode: PhysicsMode): "off" | "shadow" | "on" | "body" {
+  if (mode !== "full" || typeof location === "undefined") return "off";
+  const asked = new URLSearchParams(location.search).get("swings");
+  return asked === "on" || asked === "shadow" || asked === "body" ? asked : asked === "all" ? "body" : "off";
+}
+
+/**
  * The soft living (physics/ragdolls.ts soft): standing men are drawn from sprung bodies; the battle is unchanged. On under full since
  * 2026-12-13 (the user's sign-off, once the frame rate allowed it); ?soft=0 draws the stiff living, and under any other mode it is off.
  */

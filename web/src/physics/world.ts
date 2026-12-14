@@ -352,6 +352,12 @@ export class RagdollWorld {
     out.set(this.p.subarray(b * POINT_COUNT * 3, (b + 1) * POINT_COUNT * 3));
   }
 
+  /** Each point's speed over the last substep (m/s) */
+  readVelocities(b: number, out: Float64Array): void {
+    const base = b * POINT_COUNT * 3;
+    for (let i = 0; i < POINT_COUNT * 3; i++) out[i] = (this.p[base + i] - this.q[base + i]) / SUBSTEP;
+  }
+
   isUsed(b: number): boolean { return this.used[b] === 1; }
 
   step(): void {

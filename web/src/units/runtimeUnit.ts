@@ -343,6 +343,26 @@ export class RuntimeUnit {
   static obstacles: readonly Obstacle[] = [];
   /** A man was struck and lives: the push on him, by his mass (m/s). Only the drawing may listen (the soft living's hit reaction) */
   static onBlow: ((unit: RuntimeUnit, x: number, y: number, z: number) => void) | null = null;
+  /**
+   * Falling from the body (physics/swings.ts falls): whether this man's soft body says if a blow fells him (SimulationSystem._stepBodyBalance).
+   * A blow on such a man neither topples him by its pressure nor throws him by rule; the crowd's press still topples by his stance
+   */
+  static fallsFromBody: ((unit: RuntimeUnit) => boolean) | null = null;
+  /** ...which it may for a man free on his feet: not braced in a wall, steadfast, hung or carried */
+  get canFallFromBody(): boolean {
+    return !this._isDead && !this.wallBraced && !this.steadfast && !this.isHung && !this._isAnchoredActor && !isVehicleUnit(this.definition.id);
+  }
+  /** His soft body has gone past his feet along (dx, dz): he falls that way */
+  fallFromBody(now: number, dx: number, dz: number): void {
+    if (this._isDead || this.isToppled || this.isDowned) return;
+    this._enterTopple(now, this._crowdPhysicsProfile.toppleThreshold, new Vector3(dx, 0, dz), false);
+  }
+  /** ...or only off them: a step that way to get them back under him, his own doings held up for `seconds` */
+  staggerStep(dx: number, dz: number, seconds: number): void {
+    if (this._isDead) return;
+    this.moveWithBody(dx, dz);
+    this._staggerTimer = Math.max(this._staggerTimer, seconds);
+  }
   static hazards: readonly HazardRegion[] = [];
 
   // Health bar
@@ -784,15 +804,19 @@ export class RuntimeUnit {
   }
 
   /** A heavy blow from `from` with `knockback` m/s of push has just landed on him: he is thrown back off his feet (BLOW_THROW), shown on this very frame. */
-  staggerFromBlow(from: Vector3, knockback: number): void {
+  staggerFromBlow(from: Vector3, knockback: number, along?: Vector3): void {
     if (isVehicleUnit(this.definition.id)) return;
     if (this._isDead || this.isToppled || this.isDowned || (this._linkedParent && this._isAnchoredActor)) return;
+    // (falling from the body: no throw by rule)
+    if (RuntimeUnit.fallsFromBody?.(this)) return;
     const away = this.position.subtract(from);
     away.y = 0;
     const back = this._getFacingVector().scale(-1);
     back.y = 0;
     // Struck from his front half: straight back out of his file
     if (away.lengthSquared() < 0.0001 || Vector3.Dot(away, back) > 0) away.copyFrom(back);
+    // the weapon-body prototype (physics/swings.ts): thrown the way the blow drove him, whichever way he faced
+    if (along && along.x * along.x + along.z * along.z > 1e-6) away.set(along.x, 0, along.z);
     this._blowStaggerDir.copyFrom(away.normalize());
     this._blowStagger = BLOW_THROW_SECONDS;
     this._staggerTimer = Math.max(this._staggerTimer, BLOW_THROW_SECONDS);
@@ -1123,7 +1147,8 @@ export class RuntimeUnit {
     );
     const impactPressure = (impulse.length() * 0.04 * this._crowdPhysicsProfile.staggerResponse)
       / Math.max(0.45, this._crowdPhysicsProfile.crowdResistance);
-    this._updateCrowdPhysicsState(
+    // (falling from the body: the blow reaches his balance through his soft body, kicked below)
+    if (!RuntimeUnit.fallsFromBody?.(this)) this._updateCrowdPhysicsState(
       impactPressure,
       impulse,
       this._crowdPhysicsProfile.impactToppleScale,

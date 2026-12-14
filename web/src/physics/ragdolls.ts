@@ -94,6 +94,8 @@ const SOFT_KICK_REACH = 0.45;
 let SOFT_LIMP = 0.25;
 let SOFT_LIMP_TIME = 0.45;
 const SOFT_KICK_SPREAD = 0.5;
+/** The chest: neck and shoulders (softLean) */
+const CHEST = [1, 3, 6];
 const SOFT_KICK_SHARE = [0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0];
 /** Obstacle heights the battle doesn't know (it has none): a wall or a crate comes to the waist; a tree or a pillar is tall */
 const BOX_HEIGHT = 1.1;
@@ -135,6 +137,8 @@ interface Rig {
 }
 
 interface Doll {
+  /** soft, with a weapon body: his weapon fist's turn for this frame (write) */
+  fistQ?: Quaternion | null;
   unit: RuntimeUnit;
   rig: Rig;
   slot: number;
@@ -178,6 +182,9 @@ interface Doll {
   fade?: { off: Float64Array; left: number };
   /** Soft bodies: how slack he is from the last blow, 1 to 0 */
   limp?: number;
+  /** soft: how far his root has stepped under his body since its last step (softStep), which does not carry it */
+  stepX?: number;
+  stepZ?: number;
 }
 
 /** The private fields of a Babylon 7.54 TransformNode that recompute reads and writes */
@@ -206,6 +213,11 @@ export class Ragdolls {
   freeFallen = false;
   /** The soft living (the default under full, ?soft=0 turns it off; SOFT_PULL above): standing men drawn from sprung bodies in a world of their own */
   soft = false;
+  /**
+   * Falling from the body (physics/swings.ts falls): a soft man who falls or dies is handed to his ragdoll as his soft body stood and moved,
+   * not as the animation held him, so the blow that felled him carries into the fall. Off, the handover is the animated pose (the default)
+   */
+  bodyFalls = false;
   readonly softWorld = new RagdollWorld();
   private softDolls = new Map<RuntimeUnit, Doll>();
   private limpK = new Float64Array(POINT_COUNT);
@@ -233,7 +245,7 @@ export class Ragdolls {
   readonly fallTraces: FallTrace[] = [];
   private readonly _traceOpen = new Map<RuntimeUnit, { trace: FallTrace; last: Float64Array | null }>();
   clearFallTraces(): void { this.fallTraces.length = 0; this._traceOpen.clear(); }
-  stats = { softMs: 0, softSnaps: 0, softKicks: 0, softKickLast: 0, freed: 0, heldDown: 0, slid: 0, followed: 0, cappedHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
+  stats = { softMs: 0, softSnaps: 0, softKicks: 0, softKickLast: 0, freed: 0, heldDown: 0, slid: 0, followed: 0, cappedHandovers: 0, softHandovers: 0, handed: 0, released: 0, frozen: 0, baked: 0, skipped: 0, nonFinite: 0, stepMs: 0, livingMs: 0, drawMs: 0, restoreMs: 0, frames: 0, mostAwake: 0 };
 
   constructor() {
     this.world.groundAt = groundHeightAt;
@@ -600,7 +612,8 @@ export class Ragdolls {
       if (!(gap < SOFT_SNAP) || jump > SOFT_JUMP * Math.max(dt, 1 / 60)) { this.softWorld.setPoints(doll.slot, pts); aim.set(pts); this.stats.softSnaps++; doll.rootX = root.x; doll.rootZ = root.z; }
       if (n > 0) {
         if (Number.isFinite(doll.rootX)) {
-          const cx = SOFT_CARRY * (root.x - doll.rootX), cz = SOFT_CARRY * (root.z - doll.rootZ);
+          const cx = SOFT_CARRY * (root.x - doll.rootX - (doll.stepX ?? 0)), cz = SOFT_CARRY * (root.z - doll.rootZ - (doll.stepZ ?? 0));
+          doll.stepX = doll.stepZ = undefined;
           if (cx !== 0 || cz !== 0) {
             this.softWorld.translate(doll.slot, cx, cz);
             for (let k = 0; k < POINT_COUNT; k++) { aim[k * 3] += cx; aim[k * 3 + 2] += cz; }
@@ -662,6 +675,48 @@ export class Ragdolls {
     });
     doll.rig.riders.forEach((node, i) => doll.riderLocal0[i].copyFrom(node.position));
   }
+
+  /**
+   * How far his soft body's chest (the neck and both shoulders) stands off where the animation holds it, level, into `out` (x, z, m), and his
+   * size against the bench man's; false when he has no soft body, or it is fading out
+   */
+  softLean(unit: RuntimeUnit, out: Float64Array): boolean {
+    const doll = this.soft ? this.softDolls.get(unit) : undefined;
+    if (!doll || doll.fade) return false;
+    this.softWorld.readPoints(doll.slot, this.points);
+    let x = 0, z = 0;
+    for (const k of CHEST) { x += this.points[k * 3] - doll.p0[k * 3]; z += this.points[k * 3 + 2] - doll.p0[k * 3 + 2]; }
+    out[0] = x / CHEST.length; out[1] = z / CHEST.length; out[2] = bodySize(doll.p0);
+    return true;
+  }
+
+  /** Whether he stands on a soft body now */
+  hasSoft(unit: RuntimeUnit): boolean {
+    const doll = this.soft ? this.softDolls.get(unit) : undefined;
+    return !!doll && !doll.fade;
+  }
+
+  /** His root has just stepped (dx, dz) to get his feet back under his soft body: the body is not carried with it */
+  softStep(unit: RuntimeUnit, dx: number, dz: number): void {
+    const doll = this.soft ? this.softDolls.get(unit) : undefined;
+    if (!doll) return;
+    doll.stepX = (doll.stepX ?? 0) + dx; doll.stepZ = (doll.stepZ ?? 0) + dz;
+  }
+
+  /** Point `k` of his soft body into `out` (x y z); false when he has none, or it is fading out */
+  softPoint(unit: RuntimeUnit, k: number, out: Float64Array): boolean {
+    const doll = this.soft ? this.softDolls.get(unit) : undefined;
+    if (!doll || doll.fade) return false;
+    this.softWorld.readPoints(doll.slot, this.points);
+    out[0] = this.points[k * 3]; out[1] = this.points[k * 3 + 1]; out[2] = this.points[k * 3 + 2];
+    return true;
+  }
+
+  /**
+   * The weapon as a body (physics/weapons.ts): for a soft man, the line of his weapon as the animation holds it and as its body lies. His
+   * weapon fist is turned from the one onto the other when he is drawn
+   */
+  weaponTurn: ((unit: RuntimeUnit) => { d0: Vector3; d1: Vector3 } | null) | null = null;
 
   /** A standing man was struck (RuntimeUnit.onBlow): his soft body takes it at its next step. Draws only */
   softKick(unit: RuntimeUnit, x: number, y: number, z: number): void {
@@ -750,6 +805,18 @@ export class Ragdolls {
     const dt = Math.max(1e-3, now - before.at);
     const vel = new Float64Array(POINT_COUNT * 3);
     for (let i = 0; i < vel.length; i++) vel[i] = (pts[i] - before.points[i]) / dt;
+    // Falling from the body: he starts as his soft body stood, moving as it moved (the pose he is drawn from stays the animation's)
+    const softDoll = this.bodyFalls && this.soft ? this.softDolls.get(unit) : undefined;
+    let start: Float64Array = pts;
+    if (softDoll) {
+      const sp = new Float64Array(POINT_COUNT * 3), sv = new Float64Array(POINT_COUNT * 3);
+      this.softWorld.readPoints(softDoll.slot, sp);
+      this.softWorld.readVelocities(softDoll.slot, sv);
+      // (the soft body stopped following him when he began to go: what the animation has moved him since comes with it)
+      let ok = true;
+      for (let i = 0; i < sp.length; i++) if (!Number.isFinite(sp[i]) || !Number.isFinite(sv[i])) { ok = false; break; }
+      if (ok && Math.hypot(sp[0] - pts[0], sp[1] - pts[1], sp[2] - pts[2]) < SOFT_SNAP) { start = sp; vel.set(sv); this.stats.softHandovers++; }
+    }
     if (this.freeFallen && !unit.isDead) {
       let capped = false;
       for (let k = 0; k < POINT_COUNT; k++) {
@@ -762,7 +829,9 @@ export class Ragdolls {
     // A living man's kinematic body gives way to his ragdoll
     const kin = this.alive.get(unit);
     if (kin !== undefined) { this.world.remove(kin); this.alive.delete(unit); this.shapes.delete(unit); }
-    const slot = this.world.add(pts, vel, bodySize(pts));
+    const slot = this.world.add(start, vel, bodySize(pts));
+    // (the links keep the lengths of the pose, not of a body caught mid-sway)
+    if (start !== pts) this.world.setRest(slot, pts, bodySize(pts));
     const q0 = new Float64Array(NODES * 4);
     const scale = new Vector3(), rot = new Quaternion(), tr = new Vector3();
     const scale0: Vector3[] = [];
@@ -782,7 +851,7 @@ export class Ragdolls {
     };
     // What his soft body stood off the animation goes on fading on his ragdoll (driveSoft); only what is drawn
     const fade = this.softDolls.get(unit)?.fade;
-    if (fade && fade.left > 0) doll.fade = fade;
+    if (fade && fade.left > 0 && start === pts) doll.fade = fade;
     this.dolls.push(doll);
     this.byUnit.set(unit, doll);
     this.stats.handed++;
@@ -1044,6 +1113,17 @@ export class Ragdolls {
     }
     doll.cacheRoot ??= new Float32Array(16);
     doll.cacheRoot.set(rootW.m);
+    // The weapon fist (a rider of the right forearm, node 6): turned in the world from the animated weapon's line onto its body's
+    doll.fistQ = null;
+    const turn = soft && !doll.fade && this.weaponTurn ? this.weaponTurn(doll.unit) : null;
+    if (turn) {
+      const fist = doll.rig.riders[1];
+      const own = fist.rotationQuaternion ?? Quaternion.RotationYawPitchRoll(fist.rotation.y, fist.rotation.x, fist.rotation.z);
+      const fore0 = doll.q0.subarray(6 * 4, 6 * 4 + 4), fore = w.subarray(6 * 4, 6 * 4 + 4);
+      const world = qmul(fromTo([turn.d0.x, turn.d0.y, turn.d0.z], [turn.d1.x, turn.d1.y, turn.d1.z]), qmul(fore0, [own.x, own.y, own.z, own.w]));
+      const local = qmul([-fore[0], -fore[1], -fore[2], fore[3]], world);
+      if (Number.isFinite(local[0] + local[1] + local[2] + local[3])) doll.fistQ = new Quaternion(local[0], local[1], local[2], local[3]);
+    }
     this.apply(doll);
   }
 
@@ -1063,6 +1143,7 @@ export class Ragdolls {
       const qObj = node.rotationQuaternion;
       this.saved.push({ node, pos: node.position.clone(), qObj, q: qObj ? qObj.clone() : new Quaternion(), rot: node.rotation.clone(), scl: node.scaling.clone() });
       node.position.copyFrom(doll.riderLocal0[i]);
+      if (i === 1 && doll.fistQ) node.rotationQuaternion = doll.fistQ.clone();
     });
   }
 

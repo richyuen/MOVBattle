@@ -41,8 +41,10 @@ export function markStatic(nodes: Iterable<Node>): void {
 /** Once, after the scene's fixed nodes exist: marks them static and installs the draw-time lift. */
 export function installTerrainLift(scene: Scene): void {
   markStatic(scene.rootNodes);
-  const lifted: Array<{ node: TransformNode; dy: number }> = [];
-  const liftedEmitters: Array<{ emitter: Vector3; dy: number }> = [];
+  // (what each held is kept and given back as it was: y + dy - dy is not y to the last bit, and a root a bit off rounds a joint's matrix
+  // another way, which a weapon with weight carries into the battle)
+  const lifted: Array<{ node: TransformNode; y: number }> = [];
+  const liftedEmitters: Array<{ emitter: Vector3; y: number }> = [];
   // After every other before-render observer (the game registers its own earlier): the simulation has finished its step by now
   scene.onBeforeRenderObservable.add(() => {
     for (const node of drawLifts.keys()) if (node.isDisposed()) drawLifts.delete(node);
@@ -53,28 +55,28 @@ export function installTerrainLift(scene: Scene): void {
       const p = node.position;
       const dy = (active ? active(p.x, p.z) : 0) + (drawLifts.get(node) ?? 0);
       if (dy === 0) continue;
+      lifted.push({ node, y: p.y });
       p.y += dy;
-      lifted.push({ node, dy });
     }
     if (!active) return;
     for (const ps of scene.particleSystems) {
       if (!(ps instanceof ParticleSystem) || !(ps.emitter instanceof Vector3)) continue;
       const dy = active(ps.emitter.x, ps.emitter.z);
       if (dy === 0) continue;
+      liftedEmitters.push({ emitter: ps.emitter, y: ps.emitter.y });
       ps.emitter.y += dy;
-      liftedEmitters.push({ emitter: ps.emitter, dy });
     }
   });
   scene.onAfterRenderObservable.add(() => {
     if (lifted.length === 0 && liftedEmitters.length === 0) return;
-    for (const { node, dy } of lifted) {
+    for (const { node, y } of lifted) {
       if (node.isDisposed()) continue;
-      node.position.y -= dy;
+      node.position.y = y;
       // The frame's world matrices hold the lift: recompute them now, so a hand or a blade read by the simulation before the next frame is flat
       node.computeWorldMatrix(true);
       for (const child of node.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
     }
-    for (const { emitter, dy } of liftedEmitters) emitter.y -= dy;
+    for (const { emitter, y } of liftedEmitters) emitter.y = y;
     lifted.length = 0;
     liftedEmitters.length = 0;
   });

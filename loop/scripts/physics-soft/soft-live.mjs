@@ -1,6 +1,6 @@
 // The soft living's cost as a player meets it: a big battle run by the game's own loop in a real browser window on the machine's graphics
 // card, with and without it, counting the frames drawn. (Opens a window for the length of the run.)
-//   node soft-live.mjs [a side] [seconds]      SOFT=0,1 picks the url values compared ("default" is no soft param at all)
+//   node soft-live.mjs [a side] [seconds]      PARAMS=<url query>, SOFT=0,1 picks the url values compared ("default" is no soft param at all)
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -34,11 +34,11 @@ for (const soft of cases) {
   console.log(`soft=${soft}`);
   for (let t = 0; t < seconds; t += 2.5) {
     const out = await page.evaluate(() => new Promise((done) => {
-      const gaps = []; let last = performance.now(); const until = last + 2500;
-      const tick = (now) => { gaps.push(now - last); last = now; if (now < until) requestAnimationFrame(tick); else { gaps.sort((a, b) => a - b); let men = 0; try { men = window.game.softReport().men; } catch { /* none */ } done({ fps: gaps.length / 2.5, p95: gaps[Math.floor(gaps.length * 0.95)], live: window.game.listLiveUnits().length, men }); } };
+      const gaps = []; let last = performance.now(); const until = last + 2500; const w0 = window.game.getWorldTime();
+      const tick = (now) => { gaps.push(now - last); last = now; if (now < until) requestAnimationFrame(tick); else { gaps.sort((a, b) => a - b); let men = 0; try { men = window.game.softReport().men; } catch { /* none */ } done({ speed: (window.game.getWorldTime() - w0) / 2.5, fps: gaps.length / 2.5, p95: gaps[Math.floor(gaps.length * 0.95)], live: window.game.listLiveUnits().length, men }); } };
       requestAnimationFrame(tick);
     }));
-    console.log(`  ${(t + 2.5).toFixed(1)} s: ${out.fps.toFixed(1)} frames a second (95th gap ${out.p95.toFixed(0)} ms), ${out.live} live, ${out.men} soft`);
+    console.log(`  ${(t + 2.5).toFixed(1)} s: ${out.fps.toFixed(1)} frames a second (95th gap ${out.p95.toFixed(0)} ms), battle at ${out.speed.toFixed(2)}x, ${out.live} live, ${out.men} soft`);
   }
   await page.close();
 }

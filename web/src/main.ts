@@ -48,6 +48,11 @@ import {
   type ImpactTier,
 } from "./combat/impactPresentation";
 import { UnitFactory } from "./units/unitFactory";
+import { swings, BODY_REF, BODY_FALL } from "./physics/swings";
+import { WeaponBodies } from "./physics/weapons";
+import { swingsFor } from "./physics/mode";
+swings.mode = swingsFor(physicsMode);
+swings.everyone = new URLSearchParams(location.search).get("swings") === "all";
 import { ShadowProxies } from "./units/shadowProxy";
 import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
 import { markMaterialsByOwnMeshes } from "./units/materialDirty";
@@ -453,6 +458,15 @@ projectileSystem.partHits = partHits;
 // ?physics=ragdoll (physics/ragdolls.ts): men who fall are ragdolls, drawn onto their joints before each frame (before the terrain lift)
 const ragdolls = new Ragdolls();
 ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); ragdolls.soft = softLiving; ragdolls.freeFallen = freeFallenOn(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode); impact.mode = impactFor(physicsMode);
+const weaponBodies = new WeaponBodies(partHits, ragdolls); weaponBodies.enabled = swings.mode === "body"; simulation.weapons = weaponBodies; ragdolls.weaponTurn = (unit) => weaponBodies.turnOf(unit);
+// Falling from the body (physics/swings.ts BODY_FALL): with the weapon bodies, unless ?falls=0
+swings.falls = new URLSearchParams(location.search).get("falls") !== "0";
+const applyFalls = (): void => {
+  const on = swings.mode === "body" && swings.falls;
+  ragdolls.bodyFalls = on;
+  RuntimeUnit.fallsFromBody = on ? (unit) => unit.canFallFromBody && ragdolls.hasSoft(unit) : null;
+};
+applyFalls();
 simulation.ragdolls = ragdolls; RuntimeUnit.onBlow = (unit, x, y, z) => ragdolls.softKick(unit, x, y, z); ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes; balance.stanceOf = (unit) => ragdolls.livingShape(unit as RuntimeUnit); (window as unknown as { __balance: typeof balance }).__balance = balance;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
@@ -4322,6 +4336,16 @@ const gameApi = {
     balance.mode = mode;
   },
   // Phase 4c: impact damage (off | shadow | on) and its log of strike speeds by attacker type
+  setSwings: (mode: "off" | "shadow" | "on" | "body", weaponBody = true, everyone = false, falls = true) => { swings.mode = mode; swings.everyone = everyone; swings.falls = falls; weaponBodies.enabled = mode === "body" && weaponBody; applyFalls(); },
+  weaponStats: () => ({ ...weaponBodies.stats }),
+  /** Falling from the body: its thresholds (physics/swings.ts BODY_FALL), for tuning */
+  bodyFallTune: (fall: number, step: number) => { BODY_FALL.fall = fall; BODY_FALL.step = step; },
+  setSwingRef: (id: string, speed: number) => { BODY_REF[id] = speed; },
+  swingLog: (clear = false) => {
+    const out = { swings: Object.fromEntries(swings.log), instant: Object.fromEntries(swings.instant), body: Object.fromEntries(swings.body), falls: { ...swings.fallLog }, softHandovers: ragdolls.stats.softHandovers };
+    if (clear) swings.clearLog();
+    return out;
+  },
   setImpact: (mode: "off" | "shadow" | "on") => {
     impact.mode = mode;
   },
@@ -4435,14 +4459,41 @@ const gameApi = {
 (window as any).MOVBattle = gameApi;
 
 // ─── Game loop ───
+// The battle runs in steps of one length (BATTLE_STEP), as advanceTime and every scenario check always have, so a battle does not play out
+// differently at another frame rate and what is physical in it can be trusted. A frame runs as many steps as its time holds, at most
+// MAX_STEPS_A_FRAME: below 20 frames a second the battle slows down instead of taking longer steps. A frame within STEP_SNAP of a whole
+// number of steps runs that many (a 60 Hz screen is one step a frame, not none and then two). ?step=frame is the old way, one step a frame
+// as long as the frame took.
+const BATTLE_STEP = 1 / 60;
+const MAX_STEPS_A_FRAME = 3;
+const STEP_SNAP = 0.15;
+const stepByFrame = new URLSearchParams(location.search).get("step") === "frame";
+let stepDebt = 0;
+/** The live battle steps no further than this world time (game.holdBattleAt), so two runs can be compared at the same moment */
+let battleHoldAt = Infinity;
+(gameApi as Record<string, unknown>).holdBattleAt = (t: number) => { battleHoldAt = t; };
+const loopStats = { frames: 0, steps: 0, dropped: 0 };
+(gameApi as Record<string, unknown>).loopStats = (clear = false) => { const out = { ...loopStats }; if (clear) loopStats.frames = loopStats.steps = loopStats.dropped = 0; return out; };
+
 engine.runRenderLoop(() => {
   const dt = engine.getDeltaTime() / 1000;
-  worldTimeSeconds += dt;
+  const fixed = !stepByFrame && stateMachine.currentState === GameState.Simulation;
+  if (!fixed) { worldTimeSeconds += dt; stepDebt = 0; }
   camCtrl.update(dt);
   sfx.beginFrame();
   sfx.live = true;
   try {
-    tick(dt, worldTimeSeconds);
+    if (fixed) {
+      stepDebt += dt;
+      let steps = Math.floor(stepDebt / BATTLE_STEP + STEP_SNAP);
+      if (steps > MAX_STEPS_A_FRAME) { loopStats.dropped += steps - MAX_STEPS_A_FRAME; steps = MAX_STEPS_A_FRAME; stepDebt = steps * BATTLE_STEP; }
+      stepDebt -= steps * BATTLE_STEP;
+      loopStats.frames++; loopStats.steps += steps;
+      for (let i = 0; i < steps && stateMachine.currentState === GameState.Simulation && worldTimeSeconds < battleHoldAt - 1e-9; i++) {
+        worldTimeSeconds += BATTLE_STEP;
+        tick(BATTLE_STEP, worldTimeSeconds);
+      }
+    } else tick(dt, worldTimeSeconds);
   } finally {
     sfx.live = false;
   }
@@ -4470,6 +4521,10 @@ function removeVanishedSummons(nowSeconds: number): void {
 function tick(dt: number, nowSeconds: number): void {
   if (placementGhost && (stateMachine.currentState !== GameState.Placement || removeMode || placementGhost.unitId !== selectedUnitId)) clearPlacementGhost();
   if (stateMachine.currentState === GameState.Simulation) {
+    // Weapons with weight: the animation aims a blow from Babylon's world matrices, which it refreshes once a drawn frame, so a step with no
+    // frame before it aimed from the last frame's. The battle as it is rides that out; a weapon carried on the pose does not, and played
+    // another battle at another frame rate. A new render id each step has every matrix asked for worked out afresh.
+    if (swings.mode === "body") scene.incrementRenderId();
     simulation.update(dt, nowSeconds);
     projectileSystem.update(dt);
     visualEffects.update(dt);

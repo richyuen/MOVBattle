@@ -12,6 +12,7 @@ import { resolvePath, type PartShape, type PartTag } from "./shapes";
 import { PoseReader } from "./pose";
 import { shieldBlock } from "../data/combatProfiles";
 import { getUnitVisual } from "../units/unitVisuals";
+import { swings, STRIKE_WITH } from "./swings";
 
 /** A part shape where it is now */
 interface Placed {
@@ -29,6 +30,7 @@ interface Placed {
 
 /** A unit's shapes resolved to its own nodes, with room to place them */
 interface Body {
+  root: TransformNode;
   shapes: readonly PartShape[];
   frames: (TransformNode | null)[];
   srcs: (TransformNode | null)[];
@@ -55,6 +57,31 @@ export interface PartContact {
 
 /** How fast a striker's weapon moved over the last step (m/s): in the world, relative to his root, and his root's own travel */
 export interface StrikeMotion { speed: number; rel: number; root: number; /** the faster of the swept window's two steps, relative to the root */ peak: number }
+
+/** A swing followed from its start (physics/swings.ts): what its weapon has met of the man so far */
+export interface SwingTrack {
+  attacker: RuntimeUnit;
+  target: RuntimeUnit;
+  startAt: number;
+  landAt: number;
+  /** the first step the weapon swept through a part of him */
+  touchAt: number | null;
+  part: PartTag | null;
+  /** the first touch inside the stroke (from STROKE_EARLY before the land moment): what the blow lands on under swings on */
+  strokeAt: number | null;
+  strokePart: PartTag | null;
+  gap: number;
+  gapAt: number;
+  clock: "landed" | "dropped" | "open";
+  state: string;
+}
+
+/** The stroke: a touch from this long before the clock's land moment is the blow arriving; one earlier is the windup or the carry brushing him */
+export const STROKE_EARLY = 0.12;
+/** A followed swing is kept this long past its land moment, to see a weapon that arrives late */
+const TRACK_AFTER = 0.25;
+/** A followed weapon reaches this far past its own shape: every step of it is swept, so only the fit's own slack */
+const TRACK_SLACK = 0.03;
 
 /** What a melee blow met */
 export type MeleeTouch = { part: PartTag; touched: boolean } | "miss";
@@ -83,6 +110,8 @@ export class PartHits {
   private _stamp = 0;
   /** The last step's length (s), for the swing's speed */
   private _dt = 1 / 60;
+  private _now = 0;
+  private _tracks: SwingTrack[] = [];
 
   /** `fitOf` gives a unit's shapes (physics/unitShapes.ts unitFit), or none for a body that has no fit */
   constructor(private readonly _fitOf: (unit: RuntimeUnit) => readonly PartShape[] | null) {}
@@ -92,8 +121,9 @@ export class PartHits {
    * are dropped (a part is placed the first time it is asked for in a step, and stays there for the step), and each striker's weapon is noted
    * where it is now, for the swing's sweep.
    */
-  beginStep(units: readonly RuntimeUnit[], dt = 1 / 60): void {
+  beginStep(units: readonly RuntimeUnit[], dt = 1 / 60, now = 0): void {
     this._dt = dt > 0 ? dt : 1 / 60;
+    this._now = now;
     this._pose.invalidate();
     this._stamp++;
     for (const u of units) {
@@ -107,6 +137,141 @@ export class PartHits {
       body.roots.unshift(u.position.clone());
       if (body.roots.length > 3) body.roots.length = 3;
     }
+    if (this._tracks.length > 0) this._followSwings();
+  }
+
+  /** Follow the swing `attacker` has just started at `target`, which the clock lands at `landAt`; null when either has no shapes */
+  trackSwing(attacker: RuntimeUnit, target: RuntimeUnit, now: number, landAt: number): SwingTrack | null {
+    if (!this._body(attacker) || !this._body(target)) return null;
+    const track: SwingTrack = { attacker, target, startAt: now, landAt, touchAt: null, part: null, strokeAt: null, strokePart: null, gap: Infinity, gapAt: now, clock: "open", state: "" };
+    this._tracks.push(track);
+    return track;
+  }
+
+  /**
+   * What `attacker`'s weapon met over the last step (swings body): the first enemy part any of its sample points swept through, where, and how
+   * the weapon was moving there. Null for nothing, or with no swing noted.
+   */
+  weaponContact(attacker: RuntimeUnit, units: readonly RuntimeUnit[], met?: { skipped: boolean }): { unit: RuntimeUnit; part: PartTag; speed: number; dir: Vector3; at: Vector3 } | null {
+    const ab = this._body(attacker);
+    if (!ab) return null;
+    const [now, then] = ab.swing;
+    if (!now || !then || now.length === 0 || now.length !== then.length) return null;
+    let reach = 0;
+    for (const p of this._strikers(ab)) reach = Math.max(reach, p.r);
+    let best: PartContact | null = null, bi = 0;
+    for (let i = 0; i < now.length; i++) {
+      // an enemy's weapon in the way is not the man: the stroke goes on to what is behind it, and one that meets only weapons has clashed
+      const c = this.sweep(then[i], now[i], reach + TRACK_SLACK, units, attacker.team, "weapon", met);
+      if (c && (!best || c.t < best.t)) { best = c; bi = i; }
+    }
+    if (!best) return null;
+    const dir = now[bi].subtract(then[bi]);
+    let speed = dir.length() / this._dt;
+    if (speed > 1e-6) dir.scaleInPlace(1 / (speed * this._dt));
+    // The slower of this step's travel and the last: a prop snapping from one pose to the next reads tens of m/s for one step, a stroke
+    // keeps its speed for two
+    const old = ab.swing[2];
+    if (old && old.length === then.length) speed = Math.min(speed, Vector3.Distance(then[bi], old[bi]) / this._dt);
+    return { unit: best.unit, part: best.part, speed, dir, at: Vector3.Lerp(then[bi], now[bi], best.t) };
+  }
+
+  /**
+   * The weapon in his fist as the animation holds it now: the fist, and the weapon's point farthest from it. Null with no weapon shape
+   * (he strikes with his arms) or no right hand.
+   */
+  weaponLine(unit: RuntimeUnit): { hand: Vector3; tip: Vector3 } | null {
+    const body = this._body(unit);
+    const fist = unit.body.rightHand as TransformNode | undefined;
+    if (!body || !fist) return null;
+    const hand = this._pose.world(fist).getTranslation();
+    let tip: Vector3 | null = null, far = 0;
+    const off = unit.body.leftHand as TransformNode | undefined;
+    for (const i of body.weapon) {
+      // (what the other fist holds is not this weapon's far end)
+      if (body.frames[i] === off || !this._placeOne(body, i)) continue;
+      for (const q of samples(body.placed[i])) {
+        const d = Vector3.DistanceSquared(q, hand);
+        if (d > far) { far = d; tip = q; }
+      }
+    }
+    return tip ? { hand, tip } : null;
+  }
+
+  /** This step's striking points for `unit`, in place of the animated weapon's (physics/weapons.ts): three, as samples gives */
+  overrideSwing(unit: RuntimeUnit, pts: Vector3[]): void {
+    const body = this._body(unit);
+    if (!body || body.swing.length === 0) return;
+    body.swing[0] = pts;
+    // what was noted before the weapon had a body is another set of points: the stroke starts from here
+    for (let i = 1; i < body.swing.length; i++) if (body.swing[i].length !== pts.length) body.swing[i] = pts;
+  }
+
+  /** How far `attacker`'s striking points are from `target`'s body now, his weapon aside as weaponContact leaves it (m, 0 touching); Infinity when either has no shapes */
+  weaponGap(attacker: RuntimeUnit, target: RuntimeUnit): number {
+    const ab = this._body(attacker), tb = this._body(target);
+    const now = ab?.swing[0];
+    if (!ab || !tb || !now || now.length === 0) return Infinity;
+    let reach = 0;
+    for (const p of this._strikers(ab)) reach = Math.max(reach, p.r);
+    return this._gap(now, reach, this._place(target, tb).filter((p) => p.part !== "weapon"));
+  }
+
+  /** How the far end of `attacker`'s weapon moved over the last step: where it is, its speed (m/s) and its way; null with no swing noted */
+  weaponMotion(attacker: RuntimeUnit): { at: Vector3; speed: number; dir: Vector3 } | null {
+    const ab = this._body(attacker);
+    const now = ab?.swing[0], then = ab?.swing[1];
+    if (!now || !then || now.length === 0 || now.length !== then.length) return null;
+    const i = now.length - 1;
+    const dir = now[i].subtract(then[i]);
+    const speed = dir.length() / this._dt;
+    if (speed > 1e-6) dir.scaleInPlace(1 / (speed * this._dt));
+    return { at: now[i].clone(), speed, dir };
+  }
+
+  /** Drop every followed swing (a new battle) */
+  clearSwings(): void {
+    this._tracks = [];
+  }
+
+  /** Each followed swing: the weapon swept over this last step against the man, as both stand now */
+  private _followSwings(): void {
+    const keep: SwingTrack[] = [];
+    for (const tr of this._tracks) {
+      const over = this._now > tr.landAt + (swings.mode === "shadow" ? TRACK_AFTER : 0) || tr.clock !== "open" && swings.mode !== "shadow" || tr.attacker.isDead || tr.target.isDead;
+      const ab = over ? null : this._body(tr.attacker), tb = over ? null : this._body(tr.target);
+      if (!ab || !tb) {
+        if (swings.mode === "shadow") swings.record(tr.attacker.definition.id, {
+          touch: tr.touchAt === null ? null : tr.touchAt - tr.landAt, part: tr.part ?? "none", gap: Number.isFinite(tr.gap) ? tr.gap : -1, gapAt: tr.gapAt - tr.landAt,
+          lead: tr.landAt - tr.startAt, clock: tr.clock, state: tr.state, target: tr.target.definition.id,
+        });
+        continue;
+      }
+      keep.push(tr);
+      const [now, then] = ab.swing;
+      if (!now || now.length === 0) continue;
+      let reach = 0;
+      for (const p of this._strikers(ab)) reach = Math.max(reach, p.r);
+      const parts = this._place(tr.target, tb);
+      const inStroke = tr.strokeAt === null && this._now >= tr.landAt - STROKE_EARLY;
+      if (tr.touchAt === null || inStroke) {
+        let best: { part: PartTag; t: number } | null = null;
+        for (let i = 0; i < now.length; i++) {
+          const from = then && then.length === now.length ? then[i] : now[i];
+          for (const p of parts) {
+            const t = sweepPart(from, now[i], reach + TRACK_SLACK, p);
+            if (t !== null && (!best || t < best.t)) best = { part: p.part, t };
+          }
+        }
+        if (best && tr.touchAt === null) { tr.touchAt = this._now; tr.part = best.part; }
+        if (best && inStroke) { tr.strokeAt = this._now; tr.strokePart = best.part; }
+      }
+      if (swings.mode === "shadow") {
+        const gap = this._gap(now, reach, parts);
+        if (gap < tr.gap) { tr.gap = gap; tr.gapAt = this._now; }
+      }
+    }
+    this._tracks = keep;
   }
 
   count(key: string): void {
@@ -119,7 +284,7 @@ export class PartHits {
   }
 
   /** The first part of an enemy of `team` the ball from `from` to `to` touches; null for none (or for units that have no shapes) */
-  sweep(from: Vector3, to: Vector3, radius: number, units: readonly RuntimeUnit[], team: number): PartContact | null {
+  sweep(from: Vector3, to: Vector3, radius: number, units: readonly RuntimeUnit[], team: number, skip?: PartTag, met?: { skipped: boolean }): PartContact | null {
     let best: PartContact | null = null;
     const dx = to.x - from.x, dz = to.z - from.z;
     const len2 = dx * dx + dz * dz;
@@ -135,6 +300,7 @@ export class PartHits {
       if (!body) continue;
       for (const p of this._place(u, body)) {
         const t = sweepPart(from, to, radius, p);
+        if (t !== null && p.part === skip) { if (met) met.skipped = true; continue; }
         if (t !== null && (!best || t < best.t)) best = { unit: u, part: p.part, t };
       }
     }
@@ -170,7 +336,9 @@ export class PartHits {
    * What `attacker`'s blow meets on `target`: the part the weapon swept through first, else (the man upright) the part nearest to it, else "miss"
    * (the man is down and the swing passed over him). Null when either has no shapes: struck as before.
    */
-  meleeTouch(attacker: RuntimeUnit, target: RuntimeUnit): MeleeTouch | null {
+  meleeTouch(attacker: RuntimeUnit, target: RuntimeUnit, stroke: PartTag | null = null): MeleeTouch | null {
+    // Swings on: the followed stroke already met him on this part
+    if (stroke) { this.count(`melee ${stroke} stroke`); return { part: stroke, touched: true }; }
     const ab = this._body(attacker);
     const tb = this._body(target);
     if (!ab || !tb) return null;
@@ -273,6 +441,7 @@ export class PartHits {
         return n && "getWorldMatrix" in n ? (n as TransformNode) : null;
       };
       body = {
+        root,
         shapes,
         frames: shapes.map((s) => node(s.bone)),
         srcs: shapes.map((s) => node(s.src)),
@@ -283,7 +452,7 @@ export class PartHits {
         })),
         stamps: shapes.map(() => -1),
         weapon: shapes.flatMap((s, i) => (s.part === "weapon" ? [i] : [])),
-        arms: shapes.flatMap((s, i) => (s.part === "arm" ? [i] : [])),
+        arms: shapes.flatMap((s, i) => (s.part === (swings.mode === "body" ? STRIKE_WITH[unit.definition.id] ?? "arm" : "arm") ? [i] : [])),
         swing: [],
         roots: [],
       };
@@ -312,7 +481,8 @@ export class PartHits {
     body.stamps[i] = this._stamp;
     const s = body.shapes[i];
     const joint = body.frames[i];
-    if (!joint || !isLive(body.srcs[i])) {
+    // (swings body: a weapon thrown away, its mesh off the body and lying on the ground, is no longer his to strike with)
+    if (!joint || !isLive(body.srcs[i]) || swings.mode === "body" && s.part === "weapon" && !body.srcs[i]!.isDescendantOf(body.root)) {
       out.r = -1;
       return false;
     }
