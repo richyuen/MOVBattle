@@ -2395,12 +2395,19 @@ export class SimulationSystem {
   }
 
   private _resolvePasses(roots: RuntimeUnit[]): void {
+    // The farthest any contact of a man's can reach (his circle standing or down, a wall's board or slot, his part capsules): two men farther
+    // apart than their two reaches touch by none of the tests below, so the pair is passed over before any of that work. Most pairs are.
+    const farthest = roots.map((unit) => Math.max(
+      unit.definition.collisionRadius * Math.max(1, unit.definition.downedBlockRadiusScale),
+      SHIELD_BOARD_STANDOFF, this.shieldSlotSpacing * 0.45, this.ragdolls?.livingShape(unit)?.reach ?? 0));
     for (let pass = 0; pass < this.collisionResolutionPasses; pass++) {
       for (let i = 0; i < roots.length; i++) {
         const a = roots[i];
         for (let j = i + 1; j < roots.length; j++) {
           const b = roots[j];
           if (b.isDead) continue;
+          const apartX = b.position.x - a.position.x, apartZ = b.position.z - a.position.z, far2 = farthest[i] + farthest[j];
+          if (apartX * apartX + apartZ * apartZ > far2 * far2) continue;
 
           const delta = b.position.subtract(a.position);
           delta.y = 0;

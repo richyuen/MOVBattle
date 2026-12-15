@@ -45,6 +45,8 @@ for (const soft of cases) {
   }
   if (cdp) {
     const { profile } = await cdp.send("Profiler.stop");
+    // PROFILE_OUT=<file>: the raw profile too, for a call tree
+    if (process.env.PROFILE_OUT) (await import("node:fs")).writeFileSync(process.env.PROFILE_OUT, JSON.stringify(profile));
     const byId = new Map(profile.nodes.map((n) => [n.id, n])), own = new Map(), time = new Map();
     profile.samples.forEach((id, i) => own.set(id, (own.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)));
     const total = [...own.values()].reduce((a, b) => a + b, 0);

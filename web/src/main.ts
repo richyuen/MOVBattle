@@ -4,6 +4,8 @@ import {
 } from "@babylonjs/core";
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 
@@ -54,7 +56,7 @@ import { swingsFor } from "./physics/mode";
 swings.mode = swingsFor(physicsMode);
 // (every man, unless ?swings=body asks for the four prototype types alone)
 swings.everyone = new URLSearchParams(location.search).get("swings") !== "body";
-import { ShadowProxies } from "./units/shadowProxy";
+import { ShadowProxies, pieceWorld } from "./units/shadowProxy";
 import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
 import { markMaterialsByOwnMeshes } from "./units/materialDirty";
 import { RuntimeUnit } from "./units/runtimeUnit";
@@ -163,7 +165,10 @@ const btnTouchCameraDownEl = document.getElementById("btnTouchCameraDown") as HT
 const btnTouchCameraUpEl = document.getElementById("btnTouchCameraUp") as HTMLButtonElement | null;
 
 // ─── Engine & Scene ───
-const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+// ?headless=1 (a spike toward a battle off the main thread): the whole game on an engine that draws nothing, to see that the battle is the same battle
+const engine = new URLSearchParams(location.search).get("headless") === "1"
+  ? new NullEngine({ renderWidth: 1280, renderHeight: 720, textureSize: 512, deterministicLockstep: false, lockstepMaxSteps: 4 }) as unknown as Engine
+  : new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
 const BASE_SCALE = engine.getHardwareScalingLevel();
 // Each material keeps the list of its own meshes: a change to one is told to those, not looked for among every mesh in the scene (materialDirty.ts)
 const scene = new Scene(engine, { useMaterialMeshMap: true });
@@ -226,7 +231,7 @@ scene.onBeforeRenderObservable.add(() => {
 // Cascaded: the sun's map is cut along the eye's view into four maps, the nearest laid over the fight in front of the lens, so a limb, a spear and a shield
 // each land on the grass as themselves. One map stretched over the whole tree ring gave a man a few texels: his shadow was a blot at his feet.
 const SHADOW_REACH = 70;
-const shadowGen = new CascadedShadowGenerator(2048, dir);
+const shadowGen = engine instanceof NullEngine ? new ShadowGenerator(512, dir) as unknown as CascadedShadowGenerator : new CascadedShadowGenerator(2048, dir);
 shadowGen.numCascades = 4;
 shadowGen.lambda = 0.8;
 shadowGen.stabilizeCascades = true;
@@ -476,6 +481,7 @@ unitFactory.shadowGenerator = shadowGen;
 if (new URLSearchParams(location.search).get("shadowproxy") !== "0") unitFactory.shadowProxies = new ShadowProxies(scene, shadowGen);
 // ?batch=0 draws every piece of a unit on its own, to compare against
 if (new URLSearchParams(location.search).get("batch") !== "0") unitFactory.drawBatches = new DrawBatches(scene);
+if (new URLSearchParams(location.search).get("piecematrix") === "0") pieceWorld.plain = true;
 let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_MAP_ID);
 // Visual terrain height (map/terrain.ts): everything in the scene so far is fixed; units, missiles and effects made from here on are drawn on the
 // active map's ground. Its draw-time lift is the last before-render observer, after the sim's step.

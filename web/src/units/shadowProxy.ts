@@ -1,4 +1,4 @@
-import { Bone, Matrix, Mesh, Skeleton, StandardMaterial, Vector3, VertexBuffer, VertexData, type AbstractMesh, type Material, type Scene, type ShadowGenerator, type TransformNode } from "@babylonjs/core";
+import { Bone, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, Vector3, VertexBuffer, VertexData, type AbstractMesh, type Material, type Scene, type ShadowGenerator, type TransformNode } from "@babylonjs/core";
 import { withOwnRandom } from "../physics/random";
 
 // A unit is drawn as forty-odd separate pieces, and the sun's four shadow maps drew every one of them again each frame: with 32 units that was
@@ -59,6 +59,38 @@ export function pinNonUniformScaling(mesh: AbstractMesh): void {
   }
   m._updateNonUniformScalingState = () => false;
 }
+
+const TURN = new Quaternion();
+interface Kept { frame: number; world: Float32Array; local: Matrix; from: Float64Array }
+/**
+ * A unit piece's world matrix, written into a batch's or a shadow proxy's bones. A piece is nearly always a plain child of a joint that never
+ * moves under it, so its own matrix is kept and only multiplied by the joint's world each frame, once for both callers; Babylon's own way
+ * composes it afresh (and brings the piece's bounds and caches up to date) for each of a unit's forty-odd pieces. A piece with a pivot, a
+ * billboard or no parent goes Babylon's way. The piece's own world matrix is left for Babylon to work out whenever something asks for it.
+ * `plain` (?piecematrix=0) takes Babylon's for every piece.
+ */
+export function pieceWorld(src: Mesh, out: Float32Array, at: number, frame: number): void {
+  const own = src as unknown as { _usePivotMatrix?: boolean; _postMultiplyPivotMatrix?: boolean; _pieceWorld?: Kept };
+  const parent = src.parent;
+  if (pieceWorld.plain || !parent || src.billboardMode !== 0 || own._usePivotMatrix || own._postMultiplyPivotMatrix || src.infiniteDistance || src.scalingDeterminant !== 1 || src.isWorldMatrixFrozen) {
+    src.getWorldMatrix().copyToArray(out, at);
+    return;
+  }
+  const kept = (own._pieceWorld ??= { frame: -1, world: new Float32Array(16), local: new Matrix(), from: new Float64Array(10).fill(NaN) });
+  if (kept.frame !== frame) {
+    kept.frame = frame;
+    const pos = src.position, scale = src.scaling, quat = src.rotationQuaternion, rot = src.rotation, from = kept.from;
+    const a = quat ? quat.x : rot.x, b = quat ? quat.y : rot.y, c = quat ? quat.z : rot.z, d = quat ? quat.w : 2;
+    if (from[0] !== pos.x || from[1] !== pos.y || from[2] !== pos.z || from[3] !== scale.x || from[4] !== scale.y || from[5] !== scale.z
+      || from[6] !== a || from[7] !== b || from[8] !== c || from[9] !== d) {
+      from[0] = pos.x; from[1] = pos.y; from[2] = pos.z; from[3] = scale.x; from[4] = scale.y; from[5] = scale.z; from[6] = a; from[7] = b; from[8] = c; from[9] = d;
+      Matrix.ComposeToRef(scale, quat ?? Quaternion.RotationYawPitchRollToRef(rot.y, rot.x, rot.z, TURN), pos, kept.local);
+    }
+    kept.local.multiplyToArray(parent.getWorldMatrix(), kept.world, 0);
+  }
+  out.set(kept.world, at);
+}
+pieceWorld.plain = false;
 
 export class ShadowProxies {
   private readonly _owned = new Map<TransformNode, Owned>();
@@ -166,7 +198,7 @@ export class ShadowProxies {
   }
 
   private _follow(): void {
-    const min = new Vector3(), max = new Vector3();
+    const min = new Vector3(), max = new Vector3(), frame = this._scene.getFrameId();
     for (const owned of this._owned.values()) {
       const at = owned.owner.getAbsolutePosition(), r = owned.reach * 1.5;
       min.copyFromFloats(at.x - r, at.y - r, at.z - r);
@@ -181,7 +213,7 @@ export class ShadowProxies {
           const casts = !src.isDisposed() && src.isVisible && src.isEnabled() && !!mat && !mat.needAlphaBlendingForMesh(src);
           if (!casts && !p.cast[i]) continue;
           p.cast[i] = casts;
-          if (casts) src.getWorldMatrix().copyToArray(m, i * 16);
+          if (casts) pieceWorld(src, m, i * 16, frame);
           else m.fill(0, i * 16, i * 16 + 16);
         }
         p.bones.send();

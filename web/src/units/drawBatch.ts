@@ -1,6 +1,6 @@
 import { Bone, Matrix, Mesh, Skeleton, Vector3, VertexBuffer, VertexData, type AbstractMesh, type Material, type Scene, type TransformNode } from "@babylonjs/core";
 import { withOwnRandom } from "../physics/random";
-import { boneBuffer, pinNonUniformScaling, reversed } from "./shadowProxy";
+import { boneBuffer, pieceWorld, pinNonUniformScaling, reversed } from "./shadowProxy";
 
 // A unit is forty-odd pieces in about ten materials, and every pass that draws the scene (the picture itself, the glow layer) drew each piece
 // on its own: the time went on the draw calls, not on the triangles. Here a unit's pieces that share a material are joined into one mesh in that
@@ -221,7 +221,7 @@ export class DrawBatches {
   }
 
   private _follow(): void {
-    const min = this._min, max = this._max;
+    const min = this._min, max = this._max, frame = this._scene.getFrameId();
     for (const batches of this._owned.values()) {
       for (const b of batches) {
         if (b.mesh.isDisposed()) continue;
@@ -231,12 +231,12 @@ export class DrawBatches {
         for (let i = 0; i < b.pieces.length; i++) {
           const p = b.pieces[i];
           if (!p.shown) { buffer.fill(0, i * 16, i * 16 + 16); continue; }
-          const world = p.src.getWorldMatrix(), m = world.m;
-          world.copyToArray(buffer, i * 16);
+          const o = i * 16;
+          pieceWorld(p.src, buffer, o, frame);
           // Twice the reach covers a piece stretched to double
-          const r = p.reach * 2;
-          min.x = Math.min(min.x, m[12] - r); min.y = Math.min(min.y, m[13] - r); min.z = Math.min(min.z, m[14] - r);
-          max.x = Math.max(max.x, m[12] + r); max.y = Math.max(max.y, m[13] + r); max.z = Math.max(max.z, m[14] + r);
+          const r = p.reach * 2, x = buffer[o + 12], y = buffer[o + 13], z = buffer[o + 14];
+          min.x = Math.min(min.x, x - r); min.y = Math.min(min.y, y - r); min.z = Math.min(min.z, z - r);
+          max.x = Math.max(max.x, x + r); max.y = Math.max(max.y, y + r); max.z = Math.max(max.z, z + r);
           any = true;
         }
         b.bones.send();
