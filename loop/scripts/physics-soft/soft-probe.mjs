@@ -32,7 +32,7 @@ for (const soft of base ? ["0"] : ["0", "1"]) {
     Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`${gameUrl}?art=wood&physics=full&soft=${soft}`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${gameUrl}?art=wood&physics=full&swings=off&soft=${soft}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.evaluate(async ([red, blue, cam]) => {
     await window.artReady;

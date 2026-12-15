@@ -31,72 +31,76 @@ export const BODY_LUNGE = { speed: 5, most: 0.7, close: 0.85, bare: { most: 1, c
  * more, has met no one by the stroke's end and is then within .reach of the striker's height of him (never before: the stroke may yet arrive). A fist or a short blade swung from a standing man's shoulder cannot touch
  * the ground; the stoop that would take it there is not animated, so it is allowed for here (a hanging fist is about this far off the ground)
  */
-export const BODY_STOOP = { reach: 0.4, speed: 2, early: 0.05 };
+/** How far off a blow can be decided and still be a stroke of the arm (SimulationSystem._withinStroke): an arm of .arm of his height and .slack m over the rest */
+export const BODY_REACH = { arm: 0.45, slack: 0.5 };
+export const BODY_STOOP ={ reach: 0.4, speed: 2, early: 0.05 };
 /** The aim (physics/weapons.ts AIM_MOST) comes on over this long before the blow's moment and is held this long after it (s) */
 export const BODY_AIM = { before: 0.18, after: 0.12 };
 /** The stroke: from this long before the clock's old land moment to this long after it (s): a weapon with weight (physics/weapons.ts) arrives after the arm */
 export const BODY_STROKE = { early: 0.15, late: 0.3 };
 /** A type with no swing of its own (a thrust that used to land at the decision): its stroke is this share of its attack, from the decision */
 export const BODY_THRUST_SHARE = 0.8;
+/** ...but a whirl is one long stroke: it lasts until his next one */
+export const BODY_WHIRL = new Set(["secret.mace_spinner"]);
 /** Each type's usual weapon speed where it meets a man (m/s): a blow at this speed does the profile's damage */
-// (measured by loop/scripts/physics-soft/body-roster.mjs: the median over its strokes that met a man; a type not here, whose weapon barely
-// moves where it lands, is not scaled)
+// (measured by loop/scripts/physics-soft/body-roster.mjs and written here by body-ref.mjs: the median over its strokes that met a man,
+// a type with few strokes in a run keeping part or all of its last value; a type not here, whose weapon barely moves where it lands, is
+// not scaled)
 export const BODY_REF: Record<string, number> = {
-  "tribal.clubber": 25.9,
-  "tribal.chieftain": 14.3,
-  "farmer.farmer": 11.2,
-  "farmer.hay_baler": 20.1,
-  "farmer.harvester": 10,
-  "medieval.bard": 10.2,
-  "medieval.squire": 14.3,
-  "medieval.knight": 11.4,
-  "medieval.king": 33.3,
-  "ancient.sarissa": 4.2,
-  "ancient.hoplite": 16.5,
-  "viking.brawler": 8.8,
-  "viking.berserker": 14.1,
-  "viking.valkyrie": 21.4,
-  "viking.jarl": 21.3,
-  "dynasty.samurai": 11.6,
-  "dynasty.monk": 7.5,
-  "dynasty.monkey_king": 11.4,
-  "renaissance.painter": 7.5,
-  "renaissance.fencer": 5.3,
-  "renaissance.halberd": 30.4,
-  "renaissance.jouster": 15,
-  "pirate.flintlock": 4.1,
-  "pirate.captain": 11,
-  "pirate.pirate_queen": 11.9,
-  "spooky.skeleton_warrior": 10.8,
-  "spooky.reaper": 28.8,
-  "wild_west.miner": 17.5,
-  "wild_west.cactus": 3.8,
+  "tribal.clubber": 26.1,
+  "tribal.chieftain": 15.8,
+  "farmer.farmer": 10.6,
+  "farmer.hay_baler": 15.3,
+  "farmer.harvester": 15.1,
+  "medieval.bard": 8.4,
+  "medieval.squire": 15.3,
+  "medieval.knight": 10.2,
+  "medieval.king": 25.1,
+  "ancient.sarissa": 6.3,
+  "ancient.hoplite": 18.3,
+  "viking.brawler": 8.6,
+  "viking.berserker": 14.2,
+  "viking.valkyrie": 19,
+  "viking.jarl": 26.3,
+  "dynasty.samurai": 11.9,
+  "dynasty.monk": 8.8,
+  "dynasty.monkey_king": 12,
+  "renaissance.painter": 6.7,
+  "renaissance.fencer": 5.4,
+  "renaissance.halberd": 23.9,
+  "renaissance.jouster": 18.1,
+  "pirate.flintlock": 3.8,
+  "pirate.captain": 9.5,
+  "pirate.pirate_queen": 12,
+  "spooky.skeleton_warrior": 10.6,
+  "spooky.reaper": 29.7,
+  "wild_west.miner": 12.4,
   "legacy.peasant": 4.4,
-  "legacy.banner_bearer": 10.5,
-  "legacy.pike": 3.2,
-  "legacy.boxer": 7,
+  "legacy.banner_bearer": 7.3,
+  "legacy.pike": 3.7,
+  "legacy.boxer": 10.2,
   "legacy.super_boxer": 14.8,
-  "good.devout_gauntlet": 10.2,
-  "good.righteous_paladin": 19.3,
-  "evil.shadow_walker": 4.7,
-  "evil.exiled_sentinel": 3.8,
-  "evil.void_cultist": 8,
-  "evil.death_bringer": 19.5,
-  "evil.void_monarch": 26.8,
-  "secret.the_teacher": 10.7,
-  "secret.ball_n_chain": 13.1,
-  "secret.executioner": 32.4,
-  "secret.raptor_rider": 17.1,
-  "secret.mace_spinner": 13.2,
-  "secret.wheelbarrow_dragon": 3.5,
-  "secret.skeleton_giant": 41.1,
-  "secret.cavalry": 11.3,
-  "secret.vlad": 4.3,
-  "secret.blackbeard": 40.8,
-  "secret.lady_red_jade": 19.2,
-  "secret.shogun": 31.9,
-  "secret.tree_giant": 55.7,
-  "custom.shadow_puppet": 6.1,
+  "good.devout_gauntlet": 9,
+  "good.righteous_paladin": 17,
+  "evil.shadow_walker": 5.2,
+  "evil.exiled_sentinel": 4.5,
+  "evil.void_cultist": 6.9,
+  "evil.death_bringer": 18.6,
+  "evil.void_monarch": 25.2,
+  "secret.the_teacher": 8,
+  "secret.ball_n_chain": 12.8,
+  "secret.executioner": 32.9,
+  "secret.raptor_rider": 17.6,
+  "secret.mace_spinner": 16.3,
+  "secret.bank_robbers": 4.9,
+  "secret.skeleton_giant": 42.1,
+  "secret.cavalry": 10.1,
+  "secret.vlad": 5.2,
+  "secret.blackbeard": 30.9,
+  "secret.lady_red_jade": 22.4,
+  "secret.shogun": 28.6,
+  "secret.tree_giant": 56.4,
+  "custom.shadow_puppet": 4.8,
 };
 /**
  * The struck man's reaction comes from the blow: no dwell under the club and no throw on a timer. A heavy blow throws him off his feet at
@@ -119,7 +123,7 @@ export const BODY_POP = 3;
 /** The blow's damage and push are scaled by speed / BODY_REF within these */
 export const BODY_SCALE = { least: 0.5, most: 1.5 };
 
-export interface BodyBlow { /** landed over a man on the ground (BODY_STOOP) */ stooped?: boolean; /** a miss: the man aimed at as it ended (dead, air, down, up), how far apart the two stood (m), how far the striker stepped in (m), how long the stroke was (s) */ state?: string; apart?: number; lunged?: number; span?: number; /** a miss: the nearest the weapon came to the man aimed at (m) */ gap?: number; /** the share of the weapon's travel that was level, 0 straight down to 1 */ level?: number; clash?: boolean; hit: boolean; speed: number; part: string; aimed: boolean; at: number; target: string }
+export interface BodyBlow { /** landed over a man on the ground (BODY_STOOP) */ stooped?: boolean; /** a miss: the man aimed at as it ended (dead, air, down, up), how far apart the two stood (m), how far the striker stepped in (m), how long the stroke was (s) */ state?: string; apart?: number; lunged?: number; span?: number; /** a miss: how far apart they stood when the blow was decided (m), and whether the striker was held in a shield wall */ apart0?: number; braced?: boolean; /** a miss: the nearest the weapon came to the man aimed at (m) */ gap?: number; /** the share of the weapon's travel that was level, 0 straight down to 1 */ level?: number; clash?: boolean; hit: boolean; speed: number; part: string; aimed: boolean; at: number; target: string }
 
 export interface SwingRecord {
   /** the weapon's first touch, seconds after the clock's land moment (negative: before it); null if it never touched him while followed */

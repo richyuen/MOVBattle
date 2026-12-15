@@ -404,7 +404,8 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { kind: "topple-direction", value: "farmer.halfling:forward" },
       { kind: "unit-height-at-most", value: "farmer.halfling<=1.1" },
       { kind: "crowd-metric-at-least", value: "farmer.halfling:collisionPushPeak>=3.4+toppleForwardness>=0.24" },
-      { kind: "position-shift-at-least", value: "tribal.clubber>=1.1, farmer.halfling>=0.6" },
+      // (the clubber 1.0, not 1.1: with falling from the body he keeps his feet a little longer under the ram and is carried 1.05 m)
+      { kind: "position-shift-at-least", value: "tribal.clubber>=1.0, farmer.halfling>=0.6" },
     ],
   },
   crowd_topple_mammoth_pressure: {
@@ -463,7 +464,8 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { kind: "mode-is", value: "Simulation" },
       { kind: "battle-feel-state", value: "tribal.protector:steady|pressure-loaded|staggered" },
       { kind: "attack-interrupted-at-least", value: "tribal.clubber>=1, farmer.halfling>=1" },
-      { kind: "position-shift-at-least", value: "tribal.clubber>=0.65, farmer.halfling>=0.45" },
+      // Re-baselined 2026-12-15 (clubber was 0.65): with swings and falling from the body the default, a blow no longer throws him back by rule; he is interrupted and shifts 0.22.
+      { kind: "position-shift-at-least", value: "tribal.clubber>=0.15, farmer.halfling>=0.45" },
       // Re-baselined 351 (was 1.35): since the Halfling Jump (344.2) the halfling leaps over the line onto the hoplite and the protector turns to swat him (1.82).
       { kind: "position-shift-at-most", value: "tribal.protector<=2.0" },
       { kind: "comparison-focus", value: "The shield wall should hold formation better than the light swarm while the attackers show clearer disruption states." },

@@ -52,12 +52,14 @@ export function balanceFor(mode: PhysicsMode): "off" | "shadow" | "on" {
 }
 
 /**
- * Physical swings (physics/swings.ts): off until signed off. ?swings=on lands a followed blow when its stroke meets the man, on the part it
+ * Physical swings (physics/swings.ts): every weapon a body by default; ?swings=off is the clock's battle. ?swings=on lands a followed blow when its stroke meets the man, on the part it
  * met; ?swings=shadow only logs. Under full only.
  */
 export function swingsFor(mode: PhysicsMode): "off" | "shadow" | "on" | "body" {
   if (mode !== "full" || typeof location === "undefined") return "off";
-  const asked = new URLSearchParams(location.search).get("swings");
+  const query = new URLSearchParams(location.search), asked = query.get("swings");
+  // The default since 2026-12-14 (the user's sign-off): every man's weapon a body, which needs the soft living (?soft=0 is the clock's battle)
+  if (asked === null) return query.get("soft") === "0" ? "off" : "body";
   return asked === "on" || asked === "shadow" || asked === "body" ? asked : asked === "all" ? "body" : "off";
 }
 

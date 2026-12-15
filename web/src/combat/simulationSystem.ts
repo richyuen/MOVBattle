@@ -17,7 +17,7 @@ import type { Ragdolls } from "../physics/ragdolls";
 import { ALL_PARTS, TRUNK_AND_LEGS, partContact } from "../physics/crowd";
 import { impact, impactScale } from "../physics/impact";
 import { supportAlong } from "../physics/balance";
-import { swings, BODY_FALL, BODY_AIM, BODY_STOOP, BODY_LUNGE, BODY_STROKE, BODY_THRUST_SHARE, BODY_REF, BODY_SCALE, BODY_POP, BODY_THROW } from "../physics/swings";
+import { swings, BODY_FALL, BODY_AIM, BODY_STOOP, BODY_LUNGE, BODY_REACH, BODY_STROKE, BODY_THRUST_SHARE, BODY_WHIRL, BODY_REF, BODY_SCALE, BODY_POP, BODY_THROW } from "../physics/swings";
 import type { SwingTrack } from "../physics/hits";
 import { AIM_MOST, AIM_MOST_DOWN, type WeaponBodies } from "../physics/weapons";
 import { balance } from "../physics/balance";
@@ -4675,11 +4675,13 @@ export class SimulationSystem {
     const landIn = attacker.blowLandsIn();
     // The weapon-body prototype (physics/swings.ts body): no clock lands this blow, the weapon does (_stepBodyStrokes)
     // (men only: a beast, a machine or a mount strikes with no arm or weapon to sweep, and stays on the clock)
-    if (swings.bodyUnit(attacker.definition.id) && this.partHits?.enabled && this.partHits.hasParts(attacker) && attacker.animator.walkStyle !== "quadruped" && !isVehicleUnit(attacker.definition.id)) {
+    // (and only a blow struck from where a weapon could arrive: a force push decided from across the field, the Reaper's or Blackbeard's
+    // at 10 m, is no stroke of the arm and stays on the clock)
+    if (swings.bodyUnit(attacker.definition.id) && this.partHits?.enabled && this.partHits.hasParts(attacker) && attacker.animator.walkStyle !== "quadruped" && !isVehicleUnit(attacker.definition.id) && this._withinStroke(attacker, target)) {
       if (landIn > 0) attacker.aimBlowAt(target, landIn);
       const from = landIn > 0 ? now + landIn - BODY_STROKE.early : now;
-      const until = landIn > 0 ? now + landIn + BODY_STROKE.late : now + Math.max(0.2, attackProfile.cooldown * cooldownMultiplier * 0.5 * BODY_THRUST_SHARE);
-      this._bodyStrokes.push({ attacker, target, damage, splashRadius, knockback, from, until, landAt: now + landIn });
+      const until = landIn > 0 ? now + landIn + BODY_STROKE.late : now + Math.max(0.2, attackProfile.cooldown * cooldownMultiplier * (BODY_WHIRL.has(attacker.definition.id) ? 1 : 0.5 * BODY_THRUST_SHARE));
+      this._bodyStrokes.push({ attacker, target, damage, splashRadius, knockback, from, until, landAt: now + landIn, apart0: Math.hypot(target.position.x - attacker.position.x, target.position.z - attacker.position.z) });
       return;
     }
     if (landIn > 0) {
@@ -5470,14 +5472,15 @@ export class SimulationSystem {
       const dx = lean[0] / off, dz = lean[1] / off;
       const shape = this.ragdolls!.livingShape(u);
       const support = shape ? supportAlong(shape, dx, dz) : 0.2 * lean[2];
-      const share = off / support;
+      // (a heavy man or a boss leans further before he goes: RuntimeUnit.bodyFooting)
+      const share = off / (support * u.bodyFooting);
       if (share > swings.fallLog.most) swings.fallLog.most = share;
       if (share >= F.fall) {
         u.fallFromBody(now, dx, dz);
         swings.fallLog.falls++;
         this._logAbility(u, "body_fall", now);
       } else if (share >= F.step) {
-        const step = Math.min(off - F.step * support, F.speed * lean[2] * dt);
+        const step = Math.min(off - F.step * support * u.bodyFooting, F.speed * lean[2] * dt);
         u.staggerStep(dx * step, dz * step, F.hold);
         this.ragdolls!.softStep(u, dx * step, dz * step);
         swings.fallLog.steps++;
@@ -5486,7 +5489,7 @@ export class SimulationSystem {
   }
   /** The weapons that are bodies (physics/weapons.ts), stepped after the ragdolls */
   weapons: WeaponBodies | null = null;
-  private _bodyStrokes: Array<{ attacker: RuntimeUnit; target: RuntimeUnit; damage: number; splashRadius: number; knockback: Vector3; from: number; until: number; landAt: number; met?: { skipped: boolean }; gap?: number; lunged?: number; near?: number; closing?: number; stooped?: boolean }> = [];
+  private _bodyStrokes: Array<{ attacker: RuntimeUnit; target: RuntimeUnit; damage: number; splashRadius: number; knockback: Vector3; from: number; until: number; landAt: number; met?: { skipped: boolean }; gap?: number; lunged?: number; near?: number; closing?: number; stooped?: boolean; apart0?: number }> = [];
 
   /**
    * The weapon-body prototype: each stroke under way, its weapon swept over this step against every enemy. The first man it meets takes the
@@ -5541,12 +5544,22 @@ export class SimulationSystem {
             s.lunged = (s.lunged ?? 0) + step;
           }
         }
+        // A man held in a shield wall cannot step into his blow (the wall keeps him on his slot): a stroke of his that ends short of a man
+        // the step would have reached is carried to him by the wall, as the clock landed it, at the type's usual speed
+        if (now >= s.until && a.wallBraced && !s.target.isDead && !s.target.isAirborne && (s.gap ?? Infinity) <= BODY_LUNGE.most * a.body.root.scaling.y) {
+          const to = s.target.position.subtract(a.position); to.y = 0;
+          if (to.lengthSquared() > 1e-6) to.normalize();
+          const at = s.target.position.clone(); at.y += s.target.body.metrics.overallHeight * (s.target.isDowned ? 0.15 : 0.6);
+          c = { unit: s.target, part: "torso", speed: BODY_REF[a.definition.id] ?? 0, dir: to, at };
+        }
+      }
+      if (!c) {
         if (now < s.until) keep.push(s);
         else {
           // met only a weapon: the two have clashed, sparks where his weapon is
           if (s.met.skipped) this.visualEffects?.spawnHitSparks(a.getImpactOrigin().position, 1.2);
           const tg = s.target;
-          swings.recordBody(a.definition.id, { state: tg.isDead ? "dead" : tg.isAirborne ? "air" : tg.isDowned || tg.isToppled ? "down" : "up", apart: Math.hypot(tg.position.x - a.position.x, tg.position.z - a.position.z), lunged: s.lunged ?? 0, span: s.until - s.from, gap: s.gap !== undefined && Number.isFinite(s.gap) ? s.gap : -1, clash: s.met.skipped, hit: false, speed: 0, part: "none", aimed: false, at: now - s.landAt, target: s.target.definition.id });
+          swings.recordBody(a.definition.id, { state: tg.isDead ? "dead" : tg.isAirborne ? "air" : tg.isDowned || tg.isToppled ? "down" : "up", apart: Math.hypot(tg.position.x - a.position.x, tg.position.z - a.position.z), lunged: s.lunged ?? 0, apart0: s.apart0 ?? -1, braced: a.wallBraced, span: s.until - s.from, gap: s.gap !== undefined && Number.isFinite(s.gap) ? s.gap : -1, clash: s.met.skipped, hit: false, speed: 0, part: "none", aimed: false, at: now - s.landAt, target: s.target.definition.id });
           this._logAbility(a, "swing_miss", now, s.target.position);
         }
         continue;
@@ -5572,6 +5585,17 @@ export class SimulationSystem {
       this._strokePart = null;
     }
     this._bodyStrokes = keep;
+  }
+
+  /**
+   * Whether a blow decided now could arrive as a stroke: the two no farther apart than their bodies, the weapon's length, an arm
+   * (BODY_REACH.arm of his height), the step into the blow (BODY_LUNGE) and BODY_REACH.slack m together
+   */
+  private _withinStroke(attacker: RuntimeUnit, target: RuntimeUnit): boolean {
+    const held = this.partHits!.weaponLine(attacker);
+    const size = attacker.body.root.scaling.y;
+    const reach = attacker.collisionBodyRadius + target.collisionBodyRadius + (held ? Vector3.Distance(held.hand, held.tip) : 0) + BODY_REACH.arm * attacker.body.metrics.overallHeight + BODY_LUNGE.bare.most * size + BODY_REACH.slack;
+    return Math.hypot(target.position.x - attacker.position.x, target.position.z - attacker.position.z) <= reach;
   }
 
   /** The weapon-body blow being landed: its speed share, how level the weapon was travelling, and the level way it drove him */

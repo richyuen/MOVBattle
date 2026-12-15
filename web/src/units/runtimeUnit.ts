@@ -352,6 +352,15 @@ export class RuntimeUnit {
   get canFallFromBody(): boolean {
     return !this._isDead && !this.wallBraced && !this.steadfast && !this.isHung && !this._isAnchoredActor && !isVehicleUnit(this.definition.id);
   }
+  /**
+   * How much further than an ordinary man's his soft body must lean before he steps or falls: his crowd profile's old resistance to a
+   * blow's pressure (threshold x resistance / response) against the medium profile's, rooted because the kick on a soft body grows as the
+   * root of the push. A boss 3.7, a heavy 2.2, a light man 0.65. Without it a lone hero was felled by squires as easily as they by him
+   */
+  get bodyFooting(): number {
+    const p = this._crowdPhysicsProfile;
+    return Math.sqrt((p.toppleThreshold * Math.max(0.45, p.crowdResistance)) / (p.staggerResponse * p.impactToppleScale) / 0.552);
+  }
   /** His soft body has gone past his feet along (dx, dz): he falls that way */
   fallFromBody(now: number, dx: number, dz: number): void {
     if (this._isDead || this.isToppled || this.isDowned) return;

@@ -953,6 +953,15 @@ export class Ragdolls {
     // Only the living: they fight again, so the battle reads their hands and blades. A corpse's joints aren't read (ragdoll == hits checks it),
     // and recomputing every node of 150 wood corpses cost 176 ms a frame.
     // ...and the soft living, who are every man standing, every frame (see recompute)
+    // The lazy way (the default; ?restore=eager is the recompute below): a new render id, and Babylon works out afresh each matrix the
+    // battle then asks for, which is a few hands and blades and not every piece of every man. At 64 a side it was an eighth of the frame
+    if (this.lazyRestore && this.checkRestores <= 0) {
+      const any = this.dolls[0] ?? this.softDolls.values().next().value;
+      if (any) any.unit.body.root.getScene().incrementRenderId();
+      this.stats.restoreMs += performance.now() - t0;
+      this.stats.frames++;
+      return;
+    }
     const roots: TransformNode[] = [];
     for (const doll of this.dolls) if (doll.want !== "free" && !doll.unit.body.root.isDisposed()) roots.push(doll.unit.body.root);
     for (const doll of this.softDolls.values()) if (!doll.unit.body.root.isDisposed()) roots.push(doll.unit.body.root);
@@ -967,6 +976,8 @@ export class Ragdolls {
 
   /** The fast path of recompute (off: Babylon's own, for measuring against) */
   fastRestore = true;
+  /** No recompute at all after a frame, only a new render id (off: every living man's matrices recomputed, as before) */
+  lazyRestore = new URLSearchParams(globalThis.location?.search ?? "").get("restore") !== "eager";
 
   /**
    * Every node under `root` given the world matrix its joints hold now. Babylon's own (computeWorldMatrix(true)) cost 0.25 ms a wood man

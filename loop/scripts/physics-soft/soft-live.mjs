@@ -19,9 +19,9 @@ for (const soft of cases) {
   await page.goto(`${gameUrl}?${process.env.PARAMS ?? "art=wood&physics=full"}${soft === "default" ? "" : `&soft=${soft}`}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.bringToFront();
-  await page.evaluate(async (side) => {
+  await page.evaluate(async ([side, map]) => {
     await window.artReady;
-    const g = window.game; g.skipTitleIntro(); g.resetBattle();
+    const g = window.game; g.skipTitleIntro(); g.resetBattle(); if (map) g.loadMapForCapture(map);
     const red = ["tribal.clubber", "medieval.knight", "viking.berserker", "farmer.farmer", "ancient.hoplite", "tribal.protector", "medieval.squire", "dynasty.samurai"];
     const blue = ["medieval.squire", "tribal.chieftain", "dynasty.samurai", "viking.headbutter", "ancient.shield_bearer", "farmer.halfling", "tribal.clubber", "medieval.knight"];
     for (let i = 0; i < side; i++) {
@@ -30,8 +30,11 @@ for (const soft of cases) {
     }
     g.frameCamera({ x: 0, y: 0.6, z: 0 }, 16, -Math.PI / 2 + 0.5, 0.95);
     g.startBattleImmediate();
-  }, side);
+  }, [side, process.env.MAP ?? null]);
   console.log(`soft=${soft}`);
+  // PROFILE=1: where the main thread's time goes over the run, by function (own time, and time with everything it calls)
+  const cdp = process.env.PROFILE ? await page.context().newCDPSession(page) : null;
+  if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start"); }
   for (let t = 0; t < seconds; t += 2.5) {
     const out = await page.evaluate(() => new Promise((done) => {
       const gaps = []; let last = performance.now(); const until = last + 2500; const w0 = window.game.getWorldTime();
@@ -39,6 +42,26 @@ for (const soft of cases) {
       requestAnimationFrame(tick);
     }));
     console.log(`  ${(t + 2.5).toFixed(1)} s: ${out.fps.toFixed(1)} frames a second (95th gap ${out.p95.toFixed(0)} ms), battle at ${out.speed.toFixed(2)}x, ${out.live} live, ${out.men} soft`);
+  }
+  if (cdp) {
+    const { profile } = await cdp.send("Profiler.stop");
+    const byId = new Map(profile.nodes.map((n) => [n.id, n])), own = new Map(), time = new Map();
+    profile.samples.forEach((id, i) => own.set(id, (own.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)));
+    const total = [...own.values()].reduce((a, b) => a + b, 0);
+    const name = (n) => `${n.callFrame.functionName || "(anonymous)"}${n.callFrame.url ? ":" + (n.callFrame.lineNumber + 1) : ""}`;
+    const selfBy = new Map(), withBy = new Map();
+    const walk = (n, above) => {
+      let t = own.get(n.id) ?? 0;
+      const k = name(n), fresh = !above.has(k);
+      if (fresh) above.add(k);
+      for (const c of n.children ?? []) t += walk(byId.get(c), above);
+      if (fresh) { above.delete(k); withBy.set(k, (withBy.get(k) ?? 0) + t); }
+      selfBy.set(k, (selfBy.get(k) ?? 0) + (own.get(n.id) ?? 0));
+      return t;
+    };
+    walk(profile.nodes[0], new Set());
+    const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `    ${(v / total * 100).toFixed(1).padStart(5)}%  ${k}`).join("\n");
+    console.log(`  own time:\n${top(selfBy, +process.env.PROFILE > 1 ? +process.env.PROFILE : 40)}\n  with what it calls:\n${top(withBy, +process.env.PROFILE > 1 ? +process.env.PROFILE : 60)}`);
   }
   await page.close();
 }

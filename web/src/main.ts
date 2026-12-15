@@ -52,7 +52,8 @@ import { swings, BODY_REF, BODY_FALL } from "./physics/swings";
 import { WeaponBodies } from "./physics/weapons";
 import { swingsFor } from "./physics/mode";
 swings.mode = swingsFor(physicsMode);
-swings.everyone = new URLSearchParams(location.search).get("swings") === "all";
+// (every man, unless ?swings=body asks for the four prototype types alone)
+swings.everyone = new URLSearchParams(location.search).get("swings") !== "body";
 import { ShadowProxies } from "./units/shadowProxy";
 import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
 import { markMaterialsByOwnMeshes } from "./units/materialDirty";

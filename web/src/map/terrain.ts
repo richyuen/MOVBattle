@@ -67,15 +67,19 @@ export function installTerrainLift(scene: Scene): void {
       ps.emitter.y += dy;
     }
   });
+  const lazy = new URLSearchParams(globalThis.location?.search ?? "").get("restore") !== "eager";
   scene.onAfterRenderObservable.add(() => {
     if (lifted.length === 0 && liftedEmitters.length === 0) return;
     for (const { node, y } of lifted) {
       if (node.isDisposed()) continue;
       node.position.y = y;
       // The frame's world matrices hold the lift: recompute them now, so a hand or a blade read by the simulation before the next frame is flat
+      if (lazy) continue;
       node.computeWorldMatrix(true);
       for (const child of node.getDescendants(false)) if (child instanceof TransformNode) child.computeWorldMatrix(true);
     }
+    // ...or the lazy way (the default; ?restore=eager is the loop above): a new render id, and each matrix asked for is worked out afresh
+    if (lazy && lifted.length > 0) scene.incrementRenderId();
     for (const { emitter, y } of liftedEmitters) emitter.y = y;
     lifted.length = 0;
     liftedEmitters.length = 0;

@@ -69,7 +69,10 @@ const work = async () => {
     }
     const hits = strokes.filter((b) => b.hit && !b.stooped), grazes = strokes.filter((b) => b.stooped).length;
     const misses = strokes.filter((b) => !b.hit && b.gap >= 0).map((b) => b.gap);
-    const row = { id, grazes, missGap: +q(misses, 0.5).toFixed(2), missGap90: +q(misses, 0.9).toFixed(2), strokes: strokes.length, hit: hits.length, aimed: hits.filter((b) => b.aimed).length, clash: strokes.filter((b) => b.clash).length,
+    // what a stroke is worth against the clock's blow: the share that land, by their mean damage scale (speed over the type's median, within 0.5 to 1.5)
+    const med = q(hits.map((b) => b.speed), 0.5);
+    const scale = hits.length && med >= 3 ? hits.reduce((t, b) => t + Math.min(1.5, Math.max(0.5, b.speed / med)), 0) / hits.length : 1;
+    const row = { id, scale: +scale.toFixed(2), worth: +(((hits.length + strokes.filter((b) => b.stooped).length) / Math.max(1, strokes.length)) * scale).toFixed(2), grazes, missGap: +q(misses, 0.5).toFixed(2), missGap90: +q(misses, 0.9).toFixed(2), strokes: strokes.length, hit: hits.length, aimed: hits.filter((b) => b.aimed).length, clash: strokes.filter((b) => b.clash).length,
       speed: +q(hits.map((b) => b.speed), 0.5).toFixed(1), speed10: +q(hits.map((b) => b.speed), 0.1).toFixed(1), speed90: +q(hits.map((b) => b.speed), 0.9).toFixed(1),
       margins: margins.map((m) => m.map((x) => +x.toFixed(2))), flips: margins.filter(([a, b]) => Math.sign(Math.round(a * 20)) !== Math.sign(Math.round(b * 20))).length, lagCm: Math.round((100 * lag) / Math.max(1, steps)), snaps };
     rows.push(row);
