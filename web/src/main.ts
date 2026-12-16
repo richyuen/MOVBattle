@@ -6,6 +6,7 @@ import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPi
 import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { UnitMirror } from "./mirror/unitMirror";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 
@@ -165,6 +166,11 @@ const btnTouchCameraDownEl = document.getElementById("btnTouchCameraDown") as HT
 const btnTouchCameraUpEl = document.getElementById("btnTouchCameraUp") as HTMLButtonElement | null;
 
 // ─── Engine & Scene ───
+// ?mirror=1 (a prototype, mirror/unitMirror.ts): the battle runs headless in a worker (mirror=worker there) and this page draws its units
+const mirrorRole: "page" | "worker" | null = (() => { const m = new URLSearchParams(location.search).get("mirror"); return m === "worker" ? "worker" : m === "1" ? "page" : null; })();
+const unitMirror = mirrorRole ? new UnitMirror() : null;
+/** Page: writes the worker's latest frame onto the units, if one came */
+let mirrorApply: (() => void) | null = null;
 // ?headless=1 (a spike toward a battle off the main thread): the whole game on an engine that draws nothing, to see that the battle is the same battle
 const engine = new URLSearchParams(location.search).get("headless") === "1"
   ? new NullEngine({ renderWidth: 1280, renderHeight: 720, textureSize: 512, deterministicLockstep: false, lockstepMaxSteps: 4 }) as unknown as Engine
@@ -1530,6 +1536,7 @@ function stopBattle(): void {
 }
 
 function enterSimulation(): void {
+  unitMirror?.register(placedUnits);
   simulation.beginSimulation(worldTimeSeconds);
   stateMachine.setState(GameState.Simulation);
   sfx.resetBattle(simulation);
@@ -4467,6 +4474,42 @@ const gameApi = {
   listScenarios: listScenarioNames,
 };
 (window as any).game = gameApi;
+if (mirrorRole === "page") {
+  const worker = new Worker(new URL("./mirror/battleWorker.ts", import.meta.url), { type: "module" });
+  const query = new URLSearchParams(location.search);
+  query.set("mirror", "worker");
+  query.set("headless", "1");
+  worker.postMessage({ type: "init", query: query.toString() });
+  let latest: Float32Array | null = null;
+  const stats: Record<string, unknown> & { ready: boolean; frames: number; worldTime: number; steps: number; busyMs: number; applyMs: number; errors: string[] } = { ready: false, frames: 0, worldTime: 0, steps: 0, busyMs: 0, applyMs: 0, errors: [] };
+  worker.onmessage = (e: MessageEvent) => {
+    const m = e.data;
+    if (m.type === "frame") { latest = m.data; stats.frames++; stats.worldTime = m.worldTime; stats.steps = m.steps; stats.busyMs += m.busy; Object.assign(stats, { poseMs: m.poseMs, timed: m.timed, msgMs: m.msgMs, dataMs: m.dataMs, msgN: m.msgN, simMs: m.simMs, restMs: m.restMs, ticks: m.ticks, stepMs: m.stepMs, packMs: m.packMs, turns: m.turns, idleMs: m.idleMs, floats: m.floats, applyMs: stats.applyMs }); }
+    else if (m.type === "ready") stats.ready = true;
+    else if (m.type === "checked") { checks.get(m.id)?.(m); checks.delete(m.id); }
+    else if (m.type === "error") { stats.errors.push(m.message); console.warn("mirror worker:", m.message); }
+  };
+  worker.onerror = (e) => { stats.errors.push(String(e.message)); console.warn("mirror worker error:", e.message); };
+  mirrorApply = () => {
+    if (!latest) return;
+    const t0 = performance.now();
+    unitMirror!.apply(latest);
+    stats.applyMs += performance.now() - t0;
+    worker.postMessage({ type: "return", frame: latest }, [latest.buffer]);
+    latest = null;
+  };
+  // The calls that set up or start a battle are made on both sides, so both build the same units
+  const api = gameApi as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const name of ["skipTitleIntro", "resetBattle", "loadMapForCapture", "spawnUnit", "startBattleImmediate", "startBattle", "stopBattle", "playAgain"]) {
+    const own = api[name];
+    api[name] = (...args: unknown[]) => { worker.postMessage({ type: "call", name, args }); return own(...args); };
+  }
+  const checks = new Map<number, (r: unknown) => void>();
+  let nextCheck = 0;
+  /** A regression scenario run in the worker: its pass and every unit's end state, to compare with the same check run in a page without the mirror */
+  api.mirrorCheck = (name: unknown) => new Promise((done) => { const id = nextCheck++; checks.set(id, done); worker.postMessage({ type: "check", id, name }); });
+  api.mirrorStats = () => ({ ...stats, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched });
+}
 (window as any).artReady = loadArtStyle().then((name) => { (window as any).artUnits = artUnitIds(); return name; });
 (window as any).MOVBattle = gameApi;
 
@@ -4484,10 +4527,11 @@ let stepDebt = 0;
 /** The live battle steps no further than this world time (game.holdBattleAt), so two runs can be compared at the same moment */
 let battleHoldAt = Infinity;
 (gameApi as Record<string, unknown>).holdBattleAt = (t: number) => { battleHoldAt = t; };
-const loopStats = { frames: 0, steps: 0, dropped: 0 };
-(gameApi as Record<string, unknown>).loopStats = (clear = false) => { const out = { ...loopStats }; if (clear) loopStats.frames = loopStats.steps = loopStats.dropped = 0; return out; };
+const loopStats = { frames: 0, steps: 0, dropped: 0, simMs: 0, restMs: 0, ticks: 0 };
+(gameApi as Record<string, unknown>).loopStats = (clear = false) => { const out = { ...loopStats }; if (clear) loopStats.frames = loopStats.steps = loopStats.dropped = loopStats.simMs = loopStats.restMs = loopStats.ticks = 0; return out; };
 
-engine.runRenderLoop(() => {
+if (mirrorRole === "worker") runWorkerLoop();
+else engine.runRenderLoop(() => {
   const dt = engine.getDeltaTime() / 1000;
   const fixed = !stepByFrame && stateMachine.currentState === GameState.Simulation;
   if (!fixed) { worldTimeSeconds += dt; stepDebt = 0; }
@@ -4515,6 +4559,60 @@ engine.runRenderLoop(() => {
 });
 
 /**
+ * The worker's loop (?mirror=1): the battle stepped in real time in fixed steps, nothing drawn, and after the steps of each turn every
+ * mirrored unit's nodes sent to the page, with the fallen and the soft bodies' poses on them as a drawn frame would have them. One frame is in
+ * flight at a time: the page hands the buffer back when it has written it, and a turn that finds it still out sends nothing.
+ */
+function runWorkerLoop(): void {
+  const post = (self as unknown as { postMessage(m: unknown, t?: Transferable[]): void }).postMessage.bind(self);
+  let last = performance.now(), out = false, sent = 0, stepMs = 0, packMs = 0, turns = 0, idleMs = 0, timed = 0, poseMs = 0, turnEnd = performance.now();
+  let spare: Float32Array | null = null;
+  (self as unknown as { mirrorReturn: (data?: Float32Array) => void }).mirrorReturn = (data) => { out = false; spare = data ?? null; };
+  const turn = (): void => {
+    const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000);
+    last = now;
+    idleMs += now - turnEnd;
+    turns++;
+    let stepped = 0;
+    if (stateMachine.currentState === GameState.Simulation) {
+      stepDebt += dt;
+      // One step a turn, so the page's handed-back buffer is seen between any two steps; more than six steps behind, the rest are let go
+      const owed = Math.floor(stepDebt / BATTLE_STEP + STEP_SNAP);
+      if (owed > 6) { loopStats.dropped += owed - 6; stepDebt = 6 * BATTLE_STEP; }
+      const steps = owed > 0 ? 1 : 0;
+      stepDebt -= steps * BATTLE_STEP;
+      for (let i = 0; i < steps && stateMachine.currentState === GameState.Simulation; i++) {
+        worldTimeSeconds += BATTLE_STEP;
+        tick(BATTLE_STEP, worldTimeSeconds);
+        stepped++;
+      }
+      loopStats.steps += stepped;
+      stepMs += performance.now() - now;
+    } else { worldTimeSeconds += dt; stepDebt = 0; tick(dt, worldTimeSeconds); }
+    if (stepped > 0 && !out && unitMirror && unitMirror.size > 0) {
+      const t0 = performance.now();
+      ragdolls.drawPose();
+      const tp = performance.now();
+      poseMs += tp - t0;
+      const data = unitMirror.pack(spare);
+      spare = null;
+      ragdolls.restorePose();
+      packMs += performance.now() - t0;
+      out = true;
+      sent++;
+      post({ type: "frame", data, worldTime: worldTimeSeconds, steps: loopStats.steps, sent, busy: performance.now() - now, stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: (self as unknown as { msgMs?: number }).msgMs ?? 0, dataMs: (self as unknown as { dataMs?: number }).dataMs ?? 0, msgN: (self as unknown as { msgN?: number }).msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks }, [data.buffer]);
+    }
+    turnEnd = performance.now();
+    // Behind the clock, the next turn comes at once (a message to itself: a timer of 0 can wait several milliseconds); else at the next step's time
+    const wait = BATTLE_STEP * 1000 * (1 - stepDebt / BATTLE_STEP) - (performance.now() - now);
+    if (wait > 1) { timed++; setTimeout(turn, wait); } else soon.port2.postMessage(0);
+  };
+  const soon = new MessageChannel();
+  soon.port1.onmessage = turn;
+  turn();
+}
+
+/**
  * A fallen or expired summon is taken off the field once his cleanup time passes (RuntimeUnit SUMMON_VANISH after a fall, at once when his time
  * runs out), in a puff of smoke: hiding him left his meshes in the scene, and a summoner whose men kept dying (the Void Sovereign's walkers against
  * hoplites) slowed every frame with hundreds of bodies. The ragdolls drop a disposed man's doll themselves.
@@ -4532,14 +4630,23 @@ function removeVanishedSummons(nowSeconds: number): void {
 
 function tick(dt: number, nowSeconds: number): void {
   if (placementGhost && (stateMachine.currentState !== GameState.Placement || removeMode || placementGhost.unitId !== selectedUnitId)) clearPlacementGhost();
+  if (stateMachine.currentState === GameState.Simulation && mirrorRole === "page") {
+    // The battle is the worker's: this side only draws what it sends
+    mirrorApply?.();
+    if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
+    return;
+  }
   if (stateMachine.currentState === GameState.Simulation) {
     // Weapons with weight: the animation aims a blow from Babylon's world matrices, which it refreshes once a drawn frame, so a step with no
     // frame before it aimed from the last frame's. The battle as it is rides that out; a weapon carried on the pose does not, and played
     // another battle at another frame rate. A new render id each step has every matrix asked for worked out afresh.
     if (swings.mode === "body") scene.incrementRenderId();
+    const s0 = performance.now();
     simulation.update(dt, nowSeconds);
+    const s1 = performance.now();
     projectileSystem.update(dt);
     visualEffects.update(dt);
+    loopStats.simMs += s1 - s0; loopStats.restMs += performance.now() - s1; loopStats.ticks++;
     removeVanishedSummons(nowSeconds);
     if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
