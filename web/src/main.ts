@@ -7,6 +7,7 @@ import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipe
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { UnitMirror } from "./mirror/unitMirror";
+import { SceneMirrorSink, SceneMirrorSource } from "./mirror/sceneMirror";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 
@@ -431,6 +432,12 @@ const stateMachine = new GameStateMachine();
 const simulation = new SimulationSystem();
 const projectileSystem = new ProjectileSystem(scene);
 const visualEffects = new VisualEffects(scene);
+// ?mirror=1: what the battle makes besides its units (mirror/sceneMirror.ts), watched in the worker and built on the page
+const sceneMirrorSource = mirrorRole === "worker" ? new SceneMirrorSource(scene, (n) => unitMirror!.refOf(n)) : null;
+const sceneMirrorSink = mirrorRole === "page" ? new SceneMirrorSink(scene, (ref) => unitMirror!.nodeAt(ref)) : null;
+/** Worker: the spawn calls the battle made since the last frame (a summon), for the page to make too */
+const mirrorSpawns: { unitId: string; team: number; at: [number, number, number]; options: Record<string, unknown> }[] = [];
+let mirrorSpawnDepth = 0;
 const impactPresentation = new ImpactPresentation();
 impactPresentation.visualEffects = visualEffects;
 impactPresentation.onShake = (intensity) => {
@@ -706,6 +713,22 @@ function spawnLinkedActor(parent: RuntimeUnit, actor: LinkedActorSpec, parentRol
 }
 
 function spawnRuntimeUnit(
+  unitId: string,
+  team: number,
+  position: Vector3,
+  options: SpawnUnitOptions = {},
+): RuntimeUnit | null {
+  if (mirrorRole !== "worker") return buildRuntimeUnit(unitId, team, position, options);
+  // The worker: a unit the battle makes is sent to the page as its spawn call (the page builds the same unit), and its nodes are not the scene mirror's
+  if (mirrorSpawnDepth === 0 && stateMachine.currentState === GameState.Simulation) {
+    mirrorSpawns.push({ unitId, team, at: [position.x, position.y, position.z], options: { ...options, linkedParent: options.linkedParent ? unitMirror!.units.indexOf(options.linkedParent) : -1 } });
+  }
+  mirrorSpawnDepth++;
+  sceneMirrorSource!.suspended++;
+  try { return buildRuntimeUnit(unitId, team, position, options); } finally { mirrorSpawnDepth--; sceneMirrorSource!.suspended--; }
+}
+
+function buildRuntimeUnit(
   unitId: string,
   team: number,
   position: Vector3,
@@ -1542,6 +1565,9 @@ function enterSimulation(): void {
   // Each type's shapes fitted now, not in the battle's first steps (a fit is a throwaway build, ~0.5 s for a big mixed army, and left to the
   // first step that asked it was a hitch as the battle opened). A fit takes its own random and no ids, so the battle is the same battle.
   if (partHits.enabled || ragdolls.enabled) for (const unit of placedUnits) { unitFit(unitFactory, unit); if (ragdolls.living) unitFit(unitFactory, unit, true); }
+  sceneMirrorSource?.start();
+  mirrorSpawns.length = 0;
+  sceneMirrorSink?.clear();
   simulation.beginSimulation(worldTimeSeconds);
   stateMachine.setState(GameState.Simulation);
   sfx.resetBattle(simulation);
@@ -1712,6 +1738,8 @@ function checkVictory(): void {
 
   if (!galleryCaptureSession) frameSurvivorsForResult(isDraw ? null : winner);
   showResult(result);
+  // The worker's battle is over: the page shows its result (the recap is the worker's, from the battle it played)
+  if (mirrorRole === "worker") (self as unknown as { postMessage(m: unknown): void }).postMessage({ type: "result", result, recap: lastBattleRecap });
 }
 
 /** Victory shot: turn the battle camera onto the winner's living units (both teams' on a draw). */
@@ -1878,8 +1906,8 @@ function buildBattleRecap(result: BattleResult): BattleRecap {
   };
 }
 
-function showResult(result: BattleResult): void {
-  lastBattleRecap = buildBattleRecap(result);
+function showResult(result: BattleResult, recap?: BattleRecap): void {
+  lastBattleRecap = recap ?? buildBattleRecap(result);
   if (btnResultPrimaryEl) {
     btnResultPrimaryEl.textContent = campaignSession
       ? (!result.isDraw && result.winner === 0 ? "Next Scenario" : "Retry")
@@ -1915,6 +1943,7 @@ function playAgain(): void {
   lastBattleRecap = null;
   sfx.silence();
   ragdolls.clear();
+  sceneMirrorSink?.clear();
   if (campaignSession) {
     reloadCurrentCampaignScenario("Campaign battle reloaded.");
     return;
@@ -4492,11 +4521,36 @@ if (mirrorRole === "page") {
   query.set("headless", "1");
   worker.postMessage({ type: "init", query: query.toString() });
   let latest: Float32Array | null = null;
+  let latestScene: { nodes: Float32Array; mats: Float32Array; ps: Float32Array } | null = null;
   const stats: Record<string, unknown> & { ready: boolean; frames: number; worldTime: number; steps: number; busyMs: number; applyMs: number; errors: string[] } = { ready: false, frames: 0, worldTime: 0, steps: 0, busyMs: 0, applyMs: 0, errors: [] };
   worker.onmessage = (e: MessageEvent) => {
     const m = e.data;
-    if (m.type === "frame") { latest = m.data; stats.frames++; stats.worldTime = m.worldTime; stats.steps = m.steps; stats.busyMs += m.busy; Object.assign(stats, { poseMs: m.poseMs, timed: m.timed, msgMs: m.msgMs, dataMs: m.dataMs, msgN: m.msgN, simMs: m.simMs, restMs: m.restMs, ticks: m.ticks, stepMs: m.stepMs, packMs: m.packMs, turns: m.turns, idleMs: m.idleMs, floats: m.floats, applyMs: stats.applyMs }); }
+    if (m.type === "frame" && stateMachine.currentState !== GameState.Simulation && stateMachine.currentState !== GameState.Result) {
+      // A frame of a battle this side has left: handed straight back
+      worker.postMessage({ type: "return", frame: m.data }, [m.data.buffer]);
+    } else if (m.type === "frame") {
+      // What the frame stands on, in the worker's order: the units it made (built here from the same calls), then the rest of what it made
+      for (const s of m.spawns ?? []) {
+        const parent = s.options.linkedParent >= 0 ? unitMirror!.units[s.options.linkedParent] : undefined;
+        buildRuntimeUnit(s.unitId, s.team, new Vector3(s.at[0], s.at[1], s.at[2]), { ...s.options, linkedParent: parent });
+      }
+      const added = unitMirror!.append(placedUnits);
+      stats.summons = ((stats.summons as number) ?? 0) + added;
+      sceneMirrorSink!.events(m.scene);
+      const units = unitMirror!.units, health = m.health as Float32Array;
+      for (let i = 0; i < units.length && 2 * i + 1 < health.length; i++) units[i].setMirroredHealth(health[2 * i], health[2 * i + 1] === 1);
+      for (const h of m.hits ?? []) { if (simulation.hitLog.length >= 200) simulation.hitLog.shift(); simulation.hitLog.push(h); }
+      for (const a of m.abilities ?? []) { if (simulation.abilityLog.length >= 200) simulation.abilityLog.shift(); simulation.abilityLog.push(a); }
+      latestScene = { nodes: m.nodes, mats: m.mats, ps: m.ps };
+      latest = m.data; stats.frames++; stats.worldTime = m.worldTime; stats.steps = m.steps; stats.busyMs += m.busy; Object.assign(stats, { poseMs: m.poseMs, timed: m.timed, msgMs: m.msgMs, dataMs: m.dataMs, msgN: m.msgN, simMs: m.simMs, restMs: m.restMs, ticks: m.ticks, stepMs: m.stepMs, packMs: m.packMs, turns: m.turns, idleMs: m.idleMs, floats: m.floats, applyMs: stats.applyMs }); }
     else if (m.type === "ready") stats.ready = true;
+    else if (m.type === "result" && stateMachine.currentState === GameState.Simulation) {
+      simulation.endSimulation(worldTimeSeconds);
+      stateMachine.setState(GameState.Result);
+      if (!galleryCaptureSession) frameSurvivorsForResult(m.result.isDraw ? null : m.result.winner);
+      showResult(m.result, m.recap);
+      stats.result = m.result;
+    }
     else if (m.type === "checked") { checks.get(m.id)?.(m); checks.delete(m.id); }
     else if (m.type === "error") { stats.errors.push(m.message); console.warn("mirror worker:", m.message); }
   };
@@ -4505,6 +4559,7 @@ if (mirrorRole === "page") {
     if (!latest) return;
     const t0 = performance.now();
     unitMirror!.apply(latest);
+    if (latestScene) sceneMirrorSink!.frame(latestScene.nodes, latestScene.mats, latestScene.ps);
     stats.applyMs += performance.now() - t0;
     worker.postMessage({ type: "return", frame: latest }, [latest.buffer]);
     latest = null;
@@ -4519,7 +4574,7 @@ if (mirrorRole === "page") {
   let nextCheck = 0;
   /** A regression scenario run in the worker: its pass and every unit's end state, to compare with the same check run in a page without the mirror */
   api.mirrorCheck = (name: unknown) => new Promise((done) => { const id = nextCheck++; checks.set(id, done); worker.postMessage({ type: "check", id, name }); });
-  api.mirrorStats = () => ({ ...stats, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched });
+  api.mirrorStats = () => ({ ...stats, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched, scene: { ...sceneMirrorSink!.counts } });
 }
 (window as any).artReady = loadArtStyle().then((name) => { (window as any).artUnits = artUnitIds(); return name; });
 (window as any).MOVBattle = gameApi;
@@ -4578,6 +4633,13 @@ function runWorkerLoop(): void {
   const post = (self as unknown as { postMessage(m: unknown, t?: Transferable[]): void }).postMessage.bind(self);
   let last = performance.now(), out = false, sent = 0, stepMs = 0, packMs = 0, turns = 0, idleMs = 0, timed = 0, poseMs = 0, turnEnd = performance.now();
   let spare: Float32Array | null = null;
+  let lastHit: unknown = null, lastAbility: unknown = null;
+  /** A log's entries after `last`, found by reference (the logs are ring buffers, as in sfx.ts) */
+  const newSince = <T>(log: readonly T[], last: unknown): T[] => {
+    if (last === null) return log.slice();
+    for (let i = log.length - 1; i >= 0; i--) if (log[i] === last) return log.slice(i + 1);
+    return log.slice();
+  };
   (self as unknown as { mirrorReturn: (data?: Float32Array) => void }).mirrorReturn = (data) => { out = false; spare = data ?? null; };
   const turn = (): void => {
     const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000);
@@ -4600,18 +4662,26 @@ function runWorkerLoop(): void {
       loopStats.steps += stepped;
       stepMs += performance.now() - now;
     } else { worldTimeSeconds += dt; stepDebt = 0; tick(dt, worldTimeSeconds); }
-    if (stepped > 0 && !out && unitMirror && unitMirror.size > 0) {
+    if ((stepped > 0 || stateMachine.currentState === GameState.Result) && !out && unitMirror && unitMirror.size > 0) {
       const t0 = performance.now();
+      const spawns = mirrorSpawns.splice(0);
+      unitMirror.append(placedUnits);
       ragdolls.drawPose();
       const tp = performance.now();
       poseMs += tp - t0;
       const data = unitMirror.pack(spare);
       spare = null;
       ragdolls.restorePose();
+      const made = sceneMirrorSource!.collect();
+      const units = unitMirror.units, health = new Float32Array(units.length * 2);
+      units.forEach((u, i) => { health[2 * i] = u.currentHealth; health[2 * i + 1] = u.isDead ? 1 : 0; });
+      const hits = newSince(simulation.hitLog, lastHit), abilities = newSince(simulation.abilityLog, lastAbility);
+      lastHit = simulation.hitLog[simulation.hitLog.length - 1] ?? null;
+      lastAbility = simulation.abilityLog[simulation.abilityLog.length - 1] ?? null;
       packMs += performance.now() - t0;
       out = true;
       sent++;
-      post({ type: "frame", data, worldTime: worldTimeSeconds, steps: loopStats.steps, sent, busy: performance.now() - now, stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: (self as unknown as { msgMs?: number }).msgMs ?? 0, dataMs: (self as unknown as { dataMs?: number }).dataMs ?? 0, msgN: (self as unknown as { msgN?: number }).msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks }, [data.buffer]);
+      post({ type: "frame", spawns, scene: made.events, nodes: made.nodes, mats: made.mats, ps: made.ps, health, hits, abilities, data, worldTime: worldTimeSeconds, steps: loopStats.steps, sent, busy: performance.now() - now, stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: (self as unknown as { msgMs?: number }).msgMs ?? 0, dataMs: (self as unknown as { dataMs?: number }).dataMs ?? 0, msgN: (self as unknown as { msgN?: number }).msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks }, [data.buffer, health.buffer, ...made.transfer]);
     }
     turnEnd = performance.now();
     // Behind the clock, the next turn comes at once (a message to itself: a timer of 0 can wait several milliseconds); else at the next step's time
@@ -4662,8 +4732,9 @@ function tick(dt: number, nowSeconds: number): void {
     if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
   } else if (stateMachine.currentState === GameState.Result) {
-    // The battle is over; the fallen still come to rest
-    ragdolls.settle(dt);
+    // The battle is over; the fallen still come to rest (in the worker, under ?mirror=1)
+    if (mirrorRole === "page") mirrorApply?.();
+    else ragdolls.settle(dt);
   } else if (stateMachine.currentState === GameState.Placement) {
     // Still update units for idle animation if needed
     for (const unit of placedUnits) {

@@ -386,6 +386,8 @@ export class RuntimeUnit {
   get currentHealth(): number { return this._currentHealth; }
   get maxHealth(): number { return this._maxHealth; }
   get isDead(): boolean { return this._isDead; }
+  /** ?mirror=1, the page: the worker's battle decides health and death; this side only shows them (health bars, sounds, the result shot) */
+  setMirroredHealth(health: number, dead: boolean): void { this._currentHealth = health; this._isDead = dead; }
   get deathCleanupAt(): number { return this._deathCleanupAt; }
   get position(): Vector3 { return this.body.root.position; }
   get spawnRole(): RuntimeSpawnRole { return this._spawnRole; }
