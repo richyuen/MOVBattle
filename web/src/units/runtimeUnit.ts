@@ -352,6 +352,14 @@ export class RuntimeUnit {
    * A blow on such a man neither topples him by its pressure nor throws him by rule; the crowd's press still topples by his stance
    */
   static fallsFromBody: ((unit: RuntimeUnit) => boolean) | null = null;
+  /**
+   * True while a force push lands (push_force: Blackbeard, the Reaper, the magic pushers): a push is a blast, not a stroke, and keeps the rule
+   * throw and topple a blast keeps under falling from the body (user, 2026-12-16; without it a boss's footing shrugged off Blackbeard's push)
+   */
+  static blastBlow = false;
+  private _fallsFromBody(): boolean {
+    return !RuntimeUnit.blastBlow && (RuntimeUnit.fallsFromBody?.(this) ?? false);
+  }
   /** ...which it may for a man free on his feet: not braced in a wall, steadfast, hung or carried */
   get canFallFromBody(): boolean {
     return !this._isDead && !this.wallBraced && !this.steadfast && !this.isHung && !this._isAnchoredActor && !isVehicleUnit(this.definition.id);
@@ -822,8 +830,8 @@ export class RuntimeUnit {
   staggerFromBlow(from: Vector3, knockback: number, along?: Vector3): void {
     if (isVehicleUnit(this.definition.id)) return;
     if (this._isDead || this.isToppled || this.isDowned || (this._linkedParent && this._isAnchoredActor)) return;
-    // (falling from the body: no throw by rule)
-    if (RuntimeUnit.fallsFromBody?.(this)) return;
+    // (falling from the body: no throw by rule, but for a push)
+    if (this._fallsFromBody()) return;
     const away = this.position.subtract(from);
     away.y = 0;
     const back = this._getFacingVector().scale(-1);
@@ -1118,6 +1126,15 @@ export class RuntimeUnit {
     return size === "giant" || size === "colossal";
   }
 
+  /**
+   * A boss (boss_melee, 1000 and up) has poise against blows: a melee hit does not break off his attack. A push still does (RuntimeUnit.blastBlow).
+   * (user, 2026-12-16: the Captain, attacking every 0.4 s, broke off every stroke of the Pirate Queen and the Monkey King; the Chieftain at 400 is
+   * no boss for this)
+   */
+  get hasMeleePoise(): boolean {
+    return this.definition.archetype === "boss_melee" && this.definition.cost >= 1000;
+  }
+
   /** ranged: the hit is a missile's or a gun's direct hit (not a splash, a blow or a blast), which a giant's poise shrugs off (hasRangedPoise) */
   applyDamage(damage: number, impulse: Vector3, ranged = false): ImpactDelta | null {
     if (this._linkedParent && this._isAnchoredActor && this._damageRouting === "parent") {
@@ -1163,12 +1180,12 @@ export class RuntimeUnit {
     const impactPressure = (impulse.length() * 0.04 * this._crowdPhysicsProfile.staggerResponse)
       / Math.max(0.45, this._crowdPhysicsProfile.crowdResistance);
     // (falling from the body: the blow reaches his balance through his soft body, kicked below)
-    if (!RuntimeUnit.fallsFromBody?.(this)) this._updateCrowdPhysicsState(
+    if (!this._fallsFromBody()) this._updateCrowdPhysicsState(
       impactPressure,
       impulse,
       this._crowdPhysicsProfile.impactToppleScale,
     );
-    if (!(ranged && this.hasRangedPoise)) this._maybeInterruptAttack(impactPressure * this._crowdPhysicsProfile.impactToppleScale, RuntimeUnit.timeNowSeconds());
+    if (!(ranged && this.hasRangedPoise) && !(!ranged && !RuntimeUnit.blastBlow && this.hasMeleePoise)) this._maybeInterruptAttack(impactPressure * this._crowdPhysicsProfile.impactToppleScale, RuntimeUnit.timeNowSeconds());
 
     // The soft living's hit reaction (physics/ragdolls.ts softKick), which only draws
     if (RuntimeUnit.onBlow && (impulse.x !== 0 || impulse.y !== 0 || impulse.z !== 0)) RuntimeUnit.onBlow(this, impulse.x * knockScale, impulse.y * knockScale, impulse.z * knockScale);

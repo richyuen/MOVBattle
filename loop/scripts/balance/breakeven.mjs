@@ -15,6 +15,8 @@ const ids = (args[0] ?? "").split(",").filter(Boolean);
 const steps = +opt("--steps", "5");
 const start = opt("--start", null);
 const out = opt("--out", null);
+// --target T: the price at which the mean margin is T, not 0 (a hero the game means to be stronger than his price keeps an edge, as fit.mjs --target)
+const target = +opt("--target", "0");
 // --url and --escort go through to score.mjs
 const pass = ["--url", "--escort"].flatMap((k) => (opt(k, null) ? [k, opt(k, null)] : []));
 if (out) fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -50,20 +52,20 @@ async function search(id) {
     tried.push({ cost: c, margin: m, fights: r.fights, skipped: r.skipped });
     console.log(`${id} @ ${c} (own price): margin ${m} (${r.wins}/${r.fights})`);
   }
-  let lo, hi; // lo: a price the unit beats (margin > 0), hi: one it loses at
+  let lo, hi; // lo: a price the unit beats (margin > target), hi: one it falls short at
   for (let i = 0; i < 6 && (lo === undefined || hi === undefined); i++) {
     if (Number.isNaN(m)) break;
-    if (m > 0) { lo = c; c *= 2; } else { hi = c; c /= 2; }
+    if (m > target) { lo = c; c *= 2; } else { hi = c; c /= 2; }
     if (lo !== undefined && hi !== undefined) break;
     m = await at(c);
   }
-  if (m > 0 && hi === undefined) lo = c; else if (m <= 0 && lo === undefined) hi = c;
+  if (m > target && hi === undefined) lo = c; else if (m <= target && lo === undefined) hi = c;
   if (lo !== undefined && hi !== undefined) {
     for (let i = 0; i < steps; i++) {
       const mid = Math.sqrt(lo * hi);
       const mm = await at(mid);
       if (Number.isNaN(mm)) break;
-      if (mm > 0) lo = mid; else hi = mid;
+      if (mm > target) lo = mid; else hi = mid;
     }
   }
   const result = { id, breakeven: lo !== undefined && hi !== undefined ? Math.round(Math.sqrt(lo * hi)) : null, lo: lo && Math.round(lo), hi: hi && Math.round(hi), tried };

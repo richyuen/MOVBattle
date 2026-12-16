@@ -4244,6 +4244,9 @@ const gameApi = {
     worldTimeSeconds = 0;
     landingHold = null;
   },
+  // Unit ids from 1 again (they pick sides and seed each man's noise): a harness calls it before it spawns a fight's units, so a fight is
+  // the same fight whatever ran before it on the page, as runScenarioCheck does for itself
+  restartIds: () => RuntimeUnit.restartIds(),
   // Capture harness: a first draw skips meshes whose shaders are still compiling, so wait and redraw.
   // Melee blows landed since the last clear, so a capture can shoot the frame a blow lands on.
   getHitLog: () => simulation.hitLog.slice(),

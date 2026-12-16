@@ -5254,6 +5254,13 @@ export class SimulationSystem {
   }
 
   private _landMeleeBlow(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, splashRadius: number, knockback: Vector3, now: number, impactOrigin: Vector3): void {
+    // A force push lands as a blast: its throws and topples by rule (RuntimeUnit.blastBlow)
+    if (!attacker.definition.abilities?.includes("push_force")) { this._landMeleeBlowInner(attacker, target, damage, splashRadius, knockback, now, impactOrigin); return; }
+    RuntimeUnit.blastBlow = true;
+    try { this._landMeleeBlowInner(attacker, target, damage, splashRadius, knockback, now, impactOrigin); } finally { RuntimeUnit.blastBlow = false; }
+  }
+
+  private _landMeleeBlowInner(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, splashRadius: number, knockback: Vector3, now: number, impactOrigin: Vector3): void {
     // The striker's aim is pinned where the blow lands before the man is thrown off that point
     attacker.animator.blowStruck();
     const parry = target.tryTeacherParry(attacker.position, now);
@@ -6407,7 +6414,8 @@ export class SimulationSystem {
     if (along.lengthSquared() < 1e-6) along.set(Math.sin(unit.body.root.rotation.y), 0, Math.cos(unit.body.root.rotation.y));
     along.normalize();
     man.applyDamage(damage, along.scale(B.fling));
-    if (!man.isDead) man.applyBlastLaunch(along, B.fling, B.lift);
+    // a boss's poise (RuntimeUnit.hasMeleePoise) shrugs off the hurl, as a giant's does a gun's (user, 2026-12-16: it held the Pirate Queen off the Captain for good)
+    if (!man.isDead && !man.hasMeleePoise) man.applyBlastLaunch(along, B.fling, B.lift);
     this._logAbility(unit, "dragon_pistol", now, man.position);
   }
 
