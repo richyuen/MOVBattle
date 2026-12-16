@@ -56,6 +56,14 @@ export class HealthBars {
     }
   }
 
+  /** Bars for these units whether or not the setting shows them (hidden while it is off): a scenario that checks the bars reads them */
+  buildFor(units: readonly RuntimeUnit[]): void {
+    for (const unit of units) {
+      if (unit.healthBarMesh || unit.isDead || !this._wantsBar(unit)) continue;
+      withOwnRandom(() => this._build(unit), this._random);
+    }
+  }
+
   /** Riders, crews and hidden operators ride on a parent that carries the bar; summons stand on their own and get one. */
   private _wantsBar(unit: RuntimeUnit): boolean {
     if (unit.isAnchoredActor) return false;

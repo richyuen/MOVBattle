@@ -3604,7 +3604,8 @@ function evaluateScenarioAssertion(state: GameTextState, assertion: { kind: stri
       return failures.length === 0 ? pass("Damage routing matched.") : fail(failures.join("; "));
     }
     case "cleanup-policy": {
-      const clauses = parseUnitClauses(assertion.value);
+      // "a+b:clause" holds the clause for each of a and b (as no-duplicate-standins reads "a+b")
+      const clauses = parseUnitClauses(assertion.value).flatMap(({ unitId, clause }) => unitId.split("+").map((id) => ({ unitId: id.trim(), clause })));
       const failures: string[] = [];
       for (const { unitId, clause } of clauses) {
         const root = getScenarioRoot(state, unitId);
@@ -3818,6 +3819,8 @@ function runScenarioCheck(name: string, seed?: number): ScenarioCheckResult | nu
     worldTimeSeconds = 0;
     landingHold = null;
     runScenarioSpec(scenario);
+    // Health bars are a player setting built by the render loop: a scenario that checks them gets them, hidden if the setting is off
+    if (scenario.assertions.some((a) => a.kind.startsWith("health-bar"))) healthBars.buildFor(placedUnits);
     return evaluateScenarioResults(scenario, buildGameStatePayload());
   }, seededRandom(seed ?? scenarioSeed(scenario.name)));
 }
