@@ -482,6 +482,7 @@ applyFalls();
 simulation.ragdolls = ragdolls; RuntimeUnit.onBlow = (unit, x, y, z) => ragdolls.softKick(unit, x, y, z); ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes; balance.stanceOf = (unit) => ragdolls.livingShape(unit as RuntimeUnit); (window as unknown as { __balance: typeof balance }).__balance = balance;
 ragdolls.install(scene);
 (window as any).__ragdolls = ragdolls; // for timing scripts
+(window as any).__simulation = simulation; // for measuring scripts (scenario-spread.mjs SETUP)
 unitFactory.shadowGenerator = shadowGen;
 // ?shadowproxy=0 leaves every piece of a unit as its own shadow caster, to compare against
 if (new URLSearchParams(location.search).get("shadowproxy") !== "0") unitFactory.shadowProxies = new ShadowProxies(scene, shadowGen);
@@ -3798,7 +3799,8 @@ function scenarioSeed(name: string): number {
 
 // Phase 4e (docs/physics-plan.md): a scenario check runs, replays included, on its own seeded Math.random, so a check is one battle
 // every time and an expected value can be redrawn from it. Before, the harness drew unseeded numbers and some checks passed by luck.
-function runScenarioCheck(name: string): ScenarioCheckResult | null {
+// `seed` runs it on another random instead (to see how far a measure wanders from battle to battle); a check is still one battle per seed.
+function runScenarioCheck(name: string, seed?: number): ScenarioCheckResult | null {
   const scenario = getScenario(name);
   if (!scenario) {
     showStatus(`Unknown scenario: ${name}`);
@@ -3812,7 +3814,7 @@ function runScenarioCheck(name: string): ScenarioCheckResult | null {
     landingHold = null;
     runScenarioSpec(scenario);
     return evaluateScenarioResults(scenario, buildGameStatePayload());
-  }, seededRandom(scenarioSeed(scenario.name)));
+  }, seededRandom(seed ?? scenarioSeed(scenario.name)));
 }
 
 function runScenarioGalleryValidation(name: string): GalleryValidationResult | null {
@@ -4472,6 +4474,7 @@ const gameApi = {
   runScenarioGalleryValidation,
   getGalleryManifest,
   listScenarios: listScenarioNames,
+  getScenario,
 };
 (window as any).game = gameApi;
 if (mirrorRole === "page") {

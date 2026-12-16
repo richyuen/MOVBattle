@@ -465,9 +465,12 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { kind: "battle-feel-state", value: "tribal.protector:steady|pressure-loaded|staggered" },
       { kind: "attack-interrupted-at-least", value: "tribal.clubber>=1, farmer.halfling>=1" },
       // Re-baselined 2026-12-15 (clubber was 0.65): with swings and falling from the body the default, a blow no longer throws him back by rule; he is interrupted and shifts 0.22.
-      { kind: "position-shift-at-least", value: "tribal.clubber>=0.15, farmer.halfling>=0.45" },
-      // Re-baselined 351 (was 1.35): since the Halfling Jump (344.2) the halfling leaps over the line onto the hoplite and the protector turns to swat him (1.82).
-      { kind: "position-shift-at-most", value: "tribal.protector<=2.0" },
+      // Halfling was 0.45: over 24 other seeds (scenario-spread.mjs) the clubber shifts 0.39 to 1.40 and the halfling 0.34 to 4.34.
+      { kind: "position-shift-at-least", value: "tribal.clubber>=0.15, farmer.halfling>=0.25" },
+      // Re-baselined 2026-12-15 (was 2.0, and 1.35 before 351): this bounds how far the protector walks out to fight, not a wall giving way. Over 24
+      // other seeds he never moves back at all (the swarm cannot push the pair), only forward 0.73 to 2.62, and as far with the wall's hold
+      // turned off (1.10 to 2.50), so 2.0 sat on the median and passed half the seeds. A wall pushed back is the other shield_wall scenarios' test.
+      { kind: "position-shift-at-most", value: "tribal.protector<=3.0" },
       { kind: "comparison-focus", value: "The shield wall should hold formation better than the light swarm while the attackers show clearer disruption states." },
     ],
   },
