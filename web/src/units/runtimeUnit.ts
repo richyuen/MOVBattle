@@ -202,6 +202,10 @@ export class RuntimeUnit {
       RuntimeUnit._nextRuntimeId = next;
     }
   }
+  /** Starts the id counter again at `at`: a scenario check does, since ids pick sides and seed each man's own noise, so a check is one battle whatever the page made before it */
+  static restartIds(at = 1): void {
+    RuntimeUnit._nextRuntimeId = at;
+  }
   static timeNowSeconds: () => number = () => performance.now() / 1000;
 
   readonly runtimeId: number;

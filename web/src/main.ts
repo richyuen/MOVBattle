@@ -3798,6 +3798,11 @@ function runScenarioCheck(name: string): ScenarioCheckResult | null {
     return null;
   }
   return withOwnRandom(() => {
+    // and on ids from 1 and the world clock from 0: ids pick sides and seed each man's noise, absolute times feed decision schedules and
+    // cycle phases, and otherwise the counter keeps every unit the page has made and the clock every second it has been open
+    RuntimeUnit.restartIds();
+    worldTimeSeconds = 0;
+    landingHold = null;
     runScenarioSpec(scenario);
     return evaluateScenarioResults(scenario, buildGameStatePayload());
   }, seededRandom(scenarioSeed(scenario.name)));
@@ -4188,7 +4193,7 @@ const gameApi = {
   skipTitleIntro: dismissTitleIntro,
   spawnUnit: spawnHarnessUnit,
   // Capture harness: restart the world clock from zero after a reset, so a scene plays the same frames whatever ran before it in the page (absolute
-  // times feed decision schedules and cycle phases). Not called by the game or the regression scenarios, whose timing is left as it was.
+  // times feed decision schedules and cycle phases). Not called by the game; a regression scenario check restarts it itself.
   resetClock: () => {
     worldTimeSeconds = 0;
     landingHold = null;
