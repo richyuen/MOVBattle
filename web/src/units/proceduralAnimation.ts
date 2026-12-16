@@ -1,3 +1,4 @@
+import { worldNow } from "./worldNow";
 import { Matrix, Mesh, Quaternion, Vector3, type Node, type TransformNode } from "@babylonjs/core";
 import type { ArticulatedBody } from "./bodyBuilder";
 import { BLUNDERBUSS_OFF_GRIP, HARPOON_OFF_GRIP, SWORD_RING_BOB } from "./propBuilder";
@@ -1131,10 +1132,10 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const marks: TransformNode[] = [];
     for (let n: TransformNode | null = mark; n; n = n.parent as TransformNode | null) marks.unshift(n);
-    for (const n of marks) n.computeWorldMatrix(true);
+    for (const n of marks) worldNow(n);
     const scale = Math.max(0.001, b.rightHand.absoluteScaling.y);
     const hand = b.rightHand.getAbsolutePosition();
     this._blowStruck = { head: this._crownOf(mark).add(new Vector3(0, BLOW_CROWN * scale, 0)), contact: this._contactOn(mark, hand, this._blowSolved) };
@@ -1200,7 +1201,7 @@ export class ProceduralAnimator {
       this._drawnW = this._state === AnimState.Dead ? 0 : this._aimWeight;
       if (this._drawnW < 0.002) { for (const p of drawn.pieces) if (p.rotationQuaternion) p.rotationQuaternion = null; return; }
       const hand = this._body.rightHand;
-      for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) n.computeWorldMatrix(true);
+      for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) worldNow(n);
       const world = Vector3.TransformNormal(this._aimTip, Matrix.RotationY(this._body.root.rotation.y));
       const onto = Vector3.TransformNormal(world, hand.getWorldMatrix().clone().invert()).normalize();
       const tip = drawn.tip.clone();
@@ -1347,13 +1348,13 @@ export class ProceduralAnimator {
     b.rightHip.rotation.x += (BLOW_LUNGE.back - b.rightHip.rotation.x) * w;
     b.leftKnee.rotation.x += (BLOW_LUNGE.knee - b.leftKnee.rotation.x) * w;
     b.rightKnee.rotation.x += (BLOW_LUNGE.knee - b.rightKnee.rotation.x) * w;
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     // and his head where he stands now: the sim steps without drawing, so the mark's cached world place can be strides behind him. Once the blow has
     // struck (_blowStruck) his crown is read from where it was hit, not from the man flying off it
     const struck = this._blowStruck;
     const marks: TransformNode[] = [];
     if (!struck) for (let n: TransformNode | null = mark; n; n = n.parent as TransformNode | null) marks.unshift(n);
-    for (const n of marks) n.computeWorldMatrix(true);
+    for (const n of marks) worldNow(n);
     const scale = Math.max(0.001, b.rightHand.absoluteScaling.y);
     const head = struck ? struck.head : this._crownOf(mark).add(new Vector3(0, BLOW_CROWN * scale, 0));
     const shoulder = b.rightShoulder.getAbsolutePosition();
@@ -1373,7 +1374,7 @@ export class ProceduralAnimator {
       lunged.copyFrom(Vector3.TransformNormal(toward, Matrix.RotationY(-b.root.rotation.y)).scale(step / rootScale));
       lunged.y = 0;
       b.hip.position.addInPlace(lunged);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
     }
     // Fist: up over his own head, the arm BLOW_OVERHEAD from vertical toward the man in the world, whatever his trunk's lean, so the weapon always starts its
     // fall from above. Rest hangs down -y in the shoulder's parent; rotation.x a turns it to (0, -cos a, -sin a)
@@ -1386,7 +1387,7 @@ export class ProceduralAnimator {
     b.rightShoulder.rotation.x += shortTurn(pitch - b.rightShoulder.rotation.x) * w;
     b.rightShoulder.rotation.z += (0.08 - b.rightShoulder.rotation.z) * w;
     b.rightElbow.rotation.x += (BLOW_ELBOW - b.rightElbow.rotation.x) * w;
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     // [S] grounded lunge (battle-feel.e; r2c3 and r3c1: every striker's boots on the turf, the blow carried by the bend at the waist, not a spring): the
     // striker never leaves the ground. The hip sinks by what the spread lunge legs give up in height (thighs BLOW_LUNGE.front/back off vertical, the knees
     // near straight), so both soles stay on the ground under him; a man whose crown stands over the fist is struck lower down him instead (the drive-through
@@ -1397,7 +1398,7 @@ export class ProceduralAnimator {
       const spread = Math.max(Math.abs(BLOW_LUNGE.front), Math.abs(BLOW_LUNGE.back));
       const sink = this._hipRest * (1 - Math.cos(spread) * Math.cos(BLOW_LUNGE.knee * 0.5)) * w;
       b.hip.position.y = Math.min(b.hip.position.y, this._hipRest - sink);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
     }
     // The weapon's head goes onto the point and the arm is brought to it, through the drop and the hold alike: the fist lies an arm from the shoulder and a
     // reach from that point, of the two such places in the vertical plane through both the upper one (the arm came over the top). Solved through the drop too
@@ -1430,7 +1431,7 @@ export class ProceduralAnimator {
       if (armTo.lengthSquared() > 1e-6) {
         const armHold = Vector3.TransformNormal(armTo.normalize(), Matrix.Invert(parent.getWorldMatrix())).normalize();
         b.rightShoulder.rotation.x += shortTurn(Math.atan2(-armHold.z, -armHold.y) - b.rightShoulder.rotation.x) * w;
-        for (const n of chain) n.computeWorldMatrix(true);
+        for (const n of chain) worldNow(n);
       }
       if (struck && drive >= 1 && Vector3.Distance(b.rightHand.getAbsolutePosition(), point) > reach * BLOW_HOLD_SLIP) {
         this._blowClock = Math.max(this._blowClock, this._blowLandsAt + BLOW_HOLD - BLOW_HOLD_FADE);
@@ -1450,7 +1451,7 @@ export class ProceduralAnimator {
         const upHold = toward.scale(k * ef - s * ey).addInPlace(new Vector3(0, k * ey + s * ef, 0));
         const armHold = Vector3.TransformNormal(upHold, Matrix.Invert(parent.getWorldMatrix())).normalize();
         b.rightShoulder.rotation.x += shortTurn(Math.atan2(-armHold.z, -armHold.y) - b.rightShoulder.rotation.x) * w * (solved ? 1 : follow);
-        for (const n of chain) n.computeWorldMatrix(true);
+        for (const n of chain) worldNow(n);
       }
       // Walked or turned off the point meanwhile (the sim has him on to the next man) so the fist cannot stand a reach from it: the hold is let go now, over
       // its fade, rather than held on a point the club is not on
@@ -1486,7 +1487,7 @@ export class ProceduralAnimator {
     for (const child of mark.getChildren()) {
       const shell = child as Mesh;
       if (typeof shell.getBoundingInfo !== "function" || !shell.isEnabled() || !shell.isVisible) continue;
-      shell.computeWorldMatrix(true);
+      worldNow(shell);
       at.y = Math.max(at.y, shell.getBoundingInfo().boundingBox.maximumWorld.y);
     }
     return at;
@@ -1500,10 +1501,10 @@ export class ProceduralAnimator {
     const hand = this._body.rightHand;
     let far = 0;
     if (node) {
-      hand.computeWorldMatrix(true);
+      worldNow(hand);
       const at = hand.getAbsolutePosition();
       for (const mesh of node.getChildMeshes(false)) {
-        mesh.computeWorldMatrix(true);
+        worldNow(mesh);
         for (const corner of mesh.getBoundingInfo().boundingBox.vectorsWorld) far = Math.max(far, Vector3.Distance(corner, at));
       }
     }
@@ -1669,10 +1670,10 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.torso; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const forward = Vector3.TransformNormal(new Vector3(0, 1, 0.08).normalize(), b.torso.getWorldMatrix()).normalize();
     for (const [shoulder, elbow, hand] of [[b.leftShoulder, b.leftElbow, b.leftHand], [b.rightShoulder, b.rightElbow, b.rightHand]]) {
-      shoulder.computeWorldMatrix(true);
+      worldNow(shoulder);
       const reach = (elbow.position.length() + hand.position.length()) * 0.98;
       this._armTo(shoulder, elbow, hand, shoulder.getAbsolutePosition().add(forward.scale(reach)), 1, 2);
     }
@@ -1763,7 +1764,7 @@ export class ProceduralAnimator {
       if (!shoulderJ || !elbowJ || !handJ) continue;
       const chain: TransformNode[] = [];
       for (let n: TransformNode | null = shoulderJ; n; n = n.parent as TransformNode | null) chain.unshift(n);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
       const arm = (elbowJ.position.length() + handJ.position.length()) * shoulderJ.absoluteScaling.y;
       const outward = Vector3.TransformNormal(new Vector3(Math.sign(shoulderJ.position.x) || 1, 0, 0), b.root.getWorldMatrix());
       outward.y = 0;
@@ -1787,7 +1788,7 @@ export class ProceduralAnimator {
     if (!this.bullFists || this.walkStyle === "quadruped" || (this._state !== AnimState.Idle && this._state !== AnimState.Walking)) return;
     const b = this._body, F = BULL_FISTS, k = (1 - this._charge) * (1 - Math.min(1, this._limp));
     if (k <= 0.01) return;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const hip = b.hip.getAbsolutePosition();
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - hip.y);
     const sway = Math.sin((this._time + this._wobblePhase) * 3) * 0.04 * u;
@@ -3002,8 +3003,8 @@ export class ProceduralAnimator {
     b.torso.rotation.x += COUCH.pitch * drive * w;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
-    b.leftShoulder.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
+    worldNow(b.leftShoulder);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1);
@@ -3060,7 +3061,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -3069,7 +3070,7 @@ export class ProceduralAnimator {
     const point = b.leftShoulder.getAbsolutePosition().add(fwd.scale(HEATER_HOLD.fwd * height)).addInPlace(side.scale(HEATER_HOLD.side * height))
       .addInPlace(new Vector3(0, -HEATER_HOLD.drop * height, 0));
     this._offArmTo(point, k, 2);
-    for (const n of [b.leftShoulder, b.leftElbow, b.leftHand]) n.computeWorldMatrix(true);
+    for (const n of [b.leftShoulder, b.leftElbow, b.leftHand]) worldNow(n);
     const y = Vector3.Up();
     const z = side.scale(Math.cos(HEATER_HOLD.turn)).addInPlace(fwd.scale(Math.sin(HEATER_HOLD.turn))).normalize();
     const x = Vector3.Cross(y, z).normalize();
@@ -3102,7 +3103,7 @@ export class ProceduralAnimator {
     b.leftShoulder.rotation.x += (PALETTE_HOLD.raise + sway - b.leftShoulder.rotation.x) * k;
     b.leftShoulder.rotation.z += (PALETTE_HOLD.out - b.leftShoulder.rotation.z) * k;
     b.leftElbow.rotation.x += (PALETTE_HOLD.elbow - sway - b.leftElbow.rotation.x) * k;
-    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -3113,7 +3114,7 @@ export class ProceduralAnimator {
       .addInPlace(new Vector3(0, -PALETTE_OUT.drop * height + sway * 0.05, 0));
     this._offArmTo(point, k, 2);
     // The board stood in the world: face (its +z) up and tipped PALETTE_OUT.tip toward his front, its long way (+x) out from him, the thumb notch at the hand
-    for (const n of [b.leftShoulder, b.leftElbow, b.leftHand]) n.computeWorldMatrix(true);
+    for (const n of [b.leftShoulder, b.leftElbow, b.leftHand]) worldNow(n);
     const z = Vector3.Up().scale(Math.cos(PALETTE_OUT.tip)).addInPlace(fwd.scale(Math.sin(PALETTE_OUT.tip)));
     const x = side.subtract(z.scale(Vector3.Dot(side, z))).normalize();
     const y = Vector3.Cross(z, x).normalize();
@@ -3161,7 +3162,7 @@ export class ProceduralAnimator {
       return;
     }
     const hand = this._body.leftHand;
-    hand.computeWorldMatrix(true);
+    worldNow(hand);
     // Square to the wall's heading, give or take the man's own turn, tilt and twist of it in his grip
     const br = (this._bracePose ??= this._buildBracePose());
     // ...and of the shoulders behind it: it turns with the lead shoulder and leans with the trunk
@@ -3186,7 +3187,7 @@ export class ProceduralAnimator {
    */
   private _seatBuckler(shield: TransformNode, hand: TransformNode, rest: Vector3, k: number): void {
     const C = CULTIST_SEAT, tm = this._body.torsoMesh;
-    tm.computeWorldMatrix(true);
+    worldNow(tm);
     const bw = tm.getBoundingInfo().boundingBox, c = bw.centerWorld;
     const S = tm.absoluteScaling, e = bw.extendSize, W = e.x * 2 * Math.abs(S.x), H = e.y * 2 * Math.abs(S.y), D = e.z * 2 * Math.abs(S.z);
     const yaw = this._body.root.rotation.y;
@@ -3207,8 +3208,8 @@ export class ProceduralAnimator {
     const shoulder = b.leftShoulder;
     const parent = shoulder.parent as TransformNode | null;
     if (!parent) return;
-    parent.computeWorldMatrix(true);
-    shoulder.computeWorldMatrix(true);
+    worldNow(parent);
+    worldNow(shoulder);
     const reach = Vector3.TransformNormal(seat.subtract(shoulder.getAbsolutePosition()), Matrix.Invert(parent.getWorldMatrix()));
     if (reach.lengthSquared() < 1e-6) return;
     const aim = Quaternion.FromUnitVectorsToRef(new Vector3(0, -1, 0), reach.normalize(), new Quaternion()).toEulerAngles();
@@ -3216,9 +3217,9 @@ export class ProceduralAnimator {
     shoulder.rotation.y += (aim.y - shoulder.rotation.y) * lap;
     shoulder.rotation.z += (aim.z - shoulder.rotation.z) * lap;
     b.leftElbow.rotation.scaleInPlace(1 - lap);
-    shoulder.computeWorldMatrix(true);
-    b.leftElbow.computeWorldMatrix(true);
-    b.leftHand.computeWorldMatrix(true);
+    worldNow(shoulder);
+    worldNow(b.leftElbow);
+    worldNow(b.leftHand);
   }
 
   /**
@@ -3238,7 +3239,7 @@ export class ProceduralAnimator {
       // On a rank's strip (see the spec at SimulationSystem._holdShieldFrames): on his slot across the wall, BOARD_PLANE_REACH ahead of the rank's line, at
       // BOARD_SEAT_HEIGHT of his stature, square to the heading plus BOARD_LAP, whatever his arms and trunk are doing
       if (this._boardSeat === null) {
-        this._body.neck.computeWorldMatrix(true);
+        worldNow(this._body.neck);
         this._boardSeat = (this._body.neck.getAbsolutePosition().y - root.y) * BOARD_SEAT_HEIGHT;
       }
       const slotSide = this._boardSlot.z * fx - this._boardSlot.x * fz;
@@ -3335,7 +3336,7 @@ export class ProceduralAnimator {
       for (const hand of [b.rightHand, b.leftHand]) {
         const chain: TransformNode[] = [];
         for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-        for (const n of chain) n.computeWorldMatrix(true);
+        for (const n of chain) worldNow(n);
       }
     };
     settle();
@@ -3399,7 +3400,7 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.torso; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const height = Math.abs(b.rightShoulder.position.y);
     const torsoM = b.torso.getWorldMatrix();
     const mid = Vector3.TransformCoordinates(new Vector3(0, height * LOCKBOX_NAVEL, height * LOCKBOX_FRONT), torsoM);
@@ -3419,9 +3420,9 @@ export class ProceduralAnimator {
         shoulder.rotation.x = q[0];
         shoulder.rotation.y = q[1];
         elbow.rotation.x = q[2];
-        shoulder.computeWorldMatrix(true);
-        elbow.computeWorldMatrix(true);
-        hand.computeWorldMatrix(true);
+        worldNow(shoulder);
+        worldNow(elbow);
+        worldNow(hand);
         return palm ? Vector3.TransformCoordinates(palm.position, hand.getWorldMatrix()) : hand.getAbsolutePosition().clone();
       };
       for (let it = 0; it < LOCKBOX_IK_STEPS; it++) {
@@ -3483,7 +3484,7 @@ export class ProceduralAnimator {
     const H = DYNAMITE_HOLD;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.torso; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const height = Math.abs(b.rightShoulder.position.y);
     const torsoM = b.torso.getWorldMatrix();
     const sr = Math.sign(b.rightShoulder.position.x) || 1;
@@ -3492,7 +3493,7 @@ export class ProceduralAnimator {
     const up = Vector3.TransformNormal(new Vector3(0, 1, 0), torsoM).normalize();
     const ahead = Vector3.TransformNormal(new Vector3(0, 0, 1), torsoM).normalize();
     stick.scaling.setAll(H.size);
-    stick.computeWorldMatrix(true);
+    worldNow(stick);
     const ext = stick.getBoundingInfo().boundingBox.extendSize;
     const sc = Math.abs(stick.absoluteScaling.x);
     // The root box is the block's core: the sticks stand out past it by their radius (~1.06 of the pitch)
@@ -3505,7 +3506,7 @@ export class ProceduralAnimator {
     this._reachPalm(b.rightShoulder, b.rightElbow, b.rightHand, rightAt, [H.right.raise, -sr * H.right.turn, H.right.elbow], halfW, w);
     this._reachPalm(b.leftShoulder, b.leftElbow, b.leftHand, leftAt, [H.left.raise, sr * H.left.turn, H.left.elbow], halfW, w);
     // Upright and square to her trunk whatever the wrist's turn, its middle on the anchor, in the right hand's space
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     stick.position.copyFrom(Vector3.TransformCoordinates(mid, Matrix.Invert(b.rightHand.getWorldMatrix())));
     const handQ = new Quaternion();
     const torsoQ = new Quaternion();
@@ -3535,7 +3536,7 @@ export class ProceduralAnimator {
     if (!coil || coil.isDisposed() || !coil.isEnabled() || this._state === AnimState.Dead) return;
     const R = LASSO_RAISE;
     const parent = coil.parent as TransformNode;
-    for (let n: TransformNode | null = parent; n; n = n.parent as TransformNode | null) n.computeWorldMatrix(true);
+    for (let n: TransformNode | null = parent; n; n = n.parent as TransformNode | null) worldNow(n);
     const side = Math.sign(this._body.rightShoulder.position.x) || 1;
     const world = Quaternion.RotationYawPitchRoll(this._body.root.rotation.y + R.face * side, -R.back, -R.out * side);
     const parentQ = new Quaternion();
@@ -3573,13 +3574,13 @@ export class ProceduralAnimator {
       const S = PICK_SHOULDER;
       const chain: TransformNode[] = [];
       for (let n: TransformNode | null = b.torso; n; n = n.parent as TransformNode | null) chain.unshift(n);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
       const torsoM = b.torso.getWorldMatrix();
       const height = Math.abs(b.rightShoulder.position.y);
       const sr = Math.sign(b.rightShoulder.position.x) || 1;
       const palmAt = Vector3.TransformCoordinates(new Vector3(sr * height * S.side, height * S.up, height * S.front), torsoM);
       this._reachPalm(b.rightShoulder, b.rightElbow, b.rightHand, palmAt, [S.arm.raise, -sr * S.arm.turn, S.arm.elbow], height * 0.1, rest);
-      for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) n.computeWorldMatrix(true);
+      for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) worldNow(n);
       const up = Vector3.TransformNormal(new Vector3(sr * S.out, 1, -S.back), torsoM).normalize();
       const ahead = Vector3.TransformNormal(new Vector3(0, 0, 1), torsoM);
       const flatAhead = new Vector3(ahead.x, 0, ahead.z);
@@ -3599,7 +3600,7 @@ export class ProceduralAnimator {
       p.node.rotationQuaternion = restQ;
       return;
     }
-    for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) n.computeWorldMatrix(true);
+    for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) worldNow(n);
     const y = Vector3.TransformNormal(this._aimTip, Matrix.RotationY(b.root.rotation.y)).normalize();
     const flat = new Vector3(y.x, 0, y.z);
     if (flat.lengthSquared() < 1e-6) flat.copyFrom(Vector3.TransformNormal(new Vector3(0, 0, 1), Matrix.RotationY(b.root.rotation.y)));
@@ -3623,9 +3624,9 @@ export class ProceduralAnimator {
       shoulder.rotation.x = q[0];
       shoulder.rotation.y = q[1];
       elbow.rotation.x = q[2];
-      shoulder.computeWorldMatrix(true);
-      elbow.computeWorldMatrix(true);
-      hand.computeWorldMatrix(true);
+      worldNow(shoulder);
+      worldNow(elbow);
+      worldNow(hand);
       return palm ? Vector3.TransformCoordinates(palm.position, hand.getWorldMatrix()) : hand.getAbsolutePosition().clone();
     };
     const det = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
@@ -3653,9 +3654,9 @@ export class ProceduralAnimator {
     shoulder.rotation.x = keep[0] + (p[0] - keep[0]) * w;
     shoulder.rotation.y = keep[1] + (p[1] - keep[1]) * w;
     elbow.rotation.x = keep[2] + (p[2] - keep[2]) * w;
-    shoulder.computeWorldMatrix(true);
-    elbow.computeWorldMatrix(true);
-    hand.computeWorldMatrix(true);
+    worldNow(shoulder);
+    worldNow(elbow);
+    worldNow(hand);
   }
 
   /**
@@ -3666,7 +3667,7 @@ export class ProceduralAnimator {
   private _contactOn(mark: TransformNode, hand: Vector3, solved = false): Vector3 {
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = mark; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const scale = Math.max(0.001, this._body.rightHand.absoluteScaling.y);
     const crown = this._crownOf(mark).add(new Vector3(0, BLOW_CROWN * scale, 0));
     const across = Math.hypot(crown.x - hand.x, crown.z - hand.z);
@@ -3720,7 +3721,7 @@ export class ProceduralAnimator {
     if (!grip) return;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const direction = Vector3.TransformNormal(new Vector3(-0.14, 1, 0.12).normalize(), this._body.root.getWorldMatrix());
     const local = Vector3.TransformNormal(direction, hand.getWorldMatrix().clone().invert()).normalize();
     const q = Quaternion.Identity();
@@ -3737,17 +3738,17 @@ export class ProceduralAnimator {
     if (!book || this._state === AnimState.Dead) return;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.torso; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const { fwd, right } = this._heading(), h = b.metrics.overallHeight * b.root.scaling.y;
     const at = b.torso.getAbsolutePosition().add(fwd.scale(h * 0.22)).add(right.scale(h * 0.12));
     at.y -= h * 0.13;
     this._armTo(b.rightShoulder, b.rightElbow, b.rightHand, at, 1, 2);
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const local = b.root.getWorldMatrix().multiply(b.rightHand.getWorldMatrix().clone().invert());
     const q = Quaternion.Identity(); local.decompose(undefined, q);
-    book.rotationQuaternion = q; book.position.setAll(0); book.computeWorldMatrix(true);
+    book.rotationQuaternion = q; book.position.setAll(0); worldNow(book);
     const grip = book.getChildren().find(n => n.name === "arbiterBookLeftGrip") as TransformNode | undefined;
-    if (grip) { grip.computeWorldMatrix(true); this._offArmTo(grip.getAbsolutePosition(), 1, 2); }
+    if (grip) { worldNow(grip); this._offArmTo(grip.getAbsolutePosition(), 1, 2); }
   }
 
   private _carryProp(dt: number): void {
@@ -3777,7 +3778,7 @@ export class ProceduralAnimator {
       return;
     }
     const hand = this._body.rightHand;
-    hand.computeWorldMatrix(true);
+    worldNow(hand);
     const tip = new Vector3(weapon.tip.x, weapon.tip.y - this._carryDip * 1.5, weapon.tip.z + this._castReach).normalize();
     // Swinging or cocked: the head of the weapon is on its arc over the man, a touch out to his weapon side
     if (club > 0.01) {
@@ -3868,14 +3869,14 @@ export class ProceduralAnimator {
     }
     // The perched crows: upright, facing his front, sat on top of the arm at the elbow
     if (!this._tPose.perches.length) return;
-    b.root.computeWorldMatrix(true);
+    worldNow(b.root);
     const facing = Quaternion.RotationYawPitchRoll(b.root.rotation.y, 0, 0);
     const lift = b.metrics.overallHeight * TPOSE.perch;
     for (const perch of this._tPose.perches) {
       const shoulder = perch.parent as TransformNode;
       const chain: TransformNode[] = [];
       for (let n: TransformNode | null = shoulder; n; n = n.parent as TransformNode | null) chain.unshift(n);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
       const inv = Quaternion.Inverse(shoulder.absoluteRotationQuaternion);
       perch.rotationQuaternion = inv.multiply(facing);
       const elbow = shoulder === b.leftShoulder ? b.leftElbow : b.rightElbow;
@@ -4009,7 +4010,7 @@ export class ProceduralAnimator {
     for (let n: TransformNode | null = grip; n; n = n.parent as TransformNode | null) chain.unshift(n);
     // The grip's line as the arm has just been posed: its middle, the blade's own +y (toward the point), its half length; the weapon fist along it
     const line = () => {
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
       const axis = Vector3.TransformNormal(Vector3.Up(), blade.getWorldMatrix()).normalize();
       const half = grip.getBoundingInfo().boundingBox.extendSize.y * grip.absoluteScaling.y;
       const mid = grip.getAbsolutePosition();
@@ -4020,7 +4021,7 @@ export class ProceduralAnimator {
       const hi = Math.max(lo, fistAt - drop * FISTS_ON_GRIP.gap);
       return { axis, mid, lo, hi, want: Math.max(lo, Math.min(hi, fistAt - drop)) };
     };
-    b.leftShoulder.computeWorldMatrix(true);
+    worldNow(b.leftShoulder);
     const reach = (b.leftElbow.position.length() + b.leftHand.position.length()) * b.leftShoulder.absoluteScaling.y * FISTS_ON_GRIP.reach;
     // 2. the stretch of the grip inside the off arm's reach, cut down to the range, or null when none of it is
     const inReach = (g: ReturnType<typeof line>): [number, number] | null => {
@@ -4043,7 +4044,7 @@ export class ProceduralAnimator {
       b.rightHand.getWorldMatrix().decompose(undefined, handQ);
       const fist = b.rightHand.getAbsolutePosition().add(toShoulder.normalize().scale(short));
       this._armTo(b.rightShoulder, b.rightElbow, b.rightHand, fist, w, 2);
-      for (const n of [b.rightShoulder, b.rightElbow]) n.computeWorldMatrix(true);
+      for (const n of [b.rightShoulder, b.rightElbow]) worldNow(n);
       const elbowQ = new Quaternion();
       b.rightElbow.getWorldMatrix().decompose(undefined, elbowQ);
       const local = Quaternion.Inverse(elbowQ).multiply(handQ);
@@ -4074,7 +4075,7 @@ export class ProceduralAnimator {
     // The club as the weapon arm has just been posed: its chain up to the root brought up to date before its grip point is read
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = club; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const length = club.getBoundingInfo().boundingBox.extendSize.y * 2;
     const grip = Vector3.TransformCoordinates(new Vector3(0, length * OFFHAND_GRIP_UP, 0), club.getWorldMatrix());
     this._offArmTo(grip, w);
@@ -4111,7 +4112,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const facing = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -4130,7 +4131,7 @@ export class ProceduralAnimator {
     const z = Vector3.Cross(y, outward).normalize();
     const zDown = z.y > 0 ? z.scale(-1) : z;
     const x = Vector3.Cross(y, zDown).normalize();
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const world = Matrix.Identity();
     Matrix.FromXYZAxesToRef(x, y, zDown, world);
     const handRot = new Quaternion();
@@ -4141,14 +4142,14 @@ export class ProceduralAnimator {
     // [S] 456 the receiver seated on the fist: turned about its pivot, the rifle kept the carry's offset in the hand and hung ~.27 m over and behind
     // the fist (probe 456), so the fist-to-muzzle line read ~13° up although the barrel was level. The pivot (the barrel's foot, the receiver) is
     // moved to .seat of her height over the wrist joint, the move put back into the hand's frame.
-    gun.node.computeWorldMatrix(true);
+    worldNow(gun.node);
     const pivot = Vector3.TransformCoordinates(gun.node.getPivotPoint(), gun.node.getWorldMatrix());
     const seatAt = b.rightHand.getAbsolutePosition().add(new Vector3(0, A.seat * height, 0)).addInPlace(fwd.scale(-A.slide * height * recoil));
     const handInv = b.rightHand.getWorldMatrix().clone().invert();
     gun.node.position.addInPlace(Vector3.TransformNormal(seatAt.subtract(pivot).scaleInPlace(w), handInv));
     // the off palm under the forend
-    gun.node.computeWorldMatrix(true);
-    gun.fore.computeWorldMatrix(true);
+    worldNow(gun.node);
+    worldNow(gun.fore);
     this._offArmTo(gun.fore.getBoundingInfo().boundingBox.centerWorld.clone(), w, 2);
   }
 
@@ -4169,7 +4170,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -4185,7 +4186,7 @@ export class ProceduralAnimator {
     const z = Vector3.Cross(y, outward).normalize();
     const zDown = z.y > 0 ? z.scale(-1) : z;
     const x = Vector3.Cross(y, zDown).normalize();
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const world = Matrix.Identity();
     Matrix.FromXYZAxesToRef(x, y, zDown, world);
     const handRot = new Quaternion();
@@ -4225,7 +4226,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -4242,7 +4243,7 @@ export class ProceduralAnimator {
     const z = Vector3.Cross(y, side).normalize();
     const zDown = z.y > 0 ? z.scale(-1) : z;
     const x = Vector3.Cross(y, zDown).normalize();
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const world = Matrix.Identity();
     Matrix.FromXYZAxesToRef(x, y, zDown, world);
     const handRot = new Quaternion();
@@ -4254,7 +4255,7 @@ export class ProceduralAnimator {
     if (!gun.grip) return;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = gun.grip; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     this._offArmTo(gun.grip.getAbsolutePosition().clone(), w);
   }
 
@@ -4284,7 +4285,7 @@ export class ProceduralAnimator {
     this._restHarpoon(gun, w);
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = grip; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     this._offArmTo(grip.getAbsolutePosition().clone(), w, 2);
   }
 
@@ -4303,7 +4304,7 @@ export class ProceduralAnimator {
       return false;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -4317,7 +4318,7 @@ export class ProceduralAnimator {
     const y = fwd.scale(Math.cos(R.dip)).addInPlace(up.scale(-Math.sin(R.dip))).normalize();
     const z = fwd.scale(Math.sin(R.dip)).addInPlace(up.scale(Math.cos(R.dip))).normalize();
     const x = Vector3.Cross(y, z).normalize();
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const world = Matrix.Identity();
     Matrix.FromXYZAxesToRef(x, y, z, world);
     const handRot = new Quaternion();
@@ -4348,7 +4349,7 @@ export class ProceduralAnimator {
     if (w <= 0.01) return;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = grip; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const world = grip.getWorldMatrix();
     const long = grip.getBoundingInfo().boundingBox.extendSize.y * 2;
     const at = (k: number): Vector3 => Vector3.TransformCoordinates(new Vector3(0, long * k, 0), world);
@@ -4402,7 +4403,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -4413,7 +4414,7 @@ export class ProceduralAnimator {
     const seat = lowRest ? GUNSLINGER_REST : PISTOL_AIM;
     // one arm: the fist solved onto the seat off its shoulder, the pistol's barrel (+y) along his front and its grip (+z) down
     const hold = (shoulderJ: TransformNode, elbowJ: TransformNode, handJ: TransformNode, g: { node: Mesh; rest: Quaternion }, kicked: number): void => {
-      shoulderJ.computeWorldMatrix(true);
+      worldNow(shoulderJ);
       const outward = flat(Vector3.TransformNormal(new Vector3(Math.sign(shoulderJ.position.x) || 1, 0, 0), rootM));
       const fist = shoulderJ.getAbsolutePosition().add(outward.scale(seat.out * height))
         .addInPlace(fwd.scale(seat.ahead * height)).addInPlace(new Vector3(0, -seat.drop * height, 0));
@@ -4422,7 +4423,7 @@ export class ProceduralAnimator {
       const z = Vector3.Cross(y, outward).normalize();
       const zDown = z.y > 0 ? z.scale(-1) : z;
       const x = Vector3.Cross(y, zDown).normalize();
-      for (const n of [shoulderJ, elbowJ, handJ]) n.computeWorldMatrix(true);
+      for (const n of [shoulderJ, elbowJ, handJ]) worldNow(n);
       const world = Matrix.Identity();
       Matrix.FromXYZAxesToRef(x, y, zDown, world);
       const handRot = new Quaternion();
@@ -4456,7 +4457,7 @@ export class ProceduralAnimator {
     const w = 1 - Math.min(1, this._limp);
     if (w <= 0.01) return;
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -4498,13 +4499,13 @@ export class ProceduralAnimator {
     const { node, span } = this._pole;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = node; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const length = node.getBoundingInfo().boundingBox.extendSize.y * 2 * node.absoluteScaling.y;
     // Along the shaft's own line (the grip preset sets it off the wrist), measured from where the weapon fist sits on it
     const origin = node.getAbsolutePosition();
     const axis = Vector3.TransformNormal(Vector3.Up(), node.getWorldMatrix()).normalize();
     const fistAt = Vector3.Dot(this._body.rightHand.getAbsolutePosition().subtract(origin), axis);
-    this._body.leftShoulder.computeWorldMatrix(true);
+    worldNow(this._body.leftShoulder);
     const along = Vector3.Dot(this._body.leftShoulder.getAbsolutePosition().subtract(origin), axis);
     const at = Math.max(fistAt + span[0] * length, Math.min(fistAt + span[1] * length, along));
     this._offArmTo(origin.add(axis.scale(at)), w, 2);
@@ -4556,8 +4557,8 @@ export class ProceduralAnimator {
     const w = 1 - Math.min(1, this._limp);
     if (w <= 0.01) return;
     const b = this._body, H = STONE_HUG;
-    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) n.computeWorldMatrix(true);
-    st.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) worldNow(n);
+    worldNow(st);
     const c = st.getBoundingInfo().boundingSphere.centerWorld, R = st.getBoundingInfo().boundingSphere.radiusWorld * 0.82;
     const { fwd, right } = this._heading();
     for (const side of [1, -1]) {
@@ -4598,7 +4599,7 @@ export class ProceduralAnimator {
         holder.rotationQuaternion = null;
         continue;
       }
-      for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder, hand]) n.computeWorldMatrix(true);
+      for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder, hand]) worldNow(n);
       const { fwd } = this._heading();
       const want = new Vector3(fwd.x * FLASK_HANG.ahead, -FLASK_HANG.down, fwd.z * FLASK_HANG.ahead).normalize();
       const along = Vector3.TransformNormal(want, Matrix.Invert(hand.getWorldMatrix())).normalize();
@@ -4632,7 +4633,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body, P = PIKE_LEVEL;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const hip = b.hip.getAbsolutePosition();
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - hip.y);
     const { fwd, right } = this._heading();
@@ -4651,7 +4652,7 @@ export class ProceduralAnimator {
     this._offArmTo(fist.add(dir.scale(P.offAhead * u)), w, 2);
     // the shaft along that line through the fist, the fist .fistAt of its length up from the butt
     const hand = (shaft.parent as TransformNode) ?? b.rightHand;
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) worldNow(n);
     const along = Vector3.TransformNormal(dir, Matrix.Invert(hand.getWorldMatrix())).normalize();
     const turn = Quaternion.FromUnitVectorsToRef(Vector3.Up(), along, new Quaternion());
     shaft.rotationQuaternion = turn;
@@ -4691,7 +4692,7 @@ export class ProceduralAnimator {
     // [S] 483: Devout's long warm-up becomes a level charging punch, with the
     // opposite luminous fist held at the chest rather than a mace overhead.
     b.torso.rotation.x += (this._devoutGauntlets() ? 0.28 : J.lean) * Math.max(0, ext) * w;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const hip = b.hip.getAbsolutePosition();
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - hip.y);
     const { fwd, right } = this._heading();
@@ -4720,7 +4721,7 @@ export class ProceduralAnimator {
     const ease = (x: number) => x * x * (3 - 2 * x);
     const ext = p < J.cockAt ? 0 : p < J.drivenAt ? ease((p - J.cockAt) / (J.drivenAt - J.cockAt)) : p < J.heldTo ? 1 : 1 - ease((p - J.heldTo) / (1 - J.heldTo));
     b.torso.rotation.x += J.lean * ext * w;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - b.hip.getAbsolutePosition().y);
     const { fwd, right } = this._heading();
     const up = new Vector3(0, 1, 0);
@@ -4752,7 +4753,7 @@ export class ProceduralAnimator {
     const wound = p < J.cockAt ? ease(p / J.cockAt) : 1;
     // the trunk turns with the cut: wound toward the cutting side, then round past the middle
     b.torso.rotation.y += this._slashSide * J.twist * (wound * (1 - ext) - ext) * w;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - b.hip.getAbsolutePosition().y);
     const { fwd, right } = this._heading();
     const up = new Vector3(0, 1, 0);
@@ -4793,7 +4794,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body, B = BEARER_HOLD;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const hip = b.hip.getAbsolutePosition();
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - hip.y);
     const { fwd, right } = this._heading();
@@ -4803,7 +4804,7 @@ export class ProceduralAnimator {
     this._offArmTo(new Vector3(line.x, hip.y + B.low * u, line.z), w, 2);
     // the pole plumb in the world, its +x (the cloth's side) to his weapon side, turned into the fist's frame
     const hand = (P.pole.parent as TransformNode) ?? b.rightHand;
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) worldNow(n);
     const up = Vector3.Up();
     const z = Vector3.Cross(right, up).normalize();
     const world = Matrix.Identity();
@@ -4849,7 +4850,7 @@ export class ProceduralAnimator {
     }
     const b = this._body, H = BLOWGUN_HOLD;
     const hand = (tube.parent as TransformNode) ?? b.rightHand;
-    for (const n of [b.root, b.hip, b.torso, b.neck, b.headMesh, hand]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.neck, b.headMesh, hand]) worldNow(n);
     const box = b.headMesh.getBoundingInfo().boundingBox;
     const mouth = Vector3.TransformCoordinates(box.center.add(new Vector3(0, -box.extendSize.y * H.mouthDrop, box.extendSize.z * H.mouthAhead)), b.headMesh.getWorldMatrix());
     const { fwd, right } = this._heading();
@@ -4860,7 +4861,7 @@ export class ProceduralAnimator {
     this._armTo(b.rightShoulder, b.rightElbow, b.rightHand, mouth.add(dir.scale(H.near * len)), w, 2);
     this._offArmTo(mouth.add(dir.scale(H.far * len)), w, 2);
     // the tube along that line, its butt at the mouth: the weapon fist .near of its length up from the butt
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) worldNow(n);
     const along = Vector3.TransformNormal(dir, Matrix.Invert(hand.getWorldMatrix())).normalize();
     const turn = Quaternion.FromUnitVectorsToRef(Vector3.Up(), along, new Quaternion());
     tube.rotationQuaternion = turn;
@@ -4893,7 +4894,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body, D = DORY_CARRY;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const hip = b.hip.getAbsolutePosition();
     const u = Math.max(0.05, b.rightShoulder.getAbsolutePosition().y - hip.y);
     const { fwd, right } = this._heading();
@@ -4918,7 +4919,7 @@ export class ProceduralAnimator {
     }
     this._armTo(b.rightShoulder, b.rightElbow, b.rightHand, fist, w, 2);
     const hand = (shaft.parent as TransformNode) ?? b.rightHand;
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand, hand]) worldNow(n);
     const along = Vector3.TransformNormal(dir, Matrix.Invert(hand.getWorldMatrix())).normalize();
     const turn = Quaternion.FromUnitVectorsToRef(Vector3.Up(), along, new Quaternion());
     shaft.rotationQuaternion = turn;
@@ -4952,8 +4953,8 @@ export class ProceduralAnimator {
     const m = this._glue;
     if (!m || m.isDisposed() || this.walkStyle === "quadruped" || this._state === AnimState.Dead) return;
     const b = this._body, G = GLUE_GRIP;
-    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) n.computeWorldMatrix(true);
-    m.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) worldNow(n);
+    worldNow(m);
     const box = m.getBoundingInfo().boundingBox, c = box.centerWorld, e = box.extendSizeWorld;
     const toMe = b.torso.getAbsolutePosition().subtract(c);
     toMe.y = 0;
@@ -4979,10 +4980,10 @@ export class ProceduralAnimator {
     const w = 1 - Math.min(1, this._limp);
     if (w <= 0.01) return;
     const b = this._body, H = RCB_HOLD;
-    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.leftShoulder, b.rightShoulder]) worldNow(n);
     // [R] 516 the torso mesh's world box is refreshed only by a render: read stale, the grip trailed him by every metre walked since (probe 516:
     // the fist .07 m further behind him each tick of a multi-tick replay, .4 m at the windup)
-    b.torsoMesh.computeWorldMatrix(true);
+    worldNow(b.torsoMesh);
     const tb = b.torsoMesh.getBoundingInfo().boundingBox;
     const { fwd, right } = this._heading();
     const depth = tb.extendSize.z * Math.abs(b.torsoMesh.absoluteScaling.z);
@@ -5002,7 +5003,7 @@ export class ProceduralAnimator {
     const grip = chest.add(fwd.scale(depth + P.ahead)).addInPlace(right.scale(P.across)).addInPlace(new Vector3(0, -P.drop, 0));
     this._armTo(b.rightShoulder, b.rightElbow, b.rightHand, grip, w, 2);
     // lay the crossbow along the line, the fist where it held the stock: +z (the butt) opposite the line, +y up
-    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const hand = b.rightHand.getWorldMatrix();
     const handScale = new Vector3(), handRot = new Quaternion(), handPos = new Vector3();
     hand.decompose(handScale, handRot, handPos);
@@ -5019,7 +5020,7 @@ export class ProceduralAnimator {
     const have = bow.rotationQuaternion ?? Quaternion.FromEulerAngles(bow.rotation.x, bow.rotation.y, bow.rotation.z);
     bow.rotationQuaternion = Quaternion.Slerp(have, lr, w);
     bow.position = Vector3.Lerp(this._rcbRest, lp, w);
-    bow.computeWorldMatrix(true);
+    worldNow(bow);
     const mag = bow.getChildren().find((c) => c.name === "rcbMagazine") as TransformNode | undefined;
     if (!mag) return;
     const under = new Vector3(0, -mag.position.y * H.under, mag.position.z);
@@ -5035,7 +5036,7 @@ export class ProceduralAnimator {
   private _armTo(shoulderJoint: TransformNode, elbowJoint: TransformNode, handJoint: TransformNode, grip: Vector3, w: number, settle = 0): void {
     // Into the off shoulder's frame: its parent's (the torso's) space, where the joint rotations act
     const frame = shoulderJoint.parent as TransformNode;
-    frame.computeWorldMatrix(true);
+    worldNow(frame);
     const target = Vector3.TransformCoordinates(grip, frame.getWorldMatrix().clone().invert());
     const shoulder = shoulderJoint.position;
     const upper = elbowJoint.position.length();
@@ -5066,7 +5067,7 @@ export class ProceduralAnimator {
     // Settled: the solved arm can leave the hand some way round off the point (~20 deg on a pole held across him), so the whole arm is swung about the
     // shoulder from where the hand landed onto the point, `settle` times; the fold already set the reach
     for (let i = 0; i < settle; i++) {
-      for (const n of [frame, shoulderJoint, elbowJoint, handJoint]) n.computeWorldMatrix(true);
+      for (const n of [frame, shoulderJoint, elbowJoint, handJoint]) worldNow(n);
       const s = shoulderJoint.getAbsolutePosition();
       const landed = handJoint.getAbsolutePosition().subtract(s).normalize();
       const aim = grip.subtract(s).normalize();
@@ -5105,7 +5106,7 @@ export class ProceduralAnimator {
       return;
     }
     const hand = this._body.rightHand;
-    hand.computeWorldMatrix(true);
+    worldNow(hand);
     // Shoving with no man handed to him he still brings it to his hold, and standing in a wall he holds it there from the moment he is slotted.
     const level = Math.max(this._spearLevel, Math.min(1, this._shove * 1.5), this._wallHold);
     const root = this._body.root;
@@ -5992,21 +5993,21 @@ export class ProceduralAnimator {
     const hand = b.rightHand;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const yaw = Quaternion.RotationYawPitchRoll(b.root.rotation.y, 0, 0);
     const side = Math.sign(b.rightShoulder.position.x) || 1;
     const C = FORK_HOLD;
     if (carryW > 0.001) {
       // the weapon fist onto its seat before the hip, in his own frame
-      b.hip.computeWorldMatrix(true);
+      worldNow(b.hip);
       const hipAt = b.hip.getAbsolutePosition();
       const tall = Math.max(0.2, hipAt.y - b.root.getAbsolutePosition().y);
       const seat = hipAt.add(new Vector3(side * C.out, C.drop, C.ahead).scale(tall).rotateByQuaternionToRef(yaw, new Vector3()));
       this._armTo(b.rightShoulder, b.rightElbow, hand, seat, carryW, 2);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
     }
     // the carry's chord in the world: the solved fist to the head seat at hip height past the off hip
-    b.hip.computeWorldMatrix(true);
+    worldNow(b.hip);
     const hipNow = b.hip.getAbsolutePosition();
     const tallNow = Math.max(0.2, hipNow.y - b.root.getAbsolutePosition().y);
     const headSeat = hipNow.add(new Vector3(-side * C.across, C.up, C.forward).scale(C.reach * tallNow).rotateByQuaternionToRef(yaw, new Vector3()));
@@ -6051,16 +6052,16 @@ export class ProceduralAnimator {
     const hand = b.rightHand;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const yaw = Quaternion.RotationYawPitchRoll(b.root.rotation.y, 0, 0);
     const side = Math.sign(b.rightShoulder.position.x) || 1;
     const C = BANJO_HOLD;
-    b.hip.computeWorldMatrix(true);
+    worldNow(b.hip);
     const hipAt = b.hip.getAbsolutePosition();
     const tall = Math.max(0.2, hipAt.y - b.root.getAbsolutePosition().y);
     const seat = hipAt.add(new Vector3(side * C.out, C.up, C.ahead).scale(tall).rotateByQuaternionToRef(yaw, new Vector3()));
     this._armTo(b.rightShoulder, b.rightElbow, hand, seat, w, 2);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     // the neck up across his chest, the pot's face (the prop's +z) out before him
     const neckDir = new Vector3(-side * C.across, C.rise, C.forward).normalize().rotateByQuaternionToRef(yaw, new Vector3());
     const face = new Vector3(0, 0, 1).rotateByQuaternionToRef(yaw, new Vector3());
@@ -6339,7 +6340,7 @@ export class ProceduralAnimator {
     const lunging = this._state === AnimState.Attacking && this._attackMotion === "blade_slash";
     const lift = lunging ? this._rapierLift : RAPIER_POINT.guard;
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.rightElbow, b.rightHand]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.rightElbow, b.rightHand]) worldNow(n);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1);
@@ -6448,7 +6449,7 @@ export class ProceduralAnimator {
   /** Stands a stone axe up in the world at the side of `shoulder` (see OFF_AXE), its grip kept in `hand`'s fist, `w` of the way from its rest. */
   private _standAxe(r: { node: TransformNode; rest: Quaternion; grip: Vector3 }, shoulder: TransformNode, elbow: TransformNode, handNode: TransformNode, w: number, face: readonly [number, number] = OFF_AXE.face): void {
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, shoulder, elbow, handNode]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, shoulder, elbow, handNode]) worldNow(n);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1);
@@ -6495,7 +6496,7 @@ export class ProceduralAnimator {
       return;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.neck]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.neck]) worldNow(n);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1);
@@ -6511,13 +6512,13 @@ export class ProceduralAnimator {
     // Square to his heading, upright, its mossy face out to the front (the battens on its back toward him)
     const world = Quaternion.FromLookDirectionLH(fwd.scale(-1), Vector3.Up());
     // The board's middle from the hole: the hole sits up its own height's share above the middle (read off its planks' extent in its own frame)
-    shield.computeWorldMatrix(true);
+    worldNow(shield);
     const sc = shield.absoluteScaling;
     const holeUp = (this._slabHoleUp ??= (shield.metadata as { holeUp?: number } | null)?.holeUp ?? this._slabHole(shield));
     const middle = hole.subtract(new Vector3(0, holeUp * sc.y, 0));
     // His fist to the back of the board, then the board on it: the arm runs straight, so it is aimed down steeply enough that its whole length ends
     // .grip behind the board, under the middle and in toward it, never through the planks
-    b.leftShoulder.computeWorldMatrix(true);
+    worldNow(b.leftShoulder);
     const sh = b.leftShoulder.getAbsolutePosition();
     const arm = (b.leftElbow.position.length() + b.leftHand.position.length()) * b.leftShoulder.absoluteScaling.y;
     const ahead = Math.max(0, Vector3.Dot(middle.subtract(sh), fwd) - SLAB_FRONT.grip * stature);
@@ -6527,7 +6528,7 @@ export class ProceduralAnimator {
     const drop = Math.sqrt(Math.max(0, arm * arm - ahead * ahead - lat.lengthSquared()));
     this._gripBoard(sh.add(fwd.scale(ahead)).addInPlace(lat).addInPlace(new Vector3(0, -drop, 0)), w);
     const hand = b.leftHand;
-    hand.computeWorldMatrix(true);
+    worldNow(hand);
     const square = Quaternion.Inverse(hand.absoluteRotationQuaternion).multiply(world);
     const strapped = Vector3.TransformCoordinates(rest, hand.getWorldMatrix());
     // (the strapped attitude stays in the Euler rotation, which the quaternion overrides)
@@ -6710,7 +6711,7 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1);
@@ -6834,10 +6835,10 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const marks: TransformNode[] = [];
     for (let n: TransformNode | null = mark; n; n = n.parent as TransformNode | null) marks.unshift(n);
-    for (const n of marks) n.computeWorldMatrix(true);
+    for (const n of marks) worldNow(n);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) return this._chopAim;
@@ -6850,10 +6851,10 @@ export class ProceduralAnimator {
     if (ahead < 0.05) return this._chopAim;
     const theta = Math.max(CHOP_ONTO.min, Math.min(CHOP_ONTO.max, Math.atan2(ahead, onto.y)));
     // the axe head's distance from the fist along the shaft, read off the shaft as it rests in the fist
-    h.node.computeWorldMatrix(true);
+    worldNow(h.node);
     const axe = h.node.getChildren().find((c): c is Mesh => c.name === "haxe");
     if (!axe) return { theta, slide: 0 };
-    axe.computeWorldMatrix(true);
+    worldNow(axe);
     const axis = Vector3.TransformNormal(Vector3.Up(), h.node.getWorldMatrix()).normalize();
     const reach = Vector3.Dot(axe.getAbsolutePosition().subtract(fist), axis);
     const slide = Math.max(0, Math.min(reach * CHOP_ONTO.slide, reach - Math.hypot(ahead, onto.y)));
@@ -6870,9 +6871,9 @@ export class ProceduralAnimator {
       return;
     }
     const hand = this._body.rightHand;
-    hand.computeWorldMatrix(true);
+    worldNow(hand);
     h.node.position.copyFrom(rest);
-    h.node.computeWorldMatrix(true);
+    worldNow(h.node);
     const axis = Vector3.TransformNormal(Vector3.Up(), h.node.getWorldMatrix()).normalize();
     const local = Vector3.TransformNormal(axis.scale(-by), hand.getWorldMatrix().clone().invert());
     h.node.position.addInPlace(local);
@@ -7072,8 +7073,8 @@ export class ProceduralAnimator {
     if (this._iceNock?.stave.getChildren().some((n) => n.name === "artemisDrawString") && this._bowStringDraw > 0.01) {
       const chain: TransformNode[] = [];
       for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-      for (const n of chain) n.computeWorldMatrix(true);
-      b.neck.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
+      worldNow(b.neck);
       const grip = b.rightHand.getAbsolutePosition(), neck = b.neck.getAbsolutePosition();
       const toward = new Vector3(neck.x - grip.x, 0, neck.z - grip.z);
       const seat = grip.add(toward.scale(ARTEMIS_NOCK.back)).addInPlace(new Vector3(0, ARTEMIS_NOCK.lift * toward.length(), 0));
@@ -7123,7 +7124,7 @@ export class ProceduralAnimator {
       reach = M.reach * Math.max(0, turn) / M.through;
     }
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -7135,7 +7136,7 @@ export class ProceduralAnimator {
     this._armTo(b.rightShoulder, b.rightElbow, b.rightHand, fist, w, 2);
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     // the swing plane is tipped: cocked, the far end rides up over his off shoulder (.raise); through, it comes down toward the target (.dip)
     const lift = turn < 0 ? (-turn / MONK_SWING.back) * MONK_SWING.raise : -(turn / MONK_SWING.through) * MONK_SWING.dip;
     const axis = outward.scale(-Math.cos(turn)).addInPlace(fwd.scale(Math.sin(turn))).addInPlace(new Vector3(0, R.tilt + lift, 0)).normalize();
@@ -7176,7 +7177,7 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -7205,8 +7206,8 @@ export class ProceduralAnimator {
     N.stave.position.copyFrom(this._iceRestAt);
     const grip = N.stave.getChildren().find((c): c is Mesh => c instanceof Mesh && c.name === "bowGrip");
     if (grip) {
-      N.stave.computeWorldMatrix(true);
-      grip.computeWorldMatrix(true);
+      worldNow(N.stave);
+      worldNow(grip);
       const miss = b.rightHand.getAbsolutePosition().subtract(grip.getAbsolutePosition()).scale(w);
       const toParent = (N.stave.parent as TransformNode).getWorldMatrix().clone().invert();
       N.stave.position.addInPlace(Vector3.TransformNormal(miss, toParent));
@@ -7246,7 +7247,7 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.leftHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), b.root.getWorldMatrix());
     fwd.y = 0;
     if (fwd.lengthSquared() < 1e-6) fwd.set(0, 0, 1);
@@ -7265,7 +7266,7 @@ export class ProceduralAnimator {
     const height = b.metrics.overallHeight * b.root.scaling.y;
     const shift = fwd.scale(NORSE_BOARD.ahead * height).addInPlace(new Vector3(0, -NORSE_BOARD.drop * height, 0));
     // .inward of the board's sideways offset from his trunk taken back, so it covers his front and not only his off flank
-    B.board.computeWorldMatrix(true);
+    worldNow(B.board);
     const side = b.torso.getAbsolutePosition().subtract(B.board.getAbsolutePosition());
     side.y = 0;
     side.subtractInPlace(fwd.scale(Vector3.Dot(side, fwd)));
@@ -7308,7 +7309,7 @@ export class ProceduralAnimator {
       for (const q of Q) { q.blade.rotationQuaternion = null; q.blade.position.copyFrom(q.at); }
       return;
     }
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -7322,7 +7323,7 @@ export class ProceduralAnimator {
       this._armTo(shoulderJ, elbowJ, handJ, fist, w, 2);
       const chain: TransformNode[] = [];
       for (let n: TransformNode | null = handJ; n; n = n.parent as TransformNode | null) chain.unshift(n);
-      for (const n of chain) n.computeWorldMatrix(true);
+      for (const n of chain) worldNow(n);
       const axis = Vector3.Up().scale(Math.cos(G.cross)).addInPlace(outward.scale(-Math.sin(G.cross))).addInPlace(fwd.scale(Math.sin(G.lean))).normalize();
       const z = fwd.subtract(axis.scale(Vector3.Dot(fwd, axis))).normalize();
       const x = Vector3.Cross(axis, z).normalize();
@@ -7335,8 +7336,8 @@ export class ProceduralAnimator {
       const rest = Quaternion.FromEulerAngles(q.blade.rotation.x, q.blade.rotation.y, q.blade.rotation.z);
       q.blade.rotationQuaternion = Quaternion.Slerp(rest, Quaternion.FromRotationMatrix(world.multiply(hand.transpose())), w);
       q.blade.position.copyFrom(q.at);
-      q.blade.computeWorldMatrix(true);
-      q.grip.computeWorldMatrix(true);
+      worldNow(q.blade);
+      worldNow(q.grip);
       const miss = handJ.getAbsolutePosition().subtract(q.grip.getAbsolutePosition()).scale(w);
       q.blade.position.addInPlace(Vector3.TransformNormal(miss, handJ.getWorldMatrix().clone().invert()));
     }
@@ -7364,7 +7365,7 @@ export class ProceduralAnimator {
     // the blade grip-up behind his back in the overhead chop - TABS: the blade raised high over the head, then cut down into the target)
     const w = st === AnimState.Idle || st === AnimState.Walking ? this._katanaW : 0;
     const b = this._body;
-    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) n.computeWorldMatrix(true);
+    for (const n of [b.root, b.hip, b.torso, b.rightShoulder, b.leftShoulder]) worldNow(n);
     const rootM = b.root.getWorldMatrix();
     const flat = (v: Vector3): Vector3 => { v.y = 0; return v.lengthSquared() < 1e-6 ? v.set(0, 0, 1) : v.normalize(); };
     const fwd = flat(Vector3.TransformNormal(new Vector3(0, 0, 1), rootM));
@@ -7377,8 +7378,8 @@ export class ProceduralAnimator {
     }
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.rightHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
-    b.rightElbow.computeWorldMatrix(true);
+    for (const n of chain) worldNow(n);
+    worldNow(b.rightElbow);
     // at rest the blade's +y straight up, leant .lean toward his front; its flat (+z) facing his side, so the edge leads and the slim steel profile
     // shows to the front ([S] 415, critic 414 b.2: flat-on it read as a broad dark bar). In the swing, along the forearm (elbow to fist)
     const up = Vector3.Up().scale(Math.cos(R.lean)).addInPlace(fwd.scale(Math.sin(R.lean)));
@@ -7403,8 +7404,8 @@ export class ProceduralAnimator {
     const rest = Quaternion.FromEulerAngles(K.blade.rotation.x, K.blade.rotation.y, K.blade.rotation.z);
     K.blade.rotationQuaternion = Quaternion.Slerp(rest, local, held);
     K.blade.position.copyFrom(K.at);
-    K.blade.computeWorldMatrix(true);
-    K.grip.computeWorldMatrix(true);
+    worldNow(K.blade);
+    worldNow(K.grip);
     const gripAt = K.grip.getAbsolutePosition();
     const miss = b.rightHand.getAbsolutePosition().subtract(gripAt).scale(held);
     K.blade.position.addInPlace(Vector3.TransformNormal(miss, b.rightHand.getWorldMatrix().clone().invert()));
@@ -7432,8 +7433,8 @@ export class ProceduralAnimator {
     const b = this._body;
     const chain: TransformNode[] = [];
     for (let n: TransformNode | null = b.leftHand; n; n = n.parent as TransformNode | null) chain.unshift(n);
-    for (const n of chain) n.computeWorldMatrix(true);
-    const inv = N.stave.computeWorldMatrix(true).clone().invert();
+    for (const n of chain) worldNow(n);
+    const inv = worldNow(N.stave).clone().invert();
     const artemis = N.stave.getChildren().some(m => m.name === "artemisDrawString");
     const palm = artemis ? b.leftHand.getChildMeshes(true).find(mesh => mesh.name.endsWith("_lHandM")) : undefined;
     palm?.computeWorldMatrix(true);

@@ -2290,23 +2290,27 @@ export class RuntimeUnit {
   }
 
   private _applyVisualPresentation(now: number): void {
-    const activeStates = new Set<VisualStateTag>();
-    activeStates.add(this._isMoving ? "moving" : "idle");
     const isAttacking = this.animator.state === AnimState.Attacking;
-    if (isAttacking) activeStates.add("attacking");
-    if (isAttacking || this._spinning) activeStates.add("ability-active");
-
-    const activeKeys = new Set<string>();
-    for (const state of activeStates) {
-      for (const key of this.visualConfig.stateVariants?.[state] ?? []) {
-        activeKeys.add(key);
+    // A type with state variants shows the props keyed to his states; without (most types) every keyed prop is hidden, with no sets made a step
+    const variants = this.visualConfig.stateVariants;
+    let activeKeys: Set<string> | null = null;
+    if (variants) {
+      const activeStates = new Set<VisualStateTag>();
+      activeStates.add(this._isMoving ? "moving" : "idle");
+      if (isAttacking) activeStates.add("attacking");
+      if (isAttacking || this._spinning) activeStates.add("ability-active");
+      activeKeys = new Set<string>();
+      for (const state of activeStates) {
+        for (const key of variants[state] ?? []) {
+          activeKeys.add(key);
+        }
       }
     }
 
     for (const mesh of this.propMeshes) {
       const key = mesh.metadata?.visualKey as string | undefined;
       if (!key) continue;
-      mesh.isVisible = activeKeys.has(key);
+      mesh.isVisible = activeKeys?.has(key) ?? false;
     }
 
     this._applyPoseOverlay(isAttacking);

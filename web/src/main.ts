@@ -172,7 +172,8 @@ const unitMirror = mirrorRole ? new UnitMirror() : null;
 /** Page: writes the worker's latest frame onto the units, if one came */
 let mirrorApply: (() => void) | null = null;
 // ?headless=1 (a spike toward a battle off the main thread): the whole game on an engine that draws nothing, to see that the battle is the same battle
-const engine = new URLSearchParams(location.search).get("headless") === "1"
+const headless = new URLSearchParams(location.search).get("headless") === "1";
+const engine = headless
   ? new NullEngine({ renderWidth: 1280, renderHeight: 720, textureSize: 512, deterministicLockstep: false, lockstepMaxSteps: 4 }) as unknown as Engine
   : new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
 const BASE_SCALE = engine.getHardwareScalingLevel();
@@ -1538,6 +1539,9 @@ function stopBattle(): void {
 
 function enterSimulation(): void {
   unitMirror?.register(placedUnits);
+  // Each type's shapes fitted now, not in the battle's first steps (a fit is a throwaway build, ~0.5 s for a big mixed army, and left to the
+  // first step that asked it was a hitch as the battle opened). A fit takes its own random and no ids, so the battle is the same battle.
+  if (partHits.enabled || ragdolls.enabled) for (const unit of placedUnits) { unitFit(unitFactory, unit); if (ragdolls.living) unitFit(unitFactory, unit, true); }
   simulation.beginSimulation(worldTimeSeconds);
   stateMachine.setState(GameState.Simulation);
   sfx.resetBattle(simulation);
@@ -2299,7 +2303,8 @@ function advanceSimulationTime(ms: number): void {
   // swiftshader cost); renderWhenReady restores the full size before the shot
   const setup = (window as any).__setupScale as number | undefined;
   if (setup && engine.getHardwareScalingLevel() !== setup) engine.setHardwareScalingLevel(setup);
-  scene.render();
+  // Headless there is no one to show it to: a frame here was 40% of a headless battle's time (drawing between steps leaves the battle as it is)
+  if (!headless) scene.render();
 }
 
 function findScenarioRootRuntime(unitId: string): RuntimeUnit | null {
