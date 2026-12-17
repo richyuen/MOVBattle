@@ -408,7 +408,9 @@ export class ProjectileSystem {
   deflectAt(unit: RuntimeUnit, within: number, reach = Infinity): { at: Vector3; dir: Vector3 } | null {
     for (let i = 0; i < this._active.length; i++) {
       const p = this._active[i];
-      if (p.target !== unit || p.loose || p.elapsed < 0 || p.drunk || p.snake) continue;
+      // the Barrel Roller's barrel rolls along the ground, and Ullr's axe bursts into ice: no blade cuts either out of the air (kit work, December 2026;
+      // a cut axe never burst, so Ullr did nothing to samurai)
+      if (p.target !== unit || p.loose || p.elapsed < 0 || p.drunk || p.snake || p.shape === "barrel" || p.iceBurst) continue;
       if (p.flightTime - p.elapsed > within) continue;
       const at = p.mesh.position.clone(); // the root is unparented: its live position, not the world matrix of the last render
       if (Math.hypot(at.x - unit.position.x, at.z - unit.position.z) > reach) continue;

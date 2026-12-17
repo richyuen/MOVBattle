@@ -235,7 +235,7 @@ const tribal = makeFaction(FactionId.Tribal, "tribal", [
 ]);
 
 const farmer = makeFaction(FactionId.Farmer, "farmer", [
-  ["halfling", "Halfling", 50, "tiny_melee", { weaponHint: "frying_pan", size: "tiny", healthMultiplier: 3.46, damageMultiplier: 0.17, cooldownMultiplier: 1.5 }],
+  ["halfling", "Halfling", 50, "tiny_melee", { weaponHint: "frying_pan", size: "tiny", healthMultiplier: 1.29, damageMultiplier: 0.371, cooldownMultiplier: 1.5 }],
   ["farmer", "Farmer", 80, "polearm_melee", { weaponHint: "pitchfork", hatHint: "straw_hat", healthMultiplier: 0.6, damageMultiplier: 0.42 }],
   ["hay_baler", "Hay Baler", 140, "shield_melee", { weaponHint: "hay_bale", hatHint: "straw_hat", size: "large", healthMultiplier: 0.34, damageMultiplier: 0.37, cooldownMultiplier: 0.29 }],
   ["potion_seller", "Potion Seller", 340, "thrower", { weaponHint: "potion", projectileHint: "bomb", healthMultiplier: 0.25, damageMultiplier: 0.04, cooldownMultiplier: 1.59 }],
@@ -280,7 +280,7 @@ const dynasty = makeFaction(FactionId.Dynasty, "dynasty", [
   ["monk", "Monk", 250, "light_melee", { cooldownMultiplier: 0.6, damageMultiplier: 0.215, healthMultiplier: 2.34, moveSpeedOverride: 4.7, specialHint: "monk" }],
   ["ninja", "Ninja", 500, "rapid_ranged", { cooldownMultiplier: 0.36, damageMultiplier: 0.652, healthMultiplier: 0.859, abilities: ["teleport", "rapid_fire"], projectileHint: "shuriken", hatHint: "ninja_mask" }],
   ["dragon", "Dragon", 1000, "special_magic", { healthMultiplier: 1.59, abilities: ["fire_dot"], projectileHint: "fireball", specialHint: "dragon" }],
-  ["hwacha", "Hwacha", 1500, "artillery", { damageMultiplier: 0.58, healthMultiplier: 0.37, abilities: ["volley_fire"], projectileHint: "rocket_arrow", specialHint: "hwacha", size: "large", visualPreset: "iconic_hwacha", behaviorPreset: "iconic_hwacha", volleyCount: 14, cooldownMultiplier: 1.17, compositionParts: [{ relation: "crew", label: "rocketeer" }, { relation: "crew", label: "loader" }] }],
+  ["hwacha", "Hwacha", 1500, "artillery", { damageMultiplier: 1.16, healthMultiplier: 0.739, abilities: ["volley_fire"], projectileHint: "rocket_arrow", specialHint: "hwacha", size: "large", visualPreset: "iconic_hwacha", behaviorPreset: "iconic_hwacha", volleyCount: 14, cooldownMultiplier: 1.17, compositionParts: [{ relation: "crew", label: "rocketeer" }, { relation: "crew", label: "loader" }] }],
   // [S] 417 Monkey King Jump (card: "jump up a certain height when a Unit is in a reasonable distance"; audit 411 c.1): the Super Jump leap onto the man
   ["monkey_king", "Monkey King", 2000, "boss_melee", { damageMultiplier: 0.11, healthMultiplier: 0.117, abilities: ["clone", "jump_charge"], weaponHint: "bo_staff", visualPreset: "iconic_monkey_king", behaviorPreset: "iconic_monkey_king", summonCount: 2, maxActiveSummons: 4, summonLifetimeSeconds: 6.5, cooldownMultiplier: 0.18 }],
 ]);
@@ -311,7 +311,7 @@ const spooky = makeFaction(FactionId.Spooky, "spooky", [
   ["candlehead", "Candlehead", 200, "special_magic", { abilities: ["fire_dot"], weaponHint: "torch", projectileHint: "spirit_fire", healthMultiplier: 0.24, damageMultiplier: 0.19, cooldownMultiplier: 0.61 }],
   ["vampire", "Vampire", 200, "flying_melee", { abilities: ["flying_hover", "leap_attack"], weaponHint: "dagger", healthMultiplier: 1.31, cooldownMultiplier: 1.39 }],
   ["pumpkin_catapult", "Pumpkin Catapult", 1000, "artillery", { specialHint: "catapult", projectileHint: "pumpkin", size: "large", healthMultiplier: 0.79, damageMultiplier: 0.22, cooldownMultiplier: 1.67 }],
-  ["swordcaster", "Swordcaster", 1000, "special_magic", { weaponHint: "sword", projectileHint: "sword", healthMultiplier: 0.21, damageMultiplier: 0.12 }],
+  ["swordcaster", "Swordcaster", 1000, "special_magic", { weaponHint: "sword", projectileHint: "sword", healthMultiplier: 0.437, damageMultiplier: 0.729 }],
   ["reaper", "Reaper", 2500, "boss_melee", { abilities: ["push_force", "fear"], weaponHint: "scythe", size: "giant", visualPreset: "iconic_reaper", behaviorPreset: "iconic_reaper", controlStrength: 1.75, healthMultiplier: 0.082, damageMultiplier: 0.333, cooldownMultiplier: 0.54 }],
 ]);
 
@@ -331,7 +331,7 @@ const legacy = makeFaction(FactionId.Legacy, "legacy", [
   ["poacher", "Poacher", 120, "archer", { weaponHint: "bow", projectileHint: "small_arrow", healthMultiplier: 0.5, damageMultiplier: 0.66 }],
   ["blowdarter", "Blowdarter", 220, "rapid_ranged", { abilities: ["poison", "rapid_fire"], weaponHint: "staff", projectileHint: "blowdart", healthMultiplier: 0.64, damageMultiplier: 0.15, cooldownMultiplier: 0.82 }],
   ["pike", "Pike", 300, "polearm_melee", { weaponHint: "spear", engageRangeOverride: 3.1, healthMultiplier: 0.387, damageMultiplier: 2.25 }],
-  ["barrel_roller", "Barrel Roller", 350, "thrower", { weaponHint: "bomb", projectileHint: "barrel", engageRangeOverride: 1.6, size: "large", healthMultiplier: 0.11, damageMultiplier: 0.12, cooldownMultiplier: 0.34 }],
+  ["barrel_roller", "Barrel Roller", 350, "thrower", { weaponHint: "bomb", projectileHint: "barrel", engageRangeOverride: 1.6, size: "large", healthMultiplier: 0.271, damageMultiplier: 3.7, cooldownMultiplier: 0.34 }],
   ["boxer", "Boxer", 450, "tiny_melee", { size: "tiny", healthMultiplier: 3.9, cooldownMultiplier: 0.6, damageMultiplier: 2.85 }],
   ["flag_bearer", "Flag Bearer", 110, "polearm_melee", { weaponHint: "staff", healthMultiplier: 0.641, damageMultiplier: 0.63, cooldownMultiplier: 2.31 }],
   ["pharaoh", "Pharaoh", 750, "special_magic", { abilities: ["fear"], hatHint: "pharaoh", weaponHint: "staff", healthMultiplier: 0.148, damageMultiplier: 0.872, cooldownMultiplier: 0.56 }],
@@ -360,7 +360,7 @@ const evil = makeFaction(FactionId.Evil, "evil", [
   ["shadow_walker", "Shadow Walker", 200, "light_melee", { abilities: ["teleport"], weaponHint: "dagger", healthMultiplier: 1.95, damageMultiplier: 1.23, cooldownMultiplier: 1.5 }],
   ["exiled_sentinel", "Exiled Sentinel", 300, "shield_melee", { shieldHint: "tower", weaponHint: "sword", healthMultiplier: 1.86, damageMultiplier: 0.38, cooldownMultiplier: 0.77 }],
   // [S] 493 (c.1, card range 4.5): close in to spray claw fire (simulationSystem MECHANIC_FIRE), not lob bombs from 6 m
-  ["mad_mechanic", "Mad Mechanic", 500, "thrower", { weaponHint: "hammer", projectileHint: "bomb", engageRangeOverride: 4.5,healthMultiplier: 0.7, damageMultiplier: 0.01, cooldownMultiplier: 0.45 }],
+  ["mad_mechanic", "Mad Mechanic", 500, "thrower", { weaponHint: "hammer", projectileHint: "bomb", engageRangeOverride: 4.5,healthMultiplier: 0.286, damageMultiplier: 0.163, cooldownMultiplier: 0.45 }],
   // [S] 493 (c.1, card Weapons "Void Cultist Mace": Bludgeon - Melee, range 2, cooldown 2 s): he walks in and clubs with the spiked mace
   // (heavy_melee, mace), not a caster firing spears from 7.8 m; the summon (c.2) stays for now
   // [S] 494 (c.2): no summon; his Sword Implosion pulls the enemies round him into one point (simulationSystem CULTIST_IMPLOSION)
@@ -392,13 +392,13 @@ const custom = makeFaction(FactionId.Custom, "custom", [
 const secret = makeFaction(FactionId.Secret, "secret", [
   ["ballooner", "Ballooner", 120, "flying_melee", { abilities: ["flying_hover", "pull_hook"], specialHint: "balloon", visualPreset: "secret_ballooner", behaviorPreset: "secret_balloon_lift", controlStrength: 1.3, statusDurationSeconds: 2.2, damageMultiplier: 0.106, cooldownMultiplier: 0.56, healthMultiplier: 2.66 }],
   // [S] 503 (c.1) he walks in to his pole's reach (card range 3) and smacks with the bomb (simulationSystem BOMB_SMACK)
-  ["bomb_on_a_stick", "Bomb on a Stick", 150, "thrower", { engageRangeOverride: 2.6, weaponHint: "bomb", projectileHint: "bomb", visualPreset: "secret_bomb_on_a_stick", healthMultiplier: 1.22, damageMultiplier: 0.04, cooldownMultiplier: 0.23 }],
+  ["bomb_on_a_stick", "Bomb on a Stick", 150, "thrower", { engageRangeOverride: 2.6, weaponHint: "bomb", projectileHint: "bomb", visualPreset: "secret_bomb_on_a_stick", healthMultiplier: 0.253, damageMultiplier: 0.415, cooldownMultiplier: 0.23 }],
   ["fan_bearer", "Fan Bearer", 200, "special_magic", { abilities: ["push_force"], weaponHint: "staff", visualPreset: "secret_fan_bearer", behaviorPreset: "secret_push_fan", controlStrength: 1.5, healthMultiplier: 0.19, damageMultiplier: 0.00064, cooldownMultiplier: 0.11 }],
   ["raptor", "Raptor", 200, "charge_melee", { abilities: ["charge_impact"], size: "large", visualPreset: "secret_raptor", behaviorPreset: "secret_charge_beast", controlStrength: 1.15, healthMultiplier: 0.45 }],
   ["the_teacher", "The Teacher", 200, "heavy_melee", { abilities: ["parry"], weaponHint: "katana", visualPreset: "secret_teacher", behaviorPreset: "secret_duelist", cooldownMultiplier: 0.82, healthMultiplier: 0.44, damageMultiplier: 0.8 }],
   ["jester", "Jester", 300, "light_melee", { moveSpeedOverride: 5.1, weaponHint: "dagger", visualPreset: "secret_jester", behaviorPreset: "secret_evasive_melee", cooldownMultiplier: 1.25, healthMultiplier: 0.328, damageMultiplier: 3.64 }],
   ["ball_n_chain", "Ball 'n' Chain", 350, "heavy_melee", { weaponHint: "mace", visualPreset: "secret_ball_n_chain", behaviorPreset: "secret_spin_flail", controlStrength: 1.1 }],
-  ["chu_ko_nu", "Chu Ko Nu", 350, "rapid_ranged", { abilities: ["rapid_fire"], weaponHint: "crossbow", projectileHint: "bolt", visualPreset: "secret_chu_ko_nu", behaviorPreset: "secret_burst_crossbow", burstCount: 6, cooldownMultiplier: 5.45, healthMultiplier: 0.4 }],
+  ["chu_ko_nu", "Chu Ko Nu", 350, "rapid_ranged", { abilities: ["rapid_fire"], weaponHint: "crossbow", projectileHint: "bolt", visualPreset: "secret_chu_ko_nu", behaviorPreset: "secret_burst_crossbow", burstCount: 6, damageMultiplier: 7.97, engageRangeOverride: 18, cooldownMultiplier: 5.45, healthMultiplier: 1.06 }],
   ["executioner", "Executioner", 350, "heavy_melee", { weaponHint: "axe", size: "large", visualPreset: "secret_executioner", behaviorPreset: "secret_executioner", controlStrength: 1.15, healthMultiplier: 0.6, damageMultiplier: 0.73, cooldownMultiplier: 0.56 }],
   ["shouter", "Shouter", 400, "special_magic", { abilities: ["push_force"], weaponHint: "staff", visualPreset: "secret_shouter", behaviorPreset: "secret_shout_push", controlStrength: 2.1, healthMultiplier: 0.54, damageMultiplier: 0.08, cooldownMultiplier: 0.33 }],
   ["taekwondo", "Taekwondo", 400, "charge_melee", { abilities: ["jump_charge"], moveSpeedOverride: 5.4, visualPreset: "secret_taekwondo", behaviorPreset: "secret_jump_kicker", cooldownMultiplier: 0.42, healthMultiplier: 0.34, damageMultiplier: 0.13 }],
@@ -410,7 +410,7 @@ const secret = makeFaction(FactionId.Secret, "secret", [
   ["mace_spinner", "Mace Spinner", 500, "heavy_melee", { abilities: ["spin_move"], weaponHint: "mace", visualPreset: "secret_mace_spinner", behaviorPreset: "secret_mace_spinner", controlStrength: 1.35, healthMultiplier: 1.18, damageMultiplier: 0.08, cooldownMultiplier: 0.28 }],
   ["clams", "CLAMS", 95, "summoner", { abilities: ["summon"], summonUnitIds: ["farmer.halfling"], summonCount: 3, specialHint: "cannon", size: "large", visualPreset: "secret_clams", behaviorPreset: "secret_clams", cooldownMultiplier: 3.33, healthMultiplier: 0.427, damageMultiplier: 0.71, compositionParts: [{ relation: "attachment", label: "clam shell" }, { relation: "crew", label: "bomb diver" }] }],
   ["present_elf", "Present Elf", 220, "summoner", { abilities: ["summon"], summonUnitIds: ["legacy.peasant", "farmer.halfling", "medieval.squire"], summonCount: 2, weaponHint: "staff", visualPreset: "secret_present_elf", behaviorPreset: "secret_present_spawn", cooldownMultiplier: 4.17, healthMultiplier: 0.22, damageMultiplier: 1 }],
-  ["ice_mage", "Ice Mage", 650, "special_magic", { abilities: ["freeze"], weaponHint: "staff", projectileHint: "bolt", visualPreset: "secret_ice_mage", behaviorPreset: "secret_freeze_caster", statusDurationSeconds: 3.4, healthMultiplier: 0.188, damageMultiplier: 0.083, cooldownMultiplier: 0.28 }],
+  ["ice_mage", "Ice Mage", 650, "special_magic", { abilities: ["freeze"], weaponHint: "staff", projectileHint: "bolt", visualPreset: "secret_ice_mage", behaviorPreset: "secret_freeze_caster", statusDurationSeconds: 3.4, healthMultiplier: 0.314, damageMultiplier: 0.5, cooldownMultiplier: 0.28 }],
   ["infernal_whip", "Infernal Whip", 800, "special_magic", { abilities: ["fire_dot"], weaponHint: "torch", visualPreset: "secret_infernal_whip", behaviorPreset: "secret_fire_whip", statusDurationSeconds: 2.8, healthMultiplier: 0.56, damageMultiplier: 0.45 }],
   ["bank_robbers", "Bank Robbers", 850, "rapid_ranged", { abilities: ["rapid_fire"], weaponHint: "flintlock", visualPreset: "secret_bank_robbers", behaviorPreset: "secret_bank_robbers", burstCount: 4, cooldownMultiplier: 0.78, healthMultiplier: 0.76, compositionParts: [{ relation: "attachment", label: "safe" }, { relation: "crew", label: "lead robber" }, { relation: "crew", label: "flank robber" }] }],
   ["witch", "Witch", 1000, "summoner", { abilities: ["clone"], summonCount: 2, maxActiveSummons: 2, summonLifetimeSeconds: 8, weaponHint: "staff", hatHint: "hood", visualPreset: "secret_witch", behaviorPreset: "secret_witch", cooldownMultiplier: 0.72, healthMultiplier: 0.18 }],
@@ -425,7 +425,7 @@ const secret = makeFaction(FactionId.Secret, "secret", [
   ["gatling_gun", "Gatling Gun", 2000, "rapid_ranged", { abilities: ["rapid_fire"], specialHint: "cannon", projectileHint: "bolt", size: "large", visualPreset: "secret_gatling_gun", behaviorPreset: "secret_gatling", burstCount: 8, cooldownMultiplier: 0.45, compositionParts: [{ relation: "crew", label: "crank gunner" }], healthMultiplier: 0.9, damageMultiplier: 1.44 }],
   ["blackbeard", "Blackbeard", 4500, "boss_melee", { abilities: ["push_force"], weaponHint: "cutlass", hatHint: "captain_hat", visualPreset: "secret_blackbeard", behaviorPreset: "secret_blackbeard", controlStrength: 1.7, healthMultiplier: 0.209, damageMultiplier: 0.373, cooldownMultiplier: 0.65 }],
   ["samurai_giant", "Samurai Giant", 3000, "giant_melee", { size: "colossal", weaponHint: "katana", abilities: ["giant_slam"], visualPreset: "secret_samurai_giant", behaviorPreset: "secret_giant_slam", controlStrength: 1.4, healthMultiplier: 0.0781, damageMultiplier: 0.538 }],
-  ["ullr", "Ullr", 3000, "archer", { weaponHint: "bow", abilities: ["freeze"], engageRangeOverride: 15, visualPreset: "secret_ullr", behaviorPreset: "secret_ullr", volleyCount: 3, statusDurationSeconds: 2.8, healthMultiplier: 0.46, cooldownMultiplier: 1.82 }],
+  ["ullr", "Ullr", 3000, "archer", { weaponHint: "bow", abilities: ["freeze"], engageRangeOverride: 15, visualPreset: "secret_ullr", behaviorPreset: "secret_ullr", volleyCount: 3, statusDurationSeconds: 2.8, healthMultiplier: 0.655, cooldownMultiplier: 1.82, damageMultiplier: 1.42 }],
   ["lady_red_jade", "Lady Red Jade", 3500, "boss_melee", { abilities: ["jump_charge"], weaponHint: "sword", visualPreset: "secret_lady_red_jade", behaviorPreset: "secret_lady_red_jade", cooldownMultiplier: 0.33, healthMultiplier: 0.294, damageMultiplier: 0.521 }],
   ["sensei", "Sensei", 3500, "rapid_ranged", { abilities: ["rapid_fire"], projectileHint: "shuriken", hatHint: "conical_hat", visualPreset: "secret_sensei", behaviorPreset: "secret_sensei", burstCount: 7, cooldownMultiplier: 0.11, healthMultiplier: 0.16, damageMultiplier: 1.15 }],
   ["shogun", "Shogun", 3500, "boss_melee", { abilities: ["parry"], weaponHint: "katana", hatHint: "samurai_helmet", visualPreset: "secret_shogun", behaviorPreset: "secret_shogun", cooldownMultiplier: 0.15, healthMultiplier: 0.156, damageMultiplier: 1.12 }],

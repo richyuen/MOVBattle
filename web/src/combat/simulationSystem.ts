@@ -498,7 +498,10 @@ const HALFLING_JUMP = { from: 0.6, reach: 4, cooldown: 8, rise: 6.5, short: 0.3 
  * ahead to one side (his own hashed side), .off of the man's body radius out from his middle and .up of the man's height off the ground, facing him, out of
  * the crowd solver, wherever the man is pushed, walks or is thrown. He keeps hold of a dead man for .afterDeath s, then drops off. Logged "grab".
  */
-const HALFLING_CLING = { round: 0.55, off: 0.85, up: 0.32, afterDeath: 2.5 };
+const HALFLING_CLING = { round: 0.55, off: 0.85, up: 0.32, afterDeath: 2.5, slow: 0.8, slowFloor: 0.35 };
+// Kit work (December 2026): a clinging halfling is off the ground, and a man off the ground cannot attack (RuntimeUnit.hasCapability), so his grab
+// ended his fight. He now strikes the man he rides on his own clock (his blow, unblocked: he is on the man), and each halfling on a man slows him
+// by .slow (multiplied, down to .slowFloor): the card's "trapping them".
 /**
  * [S] 444 the Vampire Bite as a latch (434 vampire c.2: "bite in unit_spooky.vampire_release is an overhead swing of a star - TABS: latches onto the
  * enemy and sucks blood"; card Characteristics "They suck the enemy's blood, disregarding the exact place that they are drawing blood from or if another
@@ -539,6 +542,16 @@ const MINER_BLAST = { units: new Set(["wild_west.miner"]), radius: 2.5, scale: 0
  * "burst" at the first bolt.
  */
 const RCB_VOLLEY = { units: new Set(["secret.chu_ko_nu"]), every: 0.25 };
+/**
+ * Kit work (December 2026): the Hwacha's rockets all homed onto one man with a 0.4 m blast, so a volley was one man's death and the rest flew to his
+ * corpse. Each now flies loose to its own ground point up to .scatter m round him (card: "an incredible amount of damage in an area"), bursting .splash m
+ * round where it lands, each .perShot of the attack's damage.
+ */
+const HWACHA_ROCKET = { scatter: 2.6, splash: 1.1, perShot: 0.25 };
+/** Kit work (December 2026): one sword at a time was cut out of the air by every samurai's block; a cast now lifts .count blades out, .every s apart. */
+const SWORD_CAST = { count: 3, every: 0.22 };
+/** Kit work (December 2026): a freeze holds the man still (no walking, no attacking) for .hold s before its slow; Ullr's ice burst deals .burst of his axe's blow to each man it catches. */
+const FREEZE_HOLD = { hold: 1.0, burst: 0.6 };
 const QUICK_FAN = { units: new Set(["wild_west.quick_draw"]), shots: 6, every: 0.2, flash: 0.6, damage: 1.18, push: 1.2 };
 const VAMPIRE_LATCH = { round: 0.7, off: 0.75, up: 0.2, first: 0.3, every: 0.35, afterDeath: 0.5, blood: 12 };
 /**
@@ -896,7 +909,7 @@ export class SimulationSystem {
   // Halflings holding on to their man (HALFLING_CLING): the man, the side he hangs on, when he lets go (set once the man is dead)
   private _spentBalloonPacks = new Set<RuntimeUnit>();
   private _balloonLifts = new Map<RuntimeUnit, { target: RuntimeUnit; start: number; base: number; offset: Vector3; logged: boolean }>();
-  private _clings = new Map<RuntimeUnit, { target: RuntimeUnit; side: number; until: number }>();
+  private _clings = new Map<RuntimeUnit, { target: RuntimeUnit; side: number; until: number; strikeAt?: number }>();
   // Gunslingers' volleys into the sky and the bullets coming down (BULLET_RAIN): when the guns fire up, then each bullet's spot and landing time
   /** The Dark Peasant's hands, grabs, bolts, guard and repulse (combat/darkPeasant.ts DARK_KIT) */
   private readonly _dark = new DarkPeasantKit({
@@ -1482,6 +1495,9 @@ export class SimulationSystem {
 
   /** Pins each holding halfling on his man (spec at HALFLING_CLING); lets go of a man dead .afterDeath s, or when the halfling dies. */
   private _holdClings(now: number): void {
+    const riders = new Map<RuntimeUnit, number>();
+    for (const [unit, cling] of this._clings) if (!unit.isDead && !cling.target.isDead) riders.set(cling.target, (riders.get(cling.target) ?? 0) + 1);
+    for (const [man, n] of riders) man.applySlow(Math.max(HALFLING_CLING.slowFloor, HALFLING_CLING.slow ** n), 0.25, now);
     for (const [unit, cling] of this._clings) {
       const man = cling.target;
       if (unit.isDead || man.body.root.isDisposed()) {
@@ -1500,6 +1516,16 @@ export class SimulationSystem {
       unit.stopMoving();
       unit.teleportTo(at);
       unit.faceTarget(man.position);
+      if (man.isDead) continue;
+      const profile = getAttackProfile(unit.definition.attackProfileId);
+      const every = profile.cooldown * (unit.definition.cooldownMultiplier ?? 1);
+      if (cling.strikeAt === undefined) cling.strikeAt = now + every; // the blow that took hold was his first
+      else if (now >= cling.strikeAt) {
+        cling.strikeAt = now + every;
+        unit.triggerAttackVisual(profile.windup);
+        man.applyDamage(profile.damage * (unit.definition.damageMultiplier ?? 1), Vector3.Zero());
+        this._logAbility(unit, "cling_strike", now, man.position);
+      }
     }
   }
 
@@ -4350,11 +4376,13 @@ export class SimulationSystem {
       this.visualEffects?.spawnLaunchSmoke(rack, target.position.subtract(rack));
       this._fireCustomVolley(attacker, target, damage, knockback, Math.max(10, attacker.definition.volleyCount ?? 14), {
         projectileShape: "rocket_arrow",
-        splashRadius: 0.4,
+        splashRadius: HWACHA_ROCKET.splash,
         spreadX: 1.2,
         spreadY: 0.85,
         spreadZ: 0.65,
         delayStep: 0.03,
+        scatter: HWACHA_ROCKET.scatter,
+        perShot: HWACHA_ROCKET.perShot,
       });
       return;
     }
@@ -4597,11 +4625,13 @@ export class SimulationSystem {
           const chain: TransformNode[] = [];
           for (let n: Node | null = head; n; n = n.parent) if (n instanceof TransformNode) chain.unshift(n);
           for (const n of chain) n.computeWorldMatrix(true);
-          const lifted = launchRingSword(attacker.body, target.position);
-          this.projectileSystem.spawnProjectile(
-            "sword", lifted?.at ?? head.getAbsolutePosition().clone(), target, damage, knockback, splashRadius, attacker.team, this._units,
-            undefined, SWORD_HOVER, lifted ? { originLift: 0, hover: true, size: lifted.size, riseTo: head.getAbsolutePosition().y + SWORD_RISE_OVER } : { originLift: 0.35, hover: true },
-          );
+          for (let s = 0; s < SWORD_CAST.count; s++) {
+            const lifted = launchRingSword(attacker.body, target.position);
+            this.projectileSystem.spawnProjectile(
+              "sword", lifted?.at ?? head.getAbsolutePosition().clone(), target, damage, knockback, splashRadius, attacker.team, this._units,
+              undefined, SWORD_HOVER + s * SWORD_CAST.every, lifted ? { originLift: 0, hover: true, size: lifted.size, riseTo: head.getAbsolutePosition().y + SWORD_RISE_OVER } : { originLift: 0.35, hover: true },
+            );
+          }
         } else if (attacker.definition.id === "dynasty.dragon" && this.visualEffects) {
           // [S] 416 the Dragon breathes fire: a held flame jet from his mouth onto the man (visualEffects FLAME_JET), the damage dealt where it lands,
           // not a lone puff lobbed ahead of him (audit 411 c.1)
@@ -6061,6 +6091,10 @@ export class SimulationSystem {
       spreadY: number;
       spreadZ: number;
       delayStep: number;
+      /** each rocket flies loose to a ground point this far (m, at random) round the man, not homing on him */
+      scatter?: number;
+      /** each projectile's share of the attack's damage (default: an even split over the count) */
+      perShot?: number;
     },
   ): void {
     this._logAbility(attacker, `volley:${options.projectileShape}`, RuntimeUnit.timeNowSeconds());
@@ -6069,7 +6103,7 @@ export class SimulationSystem {
       return;
     }
 
-    const perProjectile = Math.max(1, Math.ceil(damage / count));
+    const perProjectile = options.perShot !== undefined ? Math.max(1, damage * options.perShot) : Math.max(1, Math.ceil(damage / count));
     for (let i = 0; i < count; i++) {
       const attackOriginInfo = attacker.getAttackOrigin();
       const smokeOriginInfo = attacker.getSmokeOrigin();
@@ -6099,7 +6133,9 @@ export class SimulationSystem {
         this._units,
         spread,
         i * options.delayStep,
-        { originLift: originLiftForSource(attackOriginInfo.source) },
+        options.scatter !== undefined
+          ? (() => { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * options.scatter!; return { originLift: originLiftForSource(attackOriginInfo.source), at: new Vector3(target.position.x + Math.cos(a) * r, 0, target.position.z + Math.sin(a) * r) }; })()
+          : { originLift: originLiftForSource(attackOriginInfo.source) },
       );
     }
   }
@@ -6185,6 +6221,7 @@ export class SimulationSystem {
       const freezeStrength = preset === "secret_ice_giant" ? 0.4 : 0.55;
       target.applySlow(freezeStrength, statusDuration, now);
       target.applyFrost(statusDuration, now, attacker.definition.id === "secret.ice_mage");
+      if (attacker.definition.id === "secret.ice_mage" || attacker.definition.id === "secret.ullr") target.freezeHold(FREEZE_HOLD.hold, now);
       this._logAbility(attacker, "status:freeze", now, target.position);
     }
     if (abilities.has("fire_dot")) {
@@ -6290,6 +6327,8 @@ export class SimulationSystem {
     for (const unit of this._units) {
       if (unit.isDead || unit.team === from.team) continue;
       if (Math.hypot(unit.position.x - at.x, unit.position.z - at.z) > radius) continue;
+      const blow = getAttackProfile(from.definition.attackProfileId).damage * (from.definition.damageMultiplier ?? 1) * FREEZE_HOLD.burst;
+      unit.applyDamage(blow, new Vector3(unit.position.x - at.x, 0, unit.position.z - at.z).normalize().scale(0.5));
       this._applyOnHitStatuses(from, unit, now, at);
     }
     this.visualEffects?.spawnIceBurst(at, radius);

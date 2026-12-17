@@ -257,6 +257,9 @@ export class RuntimeUnit {
   private _hungUntil = 0;
   // Suspended in time (suspendInTime): until when, when it began, the spot he is held over and how high, and the shell drawn round him
   private _suspendUntil = -Infinity;
+  /** held still by a freeze (SimulationSystem FREEZE_HOLD): no walking, no attacking until then */
+  private _frozenUntil = -Infinity;
+  static readonly FREEZE_IMMUNE = 1.5;
   private _suspendedAt = 0;
   private _suspendBase: Vector3 | null = null;
   private _suspendLift = 0;
@@ -508,6 +511,13 @@ export class RuntimeUnit {
   /** Pinned by hangAt (the Reaper's tendril), alive or dead */
   get isHung(): boolean { return RuntimeUnit.timeNowSeconds() < this._hungUntil; }
   /** Suspended in time by the Chronomancer (suspendInTime): held still in the air, out of his own fight */
+  /** A freeze holds the man still for `seconds` (bosses half as long: they resist interruption, hasMeleePoise) */
+  freezeHold(seconds: number, now: number): void {
+    // a man just held is not held again for FREEZE_IMMUNE s after (a caster's every shot would otherwise keep him frozen for good)
+    if (this._isDead || now < this._frozenUntil + RuntimeUnit.FREEZE_IMMUNE) return;
+    this._frozenUntil = now + (this.hasMeleePoise ? seconds * 0.5 : seconds);
+  }
+
   get isSuspended(): boolean { return !this._isDead && RuntimeUnit.timeNowSeconds() < this._suspendUntil; }
   /** Drawn limp: toppled, down, blasted and still in the air, or hung (the animator's setLimp in update) */
   /** When his topple, down and recovery end (battle seconds; past when over), for measuring them against his ragdoll */
@@ -2079,6 +2089,7 @@ export class RuntimeUnit {
     if (now < this._kneelUntil) return false; // [S] 475 kneeling before the Pharaoh (KNEEL_POSE)
     if (now < this._fireworkUntil) return false; // [S] 475 spun up by the Wizard's spell (fireworkLaunch)
     if (now < this._suspendUntil) return false; // suspended in time by the Chronomancer (suspendInTime)
+    if (now < this._frozenUntil) return false; // held by a freeze (freezeHold)
     if (!this._grounded || this.position.y > 0.04) return false;
     if (channel === "attack" && now < this._attackInterruptedUntil) return false;
     if (channel === "attack" && now < this._recoveringUntil) return false;

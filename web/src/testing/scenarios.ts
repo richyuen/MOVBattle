@@ -265,7 +265,7 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { kind: "victory-semantics", value: "dynasty.hwacha crew should not count as separate victory actors." },
       { kind: "emitter-owner", value: "dynasty.hwacha:rocketeer" },
       { kind: "impact-owner", value: "dynasty.hwacha:rocketeer" },
-      { kind: "damage-owner", value: "dynasty.hwacha:rocketeer=self" },
+      { kind: "damage-owner", value: "dynasty.hwacha:rocketeer=parent" },
       { kind: "parent-capability", value: "dynasty.hwacha:attack=enabled+move=enabled" },
       { kind: "cleanup-policy", value: "dynasty.hwacha:all linked roles remove with parent" },
       { kind: "no-duplicate-standins", value: "dynasty.hwacha" },
@@ -308,7 +308,7 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
   },
   operator_hwacha_rocketeer_loss: {
     name: "operator_hwacha_rocketeer_loss",
-    description: "Deterministic rocketeer-loss capability check for Hwacha.",
+    description: "The rocketeer dies with the Hwacha: his damage routes to the cart.",
     units: [
       { unitId: "dynasty.hwacha", team: 0, position: { x: -8, z: 0 } },
     ],
@@ -317,8 +317,8 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
     ],
     assertions: [
       { kind: "linked-role-targetable", value: "dynasty.hwacha:rocketeer=true" },
-      { kind: "linked-role-state", value: "dynasty.hwacha:rocketeer=dead" },
-      { kind: "parent-capability", value: "dynasty.hwacha:attack=disabled+move=disabled" },
+      { kind: "damage-owner", value: "dynasty.hwacha:rocketeer=parent" },
+      { kind: "unit-hp-at-most", value: "dynasty.hwacha<=0" },
       { kind: "replay-restore", value: "dynasty.hwacha:rocketeer=alive+attack=enabled+move=enabled" },
       { kind: "units-present", value: "dynasty.hwacha" },
     ],

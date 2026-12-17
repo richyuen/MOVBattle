@@ -206,7 +206,9 @@ export const LINKED_ACTOR_PRESETS: Record<string, LinkedActorPreset> = {
         semantics: {
           ...emittingCrew,
           actionPreset: "reload",
-          damageRouting: "self",
+          // kit work (December 2026): a blow on him is a blow on the cart (card: "the operator dies with the Hwacha"); on his own 180 he fell
+          // first and left the cart alive and disarmed
+          damageRouting: "parent",
           targetable: true,
           contributionChannels: ["attack", "move"],
           healthOverride: 180,
