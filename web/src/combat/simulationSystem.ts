@@ -680,6 +680,24 @@ const RIDER_SPLIT: Record<string, { riders: string[]; spread: number; back?: num
   "viking.longship": { riders: ["viking.oarsman", "viking.oarsman", "viking.oarsman"], spread: 1.0, oars: true },
   "legacy.chariot": { riders: ["legacy.chariot_driver"], spread: 0, back: 1.2, hide: "chariotDriverStand" },
 };
+/**
+ * Knocked off the horse (December 2026, the user: "give them a chance to knock the person off the horse dynamically"; any heavy blow on any rider,
+ * the horse galloping off). Every blow a man on a horse takes (RuntimeUnit.onRiderBlow) is weighed by its push: the blow's impulse, a blast's throw
+ * and lift, or for a jouster's lance on the pass .lance plus how fast the two horses close along it (each at its canter if it is running at the
+ * other). A push under .from never unhorses him (a knight's or a berserker's blow pushes 3 to 10); above it the chance grows .span to the push's
+ * share, to at most .most (a giant's, the mammoth's or the Reaper's blow, 24 to 49). Thrown off, he lands as a man of his own (.riders, hidden from
+ * the shop) flung .throw/.lift along the blow, with the share of the horse's health it had left, and the rider drawn on the horse is hidden: all but
+ * its .keep node, or the parent's own body when the horse is a linked actor (.own). The horse bolts: nothing aims at it, its side no longer counts it,
+ * and it gallops on away from the blow at .pace times its pace for .bolt s, then is gone. Logged "unhorsed".
+ */
+const UNHORSE: { from: number; span: number; most: number; lance: number; throw: number; lift: number; bolt: number; pace: number; riders: Record<string, { rider: string; keep?: string; own?: boolean }> } = {
+  from: 10, span: 25, most: 0.6, lance: 4, throw: 3.5, lift: 3, bolt: 5, pace: 1.6,
+  riders: {
+    "renaissance.jouster": { rider: "renaissance.jouster_rider", keep: "horseFrame" },
+    "wild_west.lasso": { rider: "wild_west.lasso_foot", keep: "horseFrame" },
+    "secret.cavalry": { rider: "secret.cavalry_rider", own: true },
+  },
+};
 const ICE_CHILL = { id: "viking.ice_archer", perHit: 0.34, ref: 300, melt: 0.1, slow: 0.7, seconds: 3, hold: 1.2, after: 0.5, corpse: 6 };
 const QUICK_FAN = { units: new Set(["wild_west.quick_draw"]), shots: 6, every: 0.2, flash: 0.6, damage: 1.18, push: 1.2 };
 const VAMPIRE_LATCH = { round: 0.7, off: 0.75, up: 0.2, first: 0.3, every: 0.35, afterDeath: 0.5, blood: 12 };
@@ -1209,6 +1227,9 @@ export class SimulationSystem {
   private _chargeReadyAt = new Map<RuntimeUnit, number>();
   /** A jouster riding out to turn for another pass (JOUSTER_WHEEL): when it ends, and when he may wheel again. */
   private _jousterWheel = new Map<RuntimeUnit, { until: number; rest: number }>();
+  /** Riders a blow has knocked off this step, with the blow's direction (UNHORSE), and the horses bolting from them */
+  private _unhorse = new Map<RuntimeUnit, Vector3>();
+  private _bolting = new Map<RuntimeUnit, { until: number; dir: Vector3 }>();
   // Farmer back-step (FARMER_BACKSTEP): when each farmer last stabbed, and the farmers backing off now (their heading held on the man)
   private _stabbedAt = new Map<RuntimeUnit, number>();
   private _backingOff = new Set<RuntimeUnit>();
@@ -1419,6 +1440,9 @@ export class SimulationSystem {
     this._charges.clear();
     this._chargeReadyAt.clear();
     this._jousterWheel.clear();
+    this._unhorse.clear();
+    this._bolting.clear();
+    RuntimeUnit.onRiderBlow = (unit, push, dir) => this._riderBlow(unit, push, dir);
     this._stabbedAt.clear();
     this._backingOff.clear();
     this._landedAt.clear();
@@ -1582,6 +1606,7 @@ export class SimulationSystem {
     this._stepJarls(now);
     this._stepSmallKit(now);
     this._stepRiderSplits(now);
+    this._stepUnhorse(now);
     if (this._tankSwings.size > 0) this._stepTankSwings(now);
     if (this._units.some((u) => u.definition.id === THOR_HAMMER.id) || this._thorHammers.size > 0) this._stepThorHammers(now, dt);
     if (this._wizardCasts.size > 0) this._landWizardCasts(now);
@@ -2686,7 +2711,7 @@ export class SimulationSystem {
 
   private _resolveLivingCollisions(): void {
     for (const v of this._vaults) if (v.isDead || !v.isAirborne) this._vaults.delete(v);
-    const roots = this._units.filter((unit) => !unit.isDead && !unit.linkedParent && !this._clings.has(unit) && !this._latches.has(unit) && !this._impales.has(unit));
+    const roots = this._units.filter((unit) => !unit.isDead && !unit.linkedParent && !unit.hasLeft && !this._clings.has(unit) && !this._latches.has(unit) && !this._impales.has(unit));
     if (roots.length < 2) return;
 
     const t0 = performance.now();
@@ -2922,6 +2947,26 @@ export class SimulationSystem {
     const canAttack = unit.hasCapability("attack", now);
     const canMove = unit.hasCapability("move", now);
     unit.holdHeading(null);
+
+    // a horse thrown of its rider gallops away from the blow, and is gone (UNHORSE)
+    const bolting = this._bolting.get(unit);
+    if (bolting) {
+      if (unit.hasLeft) return;
+      if (now >= bolting.until) {
+        const meshes = [unit.body.root, ...unit.linkedChildren.map((c) => c.body.root)].flatMap((r) => r.getChildMeshes(false));
+        for (const m of meshes) if (m.isVisible) { m.isVisible = false; unit.hiddenForSplit.push(m); }
+        unit.setHealthBarVisible(false);
+        unit.endCharge();
+        unit.leaveField();
+        return;
+      }
+      unit.startCharge(UNHORSE.pace, bolting.until);
+      const to = unit.position.add(bolting.dir.scale(12));
+      unit.moveTo(to);
+      this._clearPathState(unit);
+      unit.faceTarget(to);
+      return;
+    }
 
     // Drunk (RuntimeUnit.getDrunk): he turns on his own side, striking his nearest friend with his own blow (DRUNK_TURN)
     if (unit.isDrunk) {
@@ -3821,6 +3866,12 @@ export class SimulationSystem {
     unit.setAttackCooldown(now, profile.cooldown * (unit.definition.cooldownMultiplier ?? 1));
     unit.triggerAttackVisual(0.3);
     // (a man on foot is knocked flying; a horse or anything his size is only rocked, not ridden down)
+    // a rider takes the lance's own push: .lance and the two horses' closing speed along it (UNHORSE)
+    if (man.rides) {
+      const theirs = this._charges.get(man);
+      const closing = unit.definition.moveSpeed * JOUSTER_CHARGE.speed + (theirs && Vector3.Dot(theirs.dir, dir) < 0 ? man.definition.moveSpeed * theirs.spec.speed : 0);
+      this._riderBlow(man, UNHORSE.lance + closing, dir);
+    }
     const big = man.collisionBodyRadius > unit.collisionBodyRadius * JOUSTER_CHARGE.under;
     this._landMeleeBlow(unit, man, profile.damage * (unit.definition.damageMultiplier ?? 1), 0, dir.scale(profile.knockback * (big ? JOUSTER_CHARGE.rock : 1)), now, unit.getImpactOrigin().position);
     this._logAbility(unit, "lance", now, man.position);
@@ -6839,6 +6890,49 @@ export class SimulationSystem {
     }
   }
   private _dismounted = new Set<RuntimeUnit>();
+  /** A blow on a man on a horse: by its push, maybe he is thrown (UNHORSE). No draw on the battle's random for a push that cannot unhorse him. */
+  private _riderBlow(unit: RuntimeUnit, push: number, dir: Vector3): void {
+    if (!UNHORSE.riders[unit.definition.id] || unit.isDead || unit.isBolting || this._unhorse.has(unit) || this._dismounted.has(unit)) return;
+    const chance = Math.min(UNHORSE.most, (push - UNHORSE.from) / UNHORSE.span);
+    if (chance <= 0) return;
+    if (Math.random() < chance) this._unhorse.set(unit, dir.clone());
+  }
+
+  /** Riders knocked off this step land on foot, and their horses bolt (UNHORSE) */
+  private _stepUnhorse(now: number): void {
+    for (const [unit, blow] of this._unhorse) {
+      this._unhorse.delete(unit);
+      const U = UNHORSE.riders[unit.definition.id];
+      if (!U || unit.isDead || !this.spawnUnitById) continue;
+      this._dismounted.add(unit);
+      if (U.keep) {
+        const keep = unit.body.root.getDescendants(false).find((n) => n.name === U.keep);
+        for (const m of unit.body.root.getChildMeshes(false)) {
+          let under = false;
+          for (let p: Node | null = m; p; p = p.parent) if (p === keep) { under = true; break; }
+          if (!under && m.isVisible) { m.isVisible = false; unit.hiddenForSplit.push(m); }
+        }
+      }
+      if (U.own) for (const m of unit.body.root.getChildMeshes(false)) if (m.isVisible) { m.isVisible = false; unit.hiddenForSplit.push(m); }
+      const yaw = unit.body.root.rotation.y;
+      const facing = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const out = new Vector3(blow.x, 0, blow.z);
+      const dir = out.lengthSquared() > 1e-4 ? out.normalize() : facing.scale(-1);
+      const man = this.spawnUnitById(U.rider, unit.team, unit.position.add(dir.scale(unit.collisionBodyRadius)), { role: "summoned" });
+      if (man) {
+        man.body.root.rotation.y = yaw;
+        man.setHealthShare(unit.currentHealth / unit.maxHealth);
+        man.applyBlastLaunch(dir, UNHORSE.throw, UNHORSE.lift);
+      }
+      unit.endCharge();
+      this._charges.delete(unit);
+      this._jousterWheel.delete(unit);
+      unit.bolt();
+      this._bolting.set(unit, { until: now + UNHORSE.bolt, dir: dir.lengthSquared() > 0 ? dir : facing });
+      this._logAbility(unit, "unhorsed", now, unit.position);
+    }
+  }
+
   /** Each mounted unit that has fallen this step lets its riders step off (RIDER_SPLIT) */
   private _stepRiderSplits(now: number): void {
     for (const unit of [...this._units]) {

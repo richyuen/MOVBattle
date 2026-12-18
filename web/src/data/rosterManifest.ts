@@ -460,6 +460,12 @@ const riders = [
   ]),
   ...makeFaction(FactionId.Secret, "secret", [
     ["raptor_rider_foot", "Raptor Rider on Foot", 90, "shield_melee", { hidden: true, weaponHint: "spear", shieldHint: "round" }],
+    // knocked off his horse (SimulationSystem UNHORSE)
+    ["cavalry_rider", "Cavalry Rider", 300, "polearm_melee", { hidden: true, weaponHint: "lance", shieldHint: "kite" }],
+  ]),
+  ...makeFaction(FactionId.WildWest, "wild_west", [
+    // knocked off his horse (SimulationSystem UNHORSE): the lasso still drags men to him
+    ["lasso_foot", "Lasso on Foot", 100, "light_melee", { hidden: true, abilities: ["pull_hook"], weaponHint: "whip" }],
   ]),
   ...makeFaction(FactionId.Dynasty, "dynasty", [
     ["dragon_carrier", "Dragon Carrier", 40, "light_melee", { hidden: true, weaponHint: "none" }],

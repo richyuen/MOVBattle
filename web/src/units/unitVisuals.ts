@@ -945,6 +945,8 @@ export const UNIT_VISUALS: Record<string, UnitVisualConfig> = {
   ),
   // Riders on foot (kit audit S8, rosterManifest riders): the old look; their wood designs draw them
   "renaissance.jouster_rider": vis({ scale: 1.1, bulk: 1.1 }, "lance", "none", "heater", "none", "#C0C0C0"),
+  "secret.cavalry_rider": vis({ scale: 1.2, bulk: 1.1 }, "lance", "plume_helmet", "kite", "none", "#c4b28a"),
+  "wild_west.lasso_foot": vis({ scale: 1.05, bulk: 1.0 }, "whip", "flat_hat", "none", "none", "#8B6A3D"),
   "secret.raptor_rider_foot": vis({ scale: 0.95, bulk: 0.9 }, "spear", "none", "round", "none", "#8B5A2B"),
   "dynasty.dragon_carrier": vis({ scale: 0.95, bulk: 1.0 }, "none", "none", "none", "none", "#B22222"),
   "viking.oarsman": vis({ scale: 0.95, bulk: 1.0 }, "club", "none", "none", "none", "#4682B4"),

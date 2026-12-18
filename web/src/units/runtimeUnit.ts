@@ -373,7 +373,38 @@ export class RuntimeUnit {
    * drawn from the rider's ragdoll, which carries the horse over with it and has no body for its barrel to rest on, so it sank into the ground.)
    */
   get keepsLevel(): boolean {
-    return isVehicleUnit(this.definition.id) || this.visualConfig.special === "mount_horse";
+    return isVehicleUnit(this.definition.id) || this.rides;
+  }
+  /** A man on a horse (the Jouster, the Lasso, the Cavalry's horse, which takes its rider's blows) */
+  get rides(): boolean {
+    return this.visualConfig.special === "mount_horse";
+  }
+  /**
+   * Set by the battle: called with every blow (its push) and blast (its throw and lift) a man on a horse takes, before it is dealt, to decide
+   * whether it knocks him off (SimulationSystem UNHORSE)
+   */
+  static onRiderBlow: ((unit: RuntimeUnit, push: number, dir: Vector3) => void) | null = null;
+  private _bolt: { targetable: boolean; counts: boolean } | null = null;
+  private _left = false;
+  /** A horse thrown of its rider bolts (SimulationSystem UNHORSE): nothing aims at it and its side no longer counts it */
+  bolt(): void {
+    if (this._bolt) return;
+    this._bolt = { targetable: this._isTargetable, counts: this._countsTowardVictory };
+    this._isTargetable = false;
+    this._countsTowardVictory = false;
+  }
+  get isBolting(): boolean { return this._bolt !== null; }
+  /** ...and once off the field it is gone: still and out of the crowd */
+  leaveField(): void {
+    this._left = true;
+    this.stopMoving();
+  }
+  get hasLeft(): boolean { return this._left; }
+  /** A man who steps off a horse keeps the share of its health it had left */
+  setHealthShare(share: number): void {
+    if (this._isDead) return;
+    this._currentHealth = Math.max(1, this._maxHealth * Math.min(1, share));
+    this._updateHealthBar();
   }
   /**
    * How much further than an ordinary man's his soft body must lean before he steps or falls: his crowd profile's old resistance to a
@@ -1182,6 +1213,7 @@ export class RuntimeUnit {
     if (this._isDead || damage <= 0) return null;
     if (RuntimeUnit.timeNowSeconds() < this.invulnerableUntil) return null;
     if (ranged) this.lastMissileAt = RuntimeUnit.timeNowSeconds();
+    if (RuntimeUnit.onRiderBlow && this.rides) RuntimeUnit.onRiderBlow(this, impulse.length(), impulse);
     const healthBefore = this._currentHealth;
     const wasDead = this._isDead;
     const stateBefore = this.battleFeelState;
@@ -1243,6 +1275,7 @@ export class RuntimeUnit {
    */
   applyBlastLaunch(outward: Vector3, speed: number, lift: number, replaceVelocity = false): void {
     if (this._isAnchoredActor) return;
+    if (RuntimeUnit.onRiderBlow && this.rides && !this._isDead) RuntimeUnit.onRiderBlow(this, speed + lift, outward);
     // A signature launch can own the whole trajectory after lethal damage;
     // otherwise the shallow death impulse still supplies an enormous side slide.
     if (replaceVelocity) this._velocity.setAll(0);
@@ -3374,6 +3407,12 @@ export class RuntimeUnit {
   resetToSpawn(): void {
     for (const m of this.hiddenForSplit) m.isVisible = true;
     this.hiddenForSplit.length = 0;
+    if (this._bolt) {
+      this._isTargetable = this._bolt.targetable;
+      this._countsTowardVictory = this._bolt.counts;
+      this._bolt = null;
+    }
+    this._left = false;
     this._isDead = false;
     this._drunkUntil = 0;
     this._loveUntil = 0;
