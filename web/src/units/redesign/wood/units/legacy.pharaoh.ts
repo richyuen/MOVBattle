@@ -1,20 +1,13 @@
 import { Color3, Matrix, Vector3, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
-import { type Pt, type Stain, Profile, turn, coat, tube, plate, stroke, blob, at, ballGeo, Workshop, k, leaf, tail, sides } from "../shop";
+import { type Pt, type Stain, Profile, turn, coat, tube, plate, stroke, blob, at, held, ballGeo, Workshop, k, leaf, tail, sides } from "../shop";
 
 // The pharaoh, here the cobra king: a dried-up, rattle-thin mummy-king wound in crossing bandages of ivory and team
 // enamel, wearing a great rearing cobra for a crown. Its hood fans out wide behind his head, painted with staring eye
-// spots, and its head arches over his brow, fangs out. His chin carries a long braided king's beard. He holds up a
-// sceptre crowned with a little screaming mask lit by a sickly violet glow: whoever looks at it runs.
+// spots, and its head arches over his brow, fangs out. His chin carries a long braided king's beard. He fights with a bronze
+// sickle-sword and the royal flail (kit audit, 2026-12-18; his kneel is drawn by the battle).
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-
-function staffFrame(ctx: DesignContext, hand: TransformNode): { node: TransformNode; G: Matrix } {
-  const node = ctx.body.root.getChildTransformNodes(false).find((n) => n.name === "staff" && n.parent === hand);
-  if (!node) return { node: hand, G: Matrix.Translation(0, 0.1 * ctx.m.s, 0) };
-  const g = 1 / (node.scaling.y || 1);
-  return { node, G: Matrix.Scaling(g, g, g) };
-}
 
 const oval = (w: number, h: number, n = 20, pinch = 0): Pt[] =>
   Array.from({ length: n }, (_, j): Pt => { const a = (j / n) * Math.PI * 2; return [Math.cos(a) * w * (1 - pinch * Math.max(0, -Math.sin(a))), Math.sin(a) * h]; });
@@ -129,28 +122,32 @@ function pharaoh(ctx: DesignContext): void {
   w.put(N, w.rouge, tube([V(0, 0.11 * hu, -0.01 * hu), V(0, 0.16 * hu, -0.02 * hu)], k(0.006 * hu), 4), CH);
   for (const x of [-1, 1]) w.put(N, w.rouge, tube([V(0, 0.155 * hu, -0.02 * hu), V(x * 0.015 * hu, 0.185 * hu, -0.03 * hu)], k(0.005 * hu), 4), CH);
 
-  // ---- right hand: the sceptre of dread, a slim walnut rod ringed in brass, crowned with a screaming ivory mask
-  const { node: sn, G } = staffFrame(ctx, b.rightHand);
-  const r = 0.02 * u, y0 = -0.45 * u, y1 = 0.62 * u;
-  const rod = new Profile([[y0, 0], [y0 + 0.02 * u, r], [y1, r * 0.9]]);
-  w.put(sn, w.walnut, turn(rod, 10, 2), G);
-  for (const y of [-0.3, 0.3, 0.5]) w.put(sn, w.brass, coat(rod, k(y * u), k((y + 0.03) * u), r * 0.3, 10, 1), G);
-  w.put(sn, w.brass, turn(new Profile([[0, r], [0.03 * u, r * 2], [0.06 * u, r * 1.3]]), 10, 1), at(0, y1 - 0.03 * u, 0).multiply(G));
-  // a violet halo of dread behind the mask
-  const my = y1 + 0.16 * u;
-  const spikes: Pt[] = Array.from({ length: 24 }, (_, j): Pt => { const a = (j / 24) * Math.PI * 2, rr = (j % 2 ? 0.13 : 0.21) * u; return [Math.cos(a) * rr, Math.sin(a) * rr]; });
-  w.put(sn, dread, plate(spikes, 0.014 * u, 0.005 * u), at(0, my, -0.02 * u).multiply(G));
-  // the mask itself: a long ivory face, brows pulled up in horror, hollow eyes and a howling mouth
-  const mask = oval(0.075 * u, 0.1 * u, 20, 0.25);
-  const bowM = (x: number) => -(x * x) / (0.16 * u);
-  const MM = at(0, my, 0.01 * u, 0, 0, 0, 1.3);
-  w.put(sn, w.ivory, plate(mask, 0.03 * u, 0.012 * u, bowM), MM.multiply(G));
-  const onM = (x: number, y: number) => at(x, y, 0.017 * u + bowM(x)).multiply(MM).multiply(G);
-  for (const x of [-1, 1]) {
-    w.put(sn, w.ink, plate([[-0.018, -0.012], [0.018, -0.02], [0.016, 0.016], [-0.016, 0.022]].map(([px, py]): Pt => [x * px * u, py * u]), 0.01 * u, 0.003 * u), onM(x * 0.03 * u, 0.02 * u));
-    w.put(sn, w.ink, tube([V(x * 0.012 * u, 0.06 * u, 0), V(x * 0.035 * u, 0.068 * u, 0), V(x * 0.055 * u, 0.05 * u, 0)], k(0.006 * u), 4, 6), onM(0, 0));
+  // ---- the kit audit (user 2026-12-18) makes him TABS's melee Pharaoh: a bronze sickle-sword in his right hand, the royal flail in his left
+  // the sickle (a khopesh): a walnut grip bound in team, a brass shank running up into a hooked blade, its edge on the outside of the hook
+  const R = held(0, 0, -Math.PI / 2);
+  const grip = new Profile([[-0.09, 0.022], [-0.08, 0.028], [0.1, 0.024], [0.12, 0.03]], u);
+  w.put(b.rightHand, w.walnut, turn(grip, 10, 2), R);
+  w.put(b.rightHand, w.team, coat(grip, k(-0.05 * u), k(0.06 * u), 0.004 * u, 10, 3), R);
+  w.put(b.rightHand, w.brass, turn(new Profile([[-0.12, 0], [-0.11, 0.032], [-0.09, 0.03]], u), 10, 1), R);
+  const blade: Pt[] = ([[-0.026, 0.12], [-0.032, 0.34], [-0.014, 0.47], [0.04, 0.56], [0.12, 0.585], [0.2, 0.545], [0.235, 0.46], [0.215, 0.43],
+    [0.175, 0.475], [0.125, 0.505], [0.07, 0.49], [0.035, 0.435], [0.024, 0.34], [0.022, 0.12]] as Pt[]).map(([x, y]): Pt => [x * u, y * u]);
+  w.put(b.rightHand, w.brass, plate(blade, 0.014 * u, 0.005 * u), R);
+  w.put(b.rightHand, w.ivory, tube([V(-0.03 * u, 0.36 * u, 0), V(-0.012 * u, 0.475 * u, 0), V(0.045 * u, 0.57 * u, 0), V(0.125 * u, 0.595 * u, 0), V(0.205 * u, 0.553 * u, 0)], k(0.004 * u), 4, 12), R);
+  // the flail: a short walnut handle ringed in brass and team, three strands of team and brass beads swinging from its head
+  const FL = held(0, 0);
+  const handle = new Profile([[-0.08, 0.02], [-0.07, 0.024], [0.26, 0.02], [0.28, 0.03], [0.31, 0.02]], u);
+  w.put(b.leftHand, w.walnut, turn(handle, 10, 2), FL);
+  for (const y of [0.04, 0.14, 0.22]) w.put(b.leftHand, w.team, coat(handle, k(y * u), k((y + 0.035) * u), 0.005 * u, 10, 1), FL);
+  w.put(b.leftHand, w.brass, coat(handle, k(0.27 * u), k(0.31 * u), 0.006 * u, 10, 1), FL);
+  for (const x of [-1, 0, 1]) {
+    const pts = [V(0, 0.3 * u, 0), V(x * 0.035 * u, 0.33 * u, -0.05 * u), V(x * 0.05 * u, 0.3 * u, -0.13 * u), V(x * 0.055 * u, 0.24 * u, -0.2 * u)];
+    w.put(b.leftHand, w.ink, tube(pts, k(0.004 * u), 4, 10), FL);
+    for (let q = 1; q <= 5; q++) {
+      const t = q / 5, a = pts[Math.min(3, Math.floor(t * 3))], c = pts[Math.min(3, Math.floor(t * 3) + 1)], f = t * 3 - Math.floor(t * 3);
+      const bead = Vector3.TransformCoordinates(Vector3.Lerp(a, c, Math.min(1, f)), FL);
+      w.ball(b.leftHand, q % 2 ? w.team : w.brass, 0.018 * u, bead.x, bead.y, bead.z, 8);
+    }
   }
-  w.put(sn, w.ink, plate(oval(0.02 * u, 0.034 * u, 14), 0.01 * u, 0.003 * u), onM(0, -0.05 * u));
 
   w.finish();
 }

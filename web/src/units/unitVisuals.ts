@@ -775,22 +775,18 @@ export const UNIT_VISUALS: Record<string, UnitVisualConfig> = {
     // [S] 477: replace the slab build with the reference's slim trunk and long thin bare legs.
     { scale: 1.36, bulk: 0.82, torsoWidth: 0.92, headSize: 1.08, legLength: 1.3, upperLegWidth: 0.88, lowerLegWidth: 0.8 }, "staff", "modius", "none", "cape", "#E0B34A", "sword", {
       offhandVariant: "pharaoh_flail", // [S] 470 a striped flail with gold tassels in the off hand (propBuilder PHARAOH_FLAIL; audit 468 b.2)
-      posePreset: "caster",
+      // kit audit 2026-12-18: a melee man now, no caster pose
       weaponVariant: "pharaoh_crook", // [S] 469 a striped team/gold crook with a curled hook (propBuilder PHARAOH_CROOK; audit 468 b.1)
       materialPreset: "secret_royal",
       fxPreset: "royal",
     },
   ),
+  // The Wizard in the old look (the Custom Wizard's, kit audit 2026-12-18): sword in the right hand, the Wizard's crystal staff in the left, his pointed hat and a cape (the grey beard is the wood design's)
   "legacy.wizard": vis(
-    { scale: 1.3, bulk: 0.82, torsoWidth: 0.92, headSize: 1.12, legLength: 1.3, upperLegWidth: 0.88, lowerLegWidth: 0.8 }, "staff", "wizard_hat", // [S] 480: lanky legs under the open knee coat
-    "none", "cape", "#7BA0FF", "sword", {
-      offhandVariant: "wizard_sword", // One-hand leaf-guard sword with its own upright carry.
-      weaponVariant: "wizard_staff", // [S] 475 a twisted wooden staff with a curled head set with pale-blue crystals (propBuilder WIZARD_STAFF; audit 468 b.1)
-      posePreset: "caster",
+    { scale: 1.15, bulk: 0.95, headSize: 1.1 }, "sword", "wizard_hat", "none", "cape", "#5B7BD6", "staff", {
+      offhandVariant: "wizard_staff",
       materialPreset: "secret_holy",
-      attachmentPreset: "storm_halo",
-      fxPreset: "wind",
-      stateVariants: { attacking: ["storm_flare"], "ability-active": ["storm_flare"] },
+      bodyDetailLevel: "hero",
     },
   ),
   "legacy.chariot": vis(
@@ -947,14 +943,12 @@ export const UNIT_VISUALS: Record<string, UnitVisualConfig> = {
       fxPreset: "spectral",
     },
   ),
-  // The Custom Wizard in the old look: sword in the right hand, the Wizard's crystal staff in the left, his pointed hat and a cape (the grey beard is the wood design's)
-  "custom.wizard": vis(
-    { scale: 1.15, bulk: 0.95, headSize: 1.1 }, "sword", "wizard_hat", "none", "cape", "#5B7BD6", "staff", {
-      offhandVariant: "wizard_staff",
-      materialPreset: "secret_holy",
-      bodyDetailLevel: "hero",
-    },
-  ),
+  // Riders on foot (kit audit S8, rosterManifest riders): the old look; their wood designs draw them
+  "renaissance.jouster_rider": vis({ scale: 1.1, bulk: 1.1 }, "lance", "none", "heater", "none", "#C0C0C0"),
+  "secret.raptor_rider_foot": vis({ scale: 0.95, bulk: 0.9 }, "spear", "none", "round", "none", "#8B5A2B"),
+  "dynasty.dragon_carrier": vis({ scale: 0.95, bulk: 1.0 }, "none", "none", "none", "none", "#B22222"),
+  "viking.oarsman": vis({ scale: 0.95, bulk: 1.0 }, "club", "none", "none", "none", "#4682B4"),
+  "legacy.chariot_driver": vis({ scale: 1.0, bulk: 1.0 }, "sword", "none", "round", "none", "#C7A85D"),
   "custom.void_monarch": vis(
     { scale: 2.08, bulk: 1.46, headSize: 1.14, armLength: 1.16 }, "staff", "none", "none", "cape", "#5A4A8E", undefined, {
       posePreset: "monarch",

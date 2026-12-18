@@ -735,7 +735,28 @@ export class RuntimeUnit {
   /** True once disarmToFists has turned him into a bare-fisted brawler. */
   get fistsOnly(): boolean { return this._fists; }
 
+  /**
+   * Boosts the battle sets on a man (kit audit, December 2026): his attacks come rateBoost times as often (the Jarl's Enrage, the Cheerleader's
+   * cheer), he walks paceBoost times as fast (Enrage after the first), and no harm reaches him before invulnerableUntil (Enrage's moment).
+   */
+  rateBoost = 1;
+  paceBoost = 1;
+  invulnerableUntil = -Infinity;
+  /** When a missile last struck him (the Minotaur charges at it) */
+  lastMissileAt = -Infinity;
+
+  /** Each Cheerleader's cheer on him, until when (simulationSystem CHEER): each adds .per to his attack rate, so they stack */
+  readonly cheers = new Map<object, number>();
+  /** His attack rate from the cheers on him at `now` */
+  cheerRate(now: number): number {
+    let n = 0;
+    for (const [k, until] of this.cheers) { if (until > now) n++; else this.cheers.delete(k); }
+    return 1 + RuntimeUnit.CHEER_PER * n;
+  }
+  static CHEER_PER = 0.3;
+
   setAttackCooldown(now: number, cooldown: number): void {
+    cooldown /= this.rateBoost * (this.cheers.size > 0 ? this.cheerRate(now) : 1);
     this._nextAttackAt = now + Math.max(0.05, cooldown);
     if (this.definition.id === "secret.mace_spinner") this._maceWhirlUntil = this._nextAttackAt;
     // Trigger attack animation
@@ -1151,6 +1172,8 @@ export class RuntimeUnit {
       return this._linkedParent.applyDamage(damage, impulse, ranged);
     }
     if (this._isDead || damage <= 0) return null;
+    if (RuntimeUnit.timeNowSeconds() < this.invulnerableUntil) return null;
+    if (ranged) this.lastMissileAt = RuntimeUnit.timeNowSeconds();
     const healthBefore = this._currentHealth;
     const wasDead = this._isDead;
     const stateBefore = this.battleFeelState;
@@ -1766,7 +1789,7 @@ export class RuntimeUnit {
           ? Math.max(0.22, 1 - this.pressureLoad * this._crowdPhysicsProfile.pressureMovePenalty)
           : 1;
         const appliedDistance = Math.min(
-          this.definition.moveSpeed * this._slowMultiplier * this._chargeMultiplier * this._cohesionMoveMultiplier * recoveryMoveMultiplier * pressureMoveMultiplier * this._auraMove(now) * dt,
+          this.definition.moveSpeed * this.paceBoost * this._slowMultiplier * this._chargeMultiplier * this._cohesionMoveMultiplier * recoveryMoveMultiplier * pressureMoveMultiplier * this._auraMove(now) * dt,
           Math.sqrt(distSq),
         );
         const proposedPosition = pos.add(dir.scale(appliedDistance));
@@ -2436,9 +2459,18 @@ export class RuntimeUnit {
   private _teacherParryUntil = -Infinity;
   private _teacherParryHand: Vector3 | null = null;
 
+  /**
+   * The parry by unit: the seconds after a parry before he can parry again (kit audit S3, December 2026; cards: the Captain's and Pirate Queen's
+   * "Teacher Parry", the Shogun's dodge-and-parry). The Queen parries with either sword, so sooner.
+   */
+  static readonly PARRY_REST: Record<string, number> = {
+    "secret.the_teacher": 0.55, "pirate.captain": 0.7, "pirate.pirate_queen": 0.45, "secret.shogun": 0.55,
+  };
+
   tryTeacherParry(from: Vector3, now: number): Vector3 | null {
-    if (this.definition.id !== "secret.the_teacher" || this.isDead || this.isToppled || this.isDowned ||
-      now < this._teacherParryUntil + 0.55) return null;
+    const rest = RuntimeUnit.PARRY_REST[this.definition.id];
+    if (rest === undefined || this.isDead || this.isToppled || this.isDowned ||
+      now < this._teacherParryUntil + rest) return null;
     const toward = from.subtract(this.position);
     toward.y = 0;
     if (toward.lengthSquared() < 1e-6) return null;
@@ -3328,7 +3360,12 @@ export class RuntimeUnit {
   }
 
   /** Reset unit to its original spawn state (position, health, alive). */
+  /** Meshes of his the battle hid when his riders stepped off (simulationSystem RIDER_SPLIT); shown again when he is reset */
+  readonly hiddenForSplit: { isVisible: boolean }[] = [];
+
   resetToSpawn(): void {
+    for (const m of this.hiddenForSplit) m.isVisible = true;
+    this.hiddenForSplit.length = 0;
     this._isDead = false;
     this._drunkUntil = 0;
     this._loveUntil = 0;
@@ -3374,6 +3411,15 @@ export class RuntimeUnit {
     this._lastContactRole = null;
     this._spinning = false;
     this._slowMultiplier = 1;
+    this.rateBoost = 1;
+    this.paceBoost = 1;
+    this.invulnerableUntil = -Infinity;
+    this.lastMissileAt = -Infinity;
+    this.cheers.clear();
+    // a parry's clock starts again with the battle's (a replay's clock starts from 0, so an old parry time would bar his parries)
+    if (this._teacherParryHand) this.body.rightHand.rotation.copyFrom(this._teacherParryHand);
+    this._teacherParryUntil = -Infinity;
+    this._teacherParryHand = null;
     this._slowUntil = 0;
     this._physicsActive = false;
     this._bounceCount = 0;

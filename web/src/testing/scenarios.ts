@@ -279,7 +279,7 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
       { unitId: "legacy.tank", team: 0, position: { x: -8, z: 0 } },
     ],
     actions: [
-      { kind: "damage-linked-role", parentUnitId: "legacy.tank", role: "gunner", damage: 9999 },
+      { kind: "damage-linked-role", parentUnitId: "legacy.tank", role: "gunner", damage: 99999 },
     ],
     assertions: [
       { kind: "linked-role-targetable", value: "legacy.tank:driver=false, gunner=false" },
@@ -586,11 +586,11 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
   },
   battlefeel_impact_projectile_splash_legacy_tank_shell: {
     name: "battlefeel_impact_projectile_splash_legacy_tank_shell",
-    description: "A Legacy Tank shell should cover ProjectileSystem splash branch with clustered enemies inside the 1.5m splash radius.",
+    description: "A Bomb Cannon shell should cover ProjectileSystem splash branch with clustered enemies inside its splash (the Legacy Tank shelled until the kit audit of 2026-12-18 made it a rammer; the name is kept).",
     autoStart: true,
     advanceMs: 2600,
     units: [
-      { unitId: "legacy.tank", team: 0, position: { x: -10, z: 0 } },
+      { unitId: "secret.bomb_cannon", team: 0, position: { x: -10, z: 0 } },
       { unitId: "medieval.squire", team: 1, position: { x: 8.6, z: 0 } },
       { unitId: "farmer.farmer", team: 1, position: { x: 9.0, z: 0.65 } },
       { unitId: "tribal.clubber", team: 1, position: { x: 9.0, z: -0.65 } },
@@ -604,11 +604,11 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
   },
   battle_recap_result_legacy_tank_shell: {
     name: "battle_recap_result_legacy_tank_shell",
-    description: "A completed Legacy Tank battle should expose a deterministic Battle Recap in Result state.",
+    description: "A completed Bomb Cannon battle should expose a deterministic Battle Recap in Result state (the Legacy Tank's until the kit audit of 2026-12-18; the name is kept).",
     autoStart: true,
-    advanceMs: 12000,
+    advanceMs: 20000,
     units: [
-      { unitId: "legacy.tank", team: 0, position: { x: -10, z: 0 } },
+      { unitId: "secret.bomb_cannon", team: 0, position: { x: -10, z: 0 } },
       { unitId: "medieval.squire", team: 1, position: { x: 8.6, z: 0 } },
       { unitId: "farmer.farmer", team: 1, position: { x: 9.0, z: 0.65 } },
       { unitId: "tribal.clubber", team: 1, position: { x: 9.0, z: -0.65 } },
@@ -945,11 +945,11 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
   },
   wizard_blasts_and_cleaves: {
     name: "wizard_blasts_and_cleaves",
-    description: "The Custom Wizard raises his staff over a knot of clubbers out of his sword's reach and bursts it, then sweeps several at once with his sword (WIZARD_BLAST, WIZARD_CLEAVE).",
+    description: "The Wizard raises his staff over a knot of clubbers out of his sword's reach and bursts it, then sweeps several at once with his sword (WIZARD_BLAST, WIZARD_CLEAVE).",
     autoStart: true,
     advanceMs: 9000,
     units: [
-      { unitId: "custom.wizard", team: 0, position: { x: -8, z: 0 } },
+      { unitId: "legacy.wizard", team: 0, position: { x: -8, z: 0 } },
       { unitId: "tribal.clubber", team: 1, position: { x: 5, z: -1.2 } },
       { unitId: "tribal.clubber", team: 1, position: { x: 5, z: 0 } },
       { unitId: "tribal.clubber", team: 1, position: { x: 5, z: 1.2 } },
@@ -958,7 +958,7 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
     ],
     assertions: [
       { kind: "comparison-focus", value: "The Wizard should stop and raise his staff, the clubbers' knot should burst and be thrown, and his sword should catch more than one man a swing." },
-      { kind: "ability-logged", value: "staff_blast:custom.wizard>=1, cleave:custom.wizard>=1" },
+      { kind: "ability-logged", value: "staff_blast:legacy.wizard>=1, cleave:legacy.wizard>=1" },
     ],
   },
   boss_super_peasant_pursuit: {

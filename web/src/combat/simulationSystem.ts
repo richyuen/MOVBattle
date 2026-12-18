@@ -1,6 +1,6 @@
 import { lookId } from "../data/unitDefinitions";
-import { Color3, Mesh, Node, Quaternion, TransformNode, Vector3, type Material } from "@babylonjs/core";
-import { CREW_FIGHT, flyLongshipHull, heaveLongshipCrew, isVehicleUnit, landedOarsmenAt, landLongshipCrew, poseWheelbarrowCrew, swingLongshipCrew, wheelbarrowCrew } from "../units/vehicleBuilder";
+import { AbstractMesh, Color3, Mesh, Node, Quaternion, TransformNode, Vector3, type Material } from "@babylonjs/core";
+import { CREW_FIGHT, flyLongshipHull, heaveLongshipCrew, isVehicleUnit, landedOarsmenAt, landLongshipCrew, longshipOarsmen, poseWheelbarrowCrew, swingLongshipCrew, wheelbarrowCrew } from "../units/vehicleBuilder";
 import { RuntimeUnit } from "../units/runtimeUnit";
 import { AnimState } from "../units/proceduralAnimation";
 import {
@@ -137,7 +137,7 @@ const GUN_TOSS = { units: new Set(["pirate.flintlock"]), out: 2.6, back: 1.6, up
 // a man within .within m past body contact, with a kick ready (.cooldown s apart), is front-kicked: the harpooner stops, his foot chambers and drives
 // out over .windup s (proceduralAnimation PIRATE_KICK_POSE), and at the blow the man (still within .slack more) takes .damage of a shot's harm and is
 // booted off his feet .fling m/s along the kick with .lift m/s up; the foot is back down .recover s later. Logged "kick" at the blow.
-const PIRATE_KICK = { units: new Set(["pirate.harpooner", "secret.jester", "secret.taekwondo"]), within: 0.6, slack: 0.4, windup: 0.25, recover: 0.35, cooldown: 2.5, damage: 0.8, fling: 5, lift: 3, raise: 1.45, plain: false };
+const PIRATE_KICK = { units: new Set(["pirate.harpooner", "secret.jester", "secret.taekwondo", "pirate.captain", "pirate.pirate_queen", "secret.blackbeard", "secret.lady_red_jade", "secret.skeleton_giant"]), within: 0.6, slack: 0.4, windup: 0.25, recover: 0.35, cooldown: 2.5, damage: 0.8, fling: 5, lift: 3, raise: 1.45, plain: false };
 // [S] 511 the Jester Kick (card secret.jester Abilities "Jester Kick": damage 80-1500 against the dagger's 70-140, cooldown 2 s, range 1, warm-up .3 s;
 // Characteristics "sharp daggers on their hands and toes ... delivering a lethal kick"; audit 500 c.2): the same front kick, its toe knife leading
 // (secretDress jesterToeKnives), on his own clock between dagger stabs: .windup s to the blow, .damage of a stab's harm, a smaller boot off the feet.
@@ -148,6 +148,11 @@ const PIRATE_KICK = { units: new Set(["pirate.harpooner", "secret.jester", "secr
 const KICK_BY_UNIT: Record<string, typeof PIRATE_KICK> = {
   "secret.jester": { ...PIRATE_KICK, within: 0.5, windup: 0.3, recover: 0.3, cooldown: 2, damage: 4, fling: 3.5, lift: 2 },
   "secret.taekwondo": { ...PIRATE_KICK, within: 0.75, windup: 0.22, recover: 0.32, cooldown: 1.5, damage: 3, fling: 7, lift: 3.5, raise: 2.05, plain: true },
+  // kit audit S4 (December 2026): the Captain, the Pirate Queen and Blackbeard have the plain Pirate Kick; Lady Red Jade's (card "Red Jade Kick":
+  // cooldown 6 s, range 4, its own spin) reaches farther and kicks higher between her sweeps; the Skeleton Giant (card "they can kick units who dare
+  // to stand against them") boots a man off his feet at a giant's reach
+  "secret.lady_red_jade": { ...PIRATE_KICK, within: 0.9, windup: 0.28, cooldown: 6, damage: 1.2, fling: 6, lift: 3, raise: 1.8 },
+  "secret.skeleton_giant": { ...PIRATE_KICK, within: 1.6, slack: 0.8, windup: 0.4, recover: 0.5, cooldown: 4, damage: 0.8, fling: 8, lift: 4, raise: 1.3 },
 };
 const kickOf = (id: string): typeof PIRATE_KICK => KICK_BY_UNIT[id] ?? PIRATE_KICK;
 /*
@@ -157,6 +162,22 @@ const kickOf = (id: string): typeof PIRATE_KICK => KICK_BY_UNIT[id] ?? PIRATE_KI
  * his glue mitts held on the man's trunk (proceduralAnimation GLUE_GRIP) from the grab's own tick until the balloon lets go.
  */
 const GLUE_HOLD = { chest: 0.5 };
+/**
+ * The Shadow Walker (kit audit, December 2026; card: "teleports to the farthest enemy in an attempt to backstab them before they can react. Every
+ * time a unit is attacked by a Shadow Walker, they emit green particles, with one more for every attack, the more particles, the more damage they
+ * take from ALL Shadow Walkers"). Assassin Poof: with no foe within his reach plus .near m, .first s into the battle and .every s after, he
+ * vanishes and stands .behind m behind the enemy farthest from him (at the man's back, from his facing), facing him. Every Shadow Walker blow
+ * marks the man once more; a Shadow Walker's blow does 1 + .perMark of each mark on him (to at most .maxMarks).
+ */
+const WALKER_POOF = { id: "evil.shadow_walker", near: 1.5, first: 0.4, every: 6, behind: 0.9, perMark: 0.25, maxMarks: 8 };
+/**
+ * The Ballooner's fall (kit audit S7, S9, December 2026; card: "until the balloon detaches from the backpack where both units ignite to the
+ * ground. Unlike their victim, the Ballooner is immune to fall damage and may turn into a giant fireball when descending"). When the balloon lets
+ * go of a man it lifted, both drop; as they meet the ground (the fall from their height under the game's gravity) the man takes .perMetre for
+ * each metre he fell past .free, and both are set alight for .burn s (BURN_STATUS ticks and spreads it), the Ballooner landing in a burst of fire.
+ * The only fall damage in the game.
+ */
+const BALLOON_FALL = { perMetre: 50, free: 0.5, burn: 3, gravity: 22, kind: "balloon_fall" };
 // [S] 464 the Pike's dropped pike (_dropPike): forward and up as it leaves the fist (m/s), its tumble (rad/s), his first slap after (s)
 // 464b: up .8, spin 1.2 left it level at his chest 150 ms on (the _ability_after shot read as still held): it now leaves falling, tipping
 const PIKE_DROP = { ahead: 0.6, up: -2.4, spin: 3, ready: 0.6 };
@@ -251,8 +272,9 @@ const SOLAR_MAELSTROM = { near: 7, first: 0.5, cooldown: 12, radius: 3.5, damage
 // 539.7b first .5 -> 0 (look: the barrage came on his second swing, his man already flung 6 m off frame; the first comes down beside him)
 const CANNON_BARRAGE = { first: 0, cooldown: 8, balls: 8, every: 0.15, spread: 2.2, lean: 0.8, up: 14, drift: 2, damage: 45, splash: 1.4, push: 6 };
 const STIFFY_FEAR = { units: new Set(["spooky.skeleton_warrior"]), every: 2, seconds: 3.5, reach: 4 };
-// [S] 475 Pharaoh Kneel: the struck man and enemies within .radius (KNEEL_AURA's ring) kneel .seconds (RuntimeUnit.applyKneel)
-const PHARAOH_KNEEL = { radius: 2.4, seconds: 3 };
+// [S] 475 Pharaoh Kneel: enemies within .radius (KNEEL_AURA's ring) kneel .seconds (RuntimeUnit.applyKneel). Kit audit (user 2026-12-18: he is
+// TABS's melee man with sickle and flail, his kneel an ability of its own): every .every s (.first s in) with a foe inside the ring, logged "status:kneel"
+const PHARAOH_KNEEL = { id: "legacy.pharaoh", radius: 2.4, seconds: 3, every: 7, first: 1.5 };
 const BURN_STATUS = { tick: 0.5, damage: 3, spread: 1.4, keep: 2 };
 // [S] 535 the Necromancer skull's rot (SimulationSystem._stepNecroCurse): share of full health per tick, and its puff colour
 const NECRO_CURSE = { tick: 0.5, rot: 0.1, smoke: new Color3(0.2, 0.42, 0.16) };
@@ -345,7 +367,29 @@ const SHOUT = { reach: 9, half: 0.55, speed: 10, lift: 4.5, large: 0.6, giant: 0
 // [S] 503 the Fan Bearer's gust (spec at _tryFanBlow)
 const FAN_BLOW = { reach: 10, half: 0.32, push: 10 };
 // [S] 503 the Bomb on a Stick's blast on the blow (spec at _tryBombSmack): radius m, burst scale, push times the blow's, burst height on the man (m)
+/** The Da Vinci Tank's Spin to Win (kit audit, December 2026; card: "the machine spins around, launching cannonballs from the cannons"; range 10). */
+/**
+ * The Gatling Gun's spin-up (kit audit, December 2026; card: first shot 2.75 s from the start, full rate 10 s in, no reload). Its first pull
+ * spins the barrels for .first s; then one bullet a pull, the gap between pulls closing from .slowGap s to .fastGap s over .full s of firing.
+ * A pause of more than .spinDown s with nothing to shoot lets the barrels run down. At full rate it does what its old bursts did over the same
+ * time (a bullet's harm is the burst's share at .fastGap).
+ */
+const GATLING_SPIN = { first: 2.75, slowGap: 1.0, fastGap: 0.12, full: 10, spinDown: 2.5 };
+const DAVINCI_RING = { cannons: 16, turn: 0.5, reach: 11, out: 1.1, splash: 0.45, stagger: 0.03 };
 const BOMB_SMACK = { radius: 3.5, scale: 0.7, push: 1.6, chest: 1 };
+/**
+ * The Bomb Thrower's Explosive Death (kit audit, December 2026; card: "On death, the unit spawns a Bomb, which explodes shortly after"): where he
+ * falls a bomb goes off .fuse s later, .damage of his throw's harm to every man within .radius m (his own side too: a blast, kit audit S10),
+ * thrown out from it .fling m/s and .lift up. Logged .kind.
+ */
+/**
+ * The Reaper Explosion (kit audit, user 2026-12-18: match TABS; wiki Reaper Explosion: on death "50 explosion damage on average to units within 3",
+ * then "sucking in units and causing roughly 200 more explosion damage within a 6" radius). Where he falls, every man within .push.radius m, either
+ * side, takes .push.damage of the scythe's blow and is thrown out; .wait s later every man within .pull.radius m takes .pull.damage of it and is hauled
+ * in to land about .stop m from the middle. Logged "reaper_explosion" and "reaper_pull".
+ */
+const REAPER_DEATH = { id: "spooky.reaper", wait: 0.7, stop: 1, push: { radius: 3, damage: 1 / 6, fling: 5, lift: 3 }, pull: { radius: 6, damage: 2 / 3, lift: 2.5 } };
+const DEATH_BOMB = { id: "pirate.bomb_thrower", fuse: 1, radius: 3, damage: 1.5, fling: 5, lift: 5, scale: 0.6, kind: "death_bomb" };
 
 /** Where a HAND_LAUNCH shooter's missile leaves: his bow fist or his mouth, in world space; null when he has neither. */
 /** [S] 542 The Sensei's star in the fist that throws shot i (right, left, right...): the "shuriken" prop under that hand, or null. */
@@ -553,6 +597,90 @@ const HWACHA_ROCKET = { scatter: 2.6, splash: 1.1, perShot: 0.25 };
 const SWORD_CAST = { count: 3, every: 0.22 };
 /** Kit work (December 2026): a freeze holds the man still (no walking, no attacking) for .hold s before its slow; Ullr's ice burst deals .burst of his axe's blow to each man it catches. */
 const FREEZE_HOLD = { hold: 1.0, burst: 0.6 };
+/**
+ * The Ice Archer's chill (kit audit, December 2026; card: "Their Ice Arrows deals no damage, but rather, it will freeze enemy units, causing them
+ * to move slower and freeze all together when they are dead. High health units have a higher tolerance"). An ice arrow does no harm; it chills
+ * the man by .perHit, less on a tough one (times the root of .ref over his full health, at most 1), the chill melting .melt a second. He is
+ * slowed by .slow of his pace at full chill (in step with it) and frosted; at full chill he freezes solid for .hold s and the chill falls to
+ * .after. A man who dies chilled is left encased in ice for .corpse s.
+ */
+/**
+ * The Jarl (kit audit, December 2026; wiki Enrage: "when a unit ... has taken enough damage (50% or more of its health) and takes another hit ... red
+ * swirls appear around it, the unit's movement and attack speed are increased, and it also becomes invulnerable temporarily. It can be activated
+ * several times. However, movement speed only increases after the first Enrage"; Ice Arena: "creates a ring of huge ice blocks around the unit,
+ * flinging enemies into the air and injuring them", those inside "take gradual damage").
+ * Enrage: hit while under .below of his health, ready, he enrages for .seconds: attacks .rate times as often, from the second on walks .pace
+ * times as fast, harmless to blows for .invulnerable s; ready again .rest s after it ends. Ice Arena: .first s in and every .every s, with
+ * .crowd or more foes within .radius m, a ring of ice rises .radius m round him: a foe on the ring (within .band of it) is hurt .ring of his
+ * blow and thrown out; a foe inside takes .tick of his blow every .every_ s for .lasts s, frosted.
+ */
+const JARL = {
+  id: "viking.jarl", below: 0.5, seconds: 6, rate: 1.6, pace: 1.35, invulnerable: 1.2, rest: 4,
+  arena: { first: 2, every: 18, crowd: 3, radius: 6, band: 1.5, ring: 1, fling: 5, lift: 8, tick: 0.12, every_: 0.5, lasts: 6 },
+};
+/**
+ * Thor's thrown hammer (user, 2026-12-18: he stays a lightning caster, and throws his hammer and calls it back). .first s in and every .every s,
+ * at a foe .min..range m off, he hurls it at the man's chest: it flies .speed m/s to where the man stood, then turns and flies back to his hand
+ * (wherever he is by then). Every foe it passes within .radius m of, on the way out and again on the way back, takes .damage of his blow and is
+ * knocked along its flight. While it is away his hand is empty (the design's "thorHammer" node) and he casts as before. Logged .kind.
+ */
+const THOR_HAMMER = { id: "legacy.thor", first: 1.5, every: 7, min: 3, range: 13, speed: 14, radius: 0.9, damage: 0.8, fling: 6, lift: 2.5, chest: 1.2, kind: "hammer_throw" };
+/**
+ * Small kit (kit audit, December 2026; user decisions on the small gaps).
+ * CLOSE_BLOW: a caster with a foe within .reach m past body contact strikes him there instead (the Necromancer's knife, card "his strongest
+ * blow"; the Bone Mage's staff; the Present Elf's and the Shouter's fists; the Fan Bearer's fan): .damage of his blow, pushed .push m/s, on
+ * .cooldown of his own; .alternate: every other attack (the Shouter still shouts between punches).
+ */
+const CLOSE_BLOW: Record<string, { reach: number; damage: number; push: number; cooldown: number; alternate?: boolean; kind: string }> = {
+  "secret.necromancer": { reach: 0.9, damage: 1.6, push: 2, cooldown: 0.8, kind: "knife" },
+  "tribal.bone_mage": { reach: 0.9, damage: 0.7, push: 3, cooldown: 0.8, kind: "staff_whack" },
+  "secret.present_elf": { reach: 0.6, damage: 0.5, push: 1.5, cooldown: 0.6, kind: "punch" },
+  "secret.shouter": { reach: 0.6, damage: 0.4, push: 2, cooldown: 0.6, alternate: true, kind: "punch" },
+  "secret.fan_bearer": { reach: 0.8, damage: 0.6, push: 3.5, cooldown: 0.7, kind: "fan_smack" },
+};
+/** The King's frenzy (card: each hit that lands speeds his sword): each blow that lands raises his attack rate .step, to .most; .rest s without one ends it. */
+const KING_FRENZY = { id: "medieval.king", step: 0.15, most: 1.75, rest: 4 };
+/** The Hoplite's shield bash (card Off Hand "Hoplite Shield"): a foe at his shield (.reach past contact) is shoved .push m/s, .damage of his blow, every .cooldown s. */
+const SHIELD_BASH: Record<string, { reach: number; damage: number; push: number; lift: number; cooldown: number }> = {
+  "ancient.hoplite": { reach: 0.5, damage: 0.4, push: 4, lift: 1.5, cooldown: 3 },
+};
+/** The Ice Mage's frozen men lose health (card: "Frozen units lose hitpoints every second"): .share of his blow every .tick s while frosted (.seconds). */
+const ICE_DRAIN = { id: "secret.ice_mage", share: 0.15, tick: 0.5, seconds: 2.5 };
+/** The Tempest Lich's storm stays (card: "The clouds strikes powerful lightning bolts upon anyone underneath"): .strikes more strikes .every s at .share of the first, where it was cast. */
+const LICH_STORM = { id: "evil.tempest_lich", strikes: 3, every: 1, share: 0.5 };
+/** The Mammoth's walking shake (card: the ground shakes as it walks, stunning and trampling): every .every s it walks, foes within .radius m take .share of its blow and stagger. */
+const MAMMOTH_SHAKE = { id: "tribal.mammoth", every: 1.1, radius: 2.6, share: 0.12, fling: 2, lift: 1.5 };
+/** The Valkyrie's flight (card: very slow until she engages, then fast): .slow of her pace until a foe is within .engage m or she has struck, then .fast. */
+const VALKYRIE_FLIGHT = { id: "viking.valkyrie", slow: 0.55, fast: 1.25, engage: 5 };
+/** The Cavalry horse's hind kick (card: kicks men behind it): a foe within .reach past contact behind the horse is kicked .fling m/s, .damage of its blow, every .cooldown s. */
+const HIND_KICK = { id: "secret.cavalry", reach: 1.0, behind: -0.4, damage: 0.6, fling: 6, lift: 3, cooldown: 2.5 };
+/**
+ * The Cheerleader's cheer (kit audit, user 2026-12-18: both her cheer and her heal). With a friend hurt she heals him as before; with none, she
+ * cheers the dearest friend about (TABS's Targeting Most Expensive Friend): his attacks come RuntimeUnit.CHEER_PER faster for .lasts s past her
+ * next cheer, each Cheerleader's cheer stacking with the others'. Logged .kind.
+ */
+const CHEER = { lasts: 0.5, kind: "cheer" };
+/**
+ * The Wheelbarrow Dragon's flame (kit audit, user 2026-12-18: a ranged flame cone with the S7 burn, not a ram): its little dragon breathes a
+ * cone .reach m long and .half rad either side of the man it aims at; every foe in it takes the blow's damage and burns (applyBurn). Logged .kind.
+ */
+const BARROW_FLAME = { reach: 5.5, half: Math.PI / 8, kind: "flame_cone" };
+/**
+ * Riders who fight on (kit audit S8, user 2026-12-18; the TABS cards: the Jouster "is able to walk and fight if the horse is killed", the Raptor Rider
+ * "will dismount and fight on foot", the Dragon's carriers "drop the dragon and begin punching and kicking once the Dragon itself is dead", the
+ * Longship's oarsmen "disembark and attack enemy units with their oars", and the Chariot's driver). When the mounted unit falls, its riders step off
+ * as men of their own (rosterManifest riders, hidden from the shop): .riders spawned .spread m apart round where it fell, .back m behind its middle,
+ * and the rider drawn on the fallen mount hidden: every mesh but those under its .keep node, or those under its .hide node, or its linked rider
+ * actor (.actor), or the longship's oarsmen (.oars). Logged "dismount".
+ */
+const RIDER_SPLIT: Record<string, { riders: string[]; spread: number; back?: number; keep?: string; hide?: string; actor?: boolean; oars?: boolean }> = {
+  "renaissance.jouster": { riders: ["renaissance.jouster_rider"], spread: 0, keep: "horseFrame" },
+  "secret.raptor_rider": { riders: ["secret.raptor_rider_foot"], spread: 0, actor: true },
+  "dynasty.dragon": { riders: ["dynasty.dragon_carrier", "dynasty.dragon_carrier", "dynasty.dragon_carrier", "dynasty.dragon_carrier"], spread: 1.1 },
+  "viking.longship": { riders: ["viking.oarsman", "viking.oarsman", "viking.oarsman"], spread: 1.0, oars: true },
+  "legacy.chariot": { riders: ["legacy.chariot_driver"], spread: 0, back: 1.2, hide: "chariotDriverStand" },
+};
+const ICE_CHILL = { id: "viking.ice_archer", perHit: 0.34, ref: 300, melt: 0.1, slow: 0.7, seconds: 3, hold: 1.2, after: 0.5, corpse: 6 };
 const QUICK_FAN = { units: new Set(["wild_west.quick_draw"]), shots: 6, every: 0.2, flash: 0.6, damage: 1.18, push: 1.2 };
 const VAMPIRE_LATCH = { round: 0.7, off: 0.75, up: 0.2, first: 0.3, every: 0.35, afterDeath: 0.5, blood: 12 };
 /**
@@ -577,7 +705,9 @@ const VLAD_IMPALE = { cooldown: 7, reach: 7, start: 1.1, step: 0.75, width: 0.85
 // [S] 531 Giant Fear (spec at _tryGiantFear)
 const GIANT_FEAR = { cooldown: 8, radius: 6, seconds: 4, dome: 3, ring: new Color3(0.7, 1.3, 0.85), dark: new Color3(0.06, 0.22, 0.12) };
 // [S] 535 the Banshee's hand curse (spec at SimulationSystem._tryBansheeCurse): stream s, curse s, aim height on the man, stream colours
-const BANSHEE_CURSE = { stream: 0.55, seconds: 5, chest: 1.0, look: { white: new Color3(0.8, 0.95, 1.4), yellow: new Color3(0.25, 0.55, 1.3), near: 0.14, far: 0.4, farPer: 0.06 } };
+// kit audit (user 2026-12-18: she floats and curses from her hands at range, card Banshee Hands range 8, a curse that drains 50/s for 3-4 s):
+// her blow's damage is drained over .drain s in .tick s steps, not landed at once (logged "curse_drain" once per curse)
+const BANSHEE_CURSE = { drain: 3.5, tick: 0.25, stream: 0.55, seconds: 5, chest: 1.0, look: { white: new Color3(0.8, 0.95, 1.4), yellow: new Color3(0.25, 0.55, 1.3), near: 0.14, far: 0.4, farPer: 0.06 } };
 const BANSHEE_SCREAM = { cooldown: 10, radius: 4, damage: 45, lift: 7, push: 6, dome: 4, ring: new Color3(0.55, 0.9, 1.4), dark: new Color3(0.05, 0.16, 0.42) };
 const LASSO_DRAG = { units: new Set(["wild_west.lasso"]), low: 0.12, pull: 1.4, first: 0.3, every: 0.35, under: 0.6, most: 2.4, trample: 1.5, throwUp: 5, throwOut: 4 };
 /*
@@ -613,6 +743,21 @@ const WHEELBARROW_RAM = { from: 0.6, reach: 16, speed: 1.7, seconds: 3, overrun:
  * .speed times his pace for up to .seconds; the man he meets is battered aside and up hard (.fling/.lift) for a little .damage, which ends the dash, and he
  * fights on with sword and shield. .cooldown s between charges. Logged "charge" at the start and "trample" at the hit.
  */
+/**
+ * The Chariot's run (kit audit, user 2026-12-18: TABS's Chariot has no weapon; its wheel blades run men down at 3x speed): the wheelbarrow's ram,
+ * fast and bladed. It drives through its man and .overrun m on, turns and comes back, every man its body meets cut (.damage times its damage
+ * multiplier, so its refit scales it) and flung; it never swings. Logged "trample" at each man.
+ */
+const CHARIOT_RUN = { id: "legacy.chariot", from: -10, reach: 18, speed: 1.5, seconds: 3, overrun: 4, contact: 0.5, damage: 40, fling: 5, lift: 3, cooldown: 0.8, through: true, log: false, scaled: true };
+/**
+ * The Tank (kit audit, user 2026-12-18: TABS's driver "charges and rams through enemy units while using its long turret barrel to bash surrounding
+ * targets"; no shelling from afar). TANK_RAM: the wheelbarrow's ram at a tank's weight, run through its man and .overrun m on, then back, every man
+ * its hull meets crushed (.damage times its damage multiplier) and flung. TANK_BASH: its blow is the barrel swung round, every foe within .reach m
+ * past the hull and .arc rad of its aim struck and flung .fling/.lift; the turret ("mbtTurret" in its design) swings through .swing rad and back
+ * over .seconds s. Logged "trample" and .kind.
+ */
+const TANK_RAM = { from: 0.6, reach: 20, speed: 1.6, seconds: 3, overrun: 5, contact: 0.6, damage: 60, fling: 7, lift: 4, cooldown: 3, through: true, log: true, scaled: true };
+const TANK_BASH = { reach: 2.8, arc: 1.3, fling: 7, lift: 4, swing: 1.1, seconds: 0.6, kind: "barrel_bash" };
 const KNIGHT_CHARGE = { from: 0.4, reach: 2.5, speed: 2.6, seconds: 1.0, overrun: 0.5, contact: 0.3, damage: 5, fling: 6, lift: 3.5, cooldown: 5, through: false, log: true };
 /*
  * [S] the jouster's canter charge (369; card Characteristics "can trample smaller units under hoof ... the lance rapidly does damage to enemies it's in
@@ -716,11 +861,13 @@ const JUMP_CHARGE = { rise: 8, swoopRise: 4.5 };
  */
 const BERSERKER_LEAP = { id: "viking.berserker", reach: 9, rise: 10.5, cooldown: 3.2, ahead: 0.55, clear: 0.55, short: 0.45, line: 2, lineSpan: 2.5 };
 const BERSERKER_CLEAVE = { count: 2, share: 0.5, arc: 0.2, slack: 0.6, push: 0.5 };
-// The Custom Wizard (user, 2026-12-18): a sword in his right hand that knocks back every man in its sweep (WIZARD_CLEAVE, the Berserker's cleave
+// The Wizard (the Custom Wizard of 2026-12-18 made the Legacy Wizard on the kit audit, user 2026-12-18): a sword in his right hand that knocks back every man in its sweep (WIZARD_CLEAVE, the Berserker's cleave
 // wider and harder), and a crystal-headed staff in his left that he raises over a knot of the enemy out of his sword's reach: after `windup` s
 // the spot he raised it over bursts, `radius` m, everyone in it hurt (less toward the edge, `edge`) and thrown out from its middle. He casts
-// only with no foe nearer than his sword's reach plus `clear`, at a spot `min`..`range` m away, at the man with the most of his side about him
-const WIZARD_BLAST = { id: "custom.wizard", range: 13, min: 3, radius: 3.2, edge: 0.5, windup: 0.75, recover: 0.45, cooldown: 6, warmup: 0.2, clear: 0.8, damage: 1.5, fling: 6, lift: 3.5 };
+// only with no foe nearer than his sword's reach plus `clear`, at a spot `min`..`range` m away, at the man with the most of his side about him.
+// A man standing alone there (fewer than `knot` of his side within the blast) gets TABS's spell instead: the staff's spinning burst, a missile
+// that throws him up spinning and bursts him like a firework (projectileSystem "wizard_spell", WIZARD_FIREWORK); logged "spell_cast"
+const WIZARD_BLAST = { id: "legacy.wizard", knot: 2, range: 13, min: 3, radius: 3.2, edge: 0.5, windup: 0.75, recover: 0.45, cooldown: 6, warmup: 0.2, clear: 0.8, damage: 1.5, fling: 6, lift: 3.5 };
 const WIZARD_CLEAVE = { count: 4, share: 0.7, arc: -0.25, slack: 0.7, push: 1.6 };
 /*
  * [S] the Longship hurl (396; viking.longship.jpg, card Characteristics "the Longship is thrown at the enemies ... the impact crushes them ... the oarsmen
@@ -773,6 +920,11 @@ const HOP_BACK: Record<string, { afterLand?: number; close?: number; dist: numbe
   // [S] 464 the Boxer's Backwards Dodge (audit 457 boxer c.2: "missing: Backwards Dodge - TABS: backs away 1-5 on a 3 s cooldown"; card Weapons ability):
   // .afterLand s after a jab lands he hops back off the man, still facing him, .dist m, on the card's 3 s cooldown
   "legacy.boxer": { afterLand: 0.2, dist: 2.6, rise: 2.2, cooldown: 3, kind: "dodge" },
+  // kit audit S5 (December 2026): the Teacher keeps his distance, hopping back off a man come inside his sword
+  "secret.the_teacher": { close: 0.5, dist: 1.8, rise: 2.2, cooldown: 2.5, kind: "dash_back" },
+  // kit audit (December 2026): the Harvester (card: "dash back from enemy units when they are too close for a good sweep") and the Sensei
+  "farmer.harvester": { close: 0.4, dist: 2.0, rise: 2.4, cooldown: 3, kind: "dash_back" },
+  "secret.sensei": { close: 0.8, dist: 2.4, rise: 2.6, cooldown: 3, kind: "dash_back" },
 };
 /*
  * [S] Fencer recover (370; card Characteristics "thrusts forward to attack with its foil then steps back"; renaissance.fencer.png; critic 369: the 369
@@ -791,6 +943,18 @@ const FENCER_RECOVER = { dist: 1.8, seconds: 0.16, kind: "backstep" };
  */
 const JESTER_DODGE = { dist: 1.9, back: -0.34, seconds: 0.54, cooldown: 2.5, kind: "jester_dodge" };
 const FENCER_DODGE = { dist: 2.2, back: 1.0, seconds: 0.22, cooldown: 2.5, kind: "dodge" };
+/**
+ * Who dodges a melee blow, and how (kit audit S5, December 2026): the Fencer's sidestep, the Jester's front flip (the Quick Draw's card has
+ * "Jester Dodge"), the Shogun's (card "one of the best melee dodge abilities": the sidestep, readier) and the Teacher's (card "dodge if it is
+ * unfeasible or risky to only parry": the sidestep, slower to come back).
+ */
+const MELEE_DODGE: Record<string, { D: typeof FENCER_DODGE; flip: boolean }> = {
+  "renaissance.fencer": { D: FENCER_DODGE, flip: false },
+  "secret.jester": { D: JESTER_DODGE, flip: true },
+  "wild_west.quick_draw": { D: JESTER_DODGE, flip: true },
+  "secret.shogun": { D: { ...FENCER_DODGE, cooldown: 1.8 }, flip: false },
+  "secret.the_teacher": { D: { ...FENCER_DODGE, cooldown: 3.5 }, flip: false },
+};
 /*
  * [S] 373 Painter Dodge (card Abilities "makes units instinctively sidestep whenever a projectile comes into their way"; Characteristics "They can dodge
  * incoming projectiles"). When a missile flying at a painter is PAINTER_DODGE.warn s from reaching him (ProjectileSystem.incomingAt), the painter, unless
@@ -826,6 +990,18 @@ const CULTIST_IMPLOSION = { first: 1.2, every: 7, reach: 5, radius: 4.5, pull: 2
  */
 const SENTINEL_CATCH = { warn: 0.15, front: 0.4, kind: "pavise_block" };
 const SAMURAI_BLOCK = { warn: 0.5, reach: 1.3, ahead: 0.6, chest: 1.0, flick: 0.3, cooldown: 0.5, kind: "block" };
+/**
+ * The block for more men (kit audit S2, December 2026; cards: Lady Red Jade and the Shogun have "Master Projectile Block", the Samurai Giant
+ * "Projectile Block", Thor "Lightning Projectile Block"). The Samurai's block by unit, the masters' twice as quick, the giant's at his own size;
+ * Thor's is a lightning bolt from his hand to the missile in place of the slash.
+ */
+const PROJECTILE_BLOCKS: Record<string, typeof SAMURAI_BLOCK & { lightning?: boolean }> = {
+  "dynasty.samurai": SAMURAI_BLOCK,
+  "secret.lady_red_jade": { ...SAMURAI_BLOCK, reach: 1.7, ahead: 0.8, chest: 1.3, cooldown: 0.25 },
+  "secret.shogun": { ...SAMURAI_BLOCK, reach: 1.5, ahead: 0.7, chest: 1.2, cooldown: 0.25 },
+  "secret.samurai_giant": { ...SAMURAI_BLOCK, reach: 3.6, ahead: 1.8, chest: 3.0, cooldown: 0.5 },
+  "legacy.thor": { ...SAMURAI_BLOCK, reach: 2.2, ahead: 0.9, chest: 1.6, cooldown: 0.4, lightning: true },
+};
 /**
  * [S] 543 the Sensei's Shuriken Tempest (card Abilities: "uses when units get too close. Wind will push units back and deflect some projectiles";
  * secret.sensei.jpg: white wind swirls round him; audit 541 c.1). When a living enemy on foot comes within .near m of him (on his feet, .first s
@@ -920,6 +1096,7 @@ export class SimulationSystem {
   private _pendingLaunches: Array<{ target: RuntimeUnit; from: Vector3; knockback: number; at: number }> = [];
   /** [S] 497 Shadow Walker marks stacked on each man (WALKER_MARK); a WeakMap, so a battle's dead men drop out with it */
   private _walkerMarks = new WeakMap<RuntimeUnit, number>();
+  private _poofReadyAt = new Map<RuntimeUnit, number>();
   // A presser's distance to his foe at his last decision: while it is still closing he holds his heavy swing until he is at the man's shoulder.
   private _closingFrom = new Map<RuntimeUnit, number>();
   // one-blow-per-man: when a striker who closed on his man may first bring his weapon down (see STRIKE_LAG)
@@ -1030,7 +1207,7 @@ export class SimulationSystem {
   /** Berserkers: when the next Super Jump is ready (BERSERKER_LEAP), and the ones in a jump's flight, who fly over heads */
   private _berserkLeapAt = new Map<RuntimeUnit, number>();
   private _vaults = new Set<RuntimeUnit>();
-  private _wizardCasts = new Map<RuntimeUnit, { at: Vector3; blowAt: number; endAt: number; done: boolean; damage: number }>();
+  private _wizardCasts = new Map<RuntimeUnit, { spell?: RuntimeUnit | null; at: Vector3; blowAt: number; endAt: number; done: boolean; damage: number }>();
   private _wizardReadyAt = new Map<RuntimeUnit, number>();
   // [S] the Longship's hurl (LONGSHIP_HURL): each ship in flight, the ground landings it had at take-off, and the blow it carries
   private _hurled = new Map<RuntimeUnit, { landed: number; damage: number; t0: number }>();
@@ -1204,6 +1381,7 @@ export class SimulationSystem {
     this._clings.clear();
     this._spentBalloonPacks.clear();
     this._balloonLifts.clear();
+    this._balloonFalls.clear();
     for (const v of this._latches.keys()) v.holdHeading(null);
     this._latches.clear();
     this._rains = [];
@@ -1235,6 +1413,27 @@ export class SimulationSystem {
     this._hopReadyAt.clear();
     this._berserkLeapAt.clear();
     this._vaults.clear();
+    this._poofReadyAt.clear();
+    this._deathBombs.clear();
+    this._reaperDeaths.clear();
+    this._gatlingSpin.clear();
+    this._chill.clear();
+    this._jarls.clear();
+    this._closeTurns.clear();
+    this._frenzyAt.clear();
+    this._drains.clear();
+    this._storms = [];
+    this._shakeAt.clear();
+    this._bashReadyAt.clear();
+    this._valkyrieEngaged.clear();
+    this._kneelReadyAt.clear();
+    this._dismounted.clear();
+    for (const turret of this._tankSwings.keys()) turret.rotation.y = 0;
+    this._tankSwings.clear();
+    for (const f of this._thorHammers.values()) f.prop?.setEnabled(true);
+    this._thorHammers.clear();
+    this._hammerReadyAt.clear();
+    this._davinciTurn.clear();
     this._wizardCasts.clear();
     this._wizardReadyAt.clear();
     this._hurled.clear();
@@ -1293,6 +1492,7 @@ export class SimulationSystem {
     if (this.projectileSystem) this.projectileSystem.necroCurseHook ??= this._necroCurse;
     if (this.projectileSystem) this.projectileSystem.iceBurstHook ??= this._ullrIceBurst;
     if (this.projectileSystem) this.projectileSystem.timeCubeHook ??= this._timeCubeHit;
+    if (this.projectileSystem) this.projectileSystem.statusHook ??= (target, from, at) => this._applyOnHitStatuses(from, target, RuntimeUnit.timeNowSeconds(), at);
     if (this.projectileSystem) this.projectileSystem.guardHook ??= (at, shape, team, origin, damage, splash, kb) => this._dark.guardMissile(at, shape, team, origin, damage, splash, kb, this._now);
     if (this._tossed.length > 0) this._stepTossedGuns(dt);
 
@@ -1351,6 +1551,7 @@ export class SimulationSystem {
     if (this._recovers.size > 0) this._slideRecovers(dt, now);
     if (this._clings.size > 0) this._holdClings(now);
     if (this._balloonLifts.size > 0) this._stepBalloonLifts(now);
+    if (this._balloonFalls.size > 0) this._landBalloonFalls(now);
     if (this._latches.size > 0) this._holdLatches(now);
     if (this._rains.length > 0) this._stepRains(now);
     this._dark.update(this._units, now);
@@ -1363,6 +1564,14 @@ export class SimulationSystem {
     if (this._snakes.length > 0) this._slitherSnakes(dt, now);
     if (this._butts.size > 0) this._landButts(now);
     if (this._kicks.size > 0) this._landKicks(now);
+    this._stepDeathBombs(now);
+    this._stepReaperDeaths(now);
+    if (this._chill.size > 0) this._freezeChilledDead(now);
+    this._stepJarls(now);
+    this._stepSmallKit(now);
+    this._stepRiderSplits(now);
+    if (this._tankSwings.size > 0) this._stepTankSwings(now);
+    if (this._units.some((u) => u.definition.id === THOR_HAMMER.id) || this._thorHammers.size > 0) this._stepThorHammers(now, dt);
     if (this._wizardCasts.size > 0) this._landWizardCasts(now);
     if (this._bombSpins.size > 0) this._whirlBombSpins(dt, now);
     if (this._hurled.size > 0) this._landHurledShips(now);
@@ -1493,6 +1702,24 @@ export class SimulationSystem {
     }
   }
 
+  private _balloonFalls = new Map<RuntimeUnit, { target: RuntimeUnit; at: number; height: number }>();
+  /** Each fall under way (BALLOON_FALL): at the ground the man takes his fall and both catch fire. */
+  private _landBalloonFalls(now: number): void {
+    const B = BALLOON_FALL;
+    for (const [unit, fall] of this._balloonFalls) {
+      if (now < fall.at) continue;
+      this._balloonFalls.delete(unit);
+      const man = fall.target;
+      if (!man.isDead) {
+        man.applyDamage(B.perMetre * (fall.height - B.free), Vector3.Zero());
+        if (!man.isDead) man.applyBurn(B.burn, now);
+      }
+      if (!unit.isDead) unit.applyBurn(B.burn, now);
+      this.visualEffects?.spawnFireBurst(unit.position);
+      this._logAbility(unit, B.kind, now, man.position);
+    }
+  }
+
   private _stepBalloonLifts(now: number): void {
     for (const [unit, lift] of this._balloonLifts) {
       const target = lift.target;
@@ -1502,6 +1729,9 @@ export class SimulationSystem {
         unit.animator.setGlue(null);
         unit.dropFromHang();
         target.dropFromHang();
+        // the balloon let go (BALLOON_FALL): they come down, and the ground hurts the man and sets both alight
+        const height = unit.position.y - lift.base;
+        if (!target.isDead && height > BALLOON_FALL.free) this._balloonFalls.set(unit, { target, at: now + Math.sqrt(2 * height / BALLOON_FALL.gravity), height });
         continue;
       }
       const t = Math.min(1, age / 1.25);
@@ -2362,7 +2592,9 @@ export class SimulationSystem {
       }
     }
     this._logAbility(attacker, "cast_curse", now, target.position);
-    this._strikeLogged(attacker, target, damage, knockback.scale(0.3), now);
+    this._strikeLogged(attacker, target, 0, knockback.scale(0.3), now);
+    const steps = Math.round(B.drain / B.tick);
+    this._drains.set(target, { until: now + B.drain + 1e-6, next: now + B.tick, damage: damage / steps });
     if (!target.isDead) {
       target.applyGhostCurse(B.seconds);
       this._logAbility(attacker, "status:curse", now, target.position);
@@ -2732,7 +2964,7 @@ export class SimulationSystem {
     }
 
     if (attackProfile.type === AttackType.Support) {
-      const ally = this._selectAllyToSupport(unit, aiProfile);
+      const ally = this._selectAllyToSupport(unit, aiProfile) ?? (getBehaviorPreset(unit) === "secret_cheerleader" ? this._dearestFriend(unit) : null);
       if (!ally) {
         this._clearPathState(unit);
         return;
@@ -2844,7 +3076,29 @@ export class SimulationSystem {
       unit.animator.aimLanceAt(new Vector3(enemy.position.x, enemy.position.y + (enemy.body.headTop.getAbsolutePosition().y - enemy.position.y) * LANCE_CHEST, enemy.position.z));
     }
 
-    if (hasAbility(unit, "teleport") && distance > engageDistance && distance < engageDistance * 3 && unit.canAttack(now)) {
+    // Assassin Poof (WALKER_POOF): to the back of the farthest foe
+    if (unit.definition.id === WALKER_POOF.id && distance > engageDistance + WALKER_POOF.near && canMove &&
+      now >= (this._poofReadyAt.get(unit) ?? this._battleStartedAt + WALKER_POOF.first)) {
+      let far: RuntimeUnit | null = null, farD = -1;
+      for (const u of this._units) {
+        if (u.isDead || u.team === unit.team || !u.isTargetable || u.linkedParent) continue;
+        const d = Math.hypot(u.position.x - unit.position.x, u.position.z - unit.position.z);
+        if (d > farD) { farD = d; far = u; }
+      }
+      if (far) {
+        this._poofReadyAt.set(unit, now + WALKER_POOF.every);
+        this.visualEffects?.spawnShadowPoof(unit.position);
+        const yaw = far.body.root.rotation.y;
+        const at = new Vector3(far.position.x - Math.sin(yaw) * (WALKER_POOF.behind + far.collisionBodyRadius), 0, far.position.z - Math.cos(yaw) * (WALKER_POOF.behind + far.collisionBodyRadius));
+        unit.teleportTo(at);
+        unit.faceTarget(far.position);
+        this._clearPathState(unit);
+        this.visualEffects?.spawnShadowPoof(at);
+        this._logAbility(unit, "teleport", now, at);
+        return;
+      }
+    }
+    if (hasAbility(unit, "teleport") && unit.definition.id !== WALKER_POOF.id && distance > engageDistance && distance < engageDistance * 3 && unit.canAttack(now)) {
       // [S] 495 the Shadow Walker's Assassin Poof: a dark violet cloud where he vanishes and where he lands (visualEffects spawnShadowPoof)
       const poof = unit.definition.id === "evil.shadow_walker";
       if (this.visualEffects) { if (poof) this.visualEffects.spawnShadowPoof(unit.position); else this.visualEffects.spawnSmokePuff(unit.position); }
@@ -2946,7 +3200,8 @@ export class SimulationSystem {
         const at = this._wizardAim(unit);
         if (at) {
           const damage = attackProfile.damage * (unit.definition.damageMultiplier ?? 1) * WIZARD_BLAST.damage;
-          this._wizardCasts.set(unit, { at, blowAt: now + WIZARD_BLAST.windup, endAt: now + WIZARD_BLAST.windup + WIZARD_BLAST.recover, done: false, damage });
+          const mark = this._wizardMark(unit, at);
+          this._wizardCasts.set(unit, { spell: mark.count < WIZARD_BLAST.knot ? mark.man : null, at, blowAt: now + WIZARD_BLAST.windup, endAt: now + WIZARD_BLAST.windup + WIZARD_BLAST.recover, done: false, damage });
           this._wizardReadyAt.set(unit, now + WIZARD_BLAST.cooldown);
           unit.animator.setStaffRaise(true, WIZARD_BLAST.windup);
           unit.stopMoving();
@@ -2997,7 +3252,7 @@ export class SimulationSystem {
     }
 
     // Big Headbutt (BIG_HEADBUTT): a minotaur butting stands over it; one in reach with it ready starts one. ...and the Headbutter's own (HEADBUTT)
-    const buttSpec = unit.definition.id === "ancient.minotaur" ? BIG_HEADBUTT : unit.definition.id === "viking.headbutter" ? HEADBUTT : null;
+    const buttSpec = unit.definition.id === "ancient.minotaur" || unit.definition.id === "secret.blackbeard" ? BIG_HEADBUTT : unit.definition.id === "viking.headbutter" ? HEADBUTT : null;
     if (buttSpec) {
       if (this._butts.has(unit)) {
         unit.stopMoving();
@@ -3040,8 +3295,11 @@ export class SimulationSystem {
     const chargeSpec = preset === "iconic_mammoth" ? MAMMOTH_CHARGE : unit.definition.id === "farmer.wheelbarrow" ? WHEELBARROW_RAM
       : unit.definition.id === "medieval.knight" ? KNIGHT_CHARGE : unit.definition.id === "renaissance.jouster" ? JOUSTER_CHARGE
       : unit.definition.id === "ancient.minotaur" ? MINOTAUR_CHARGE : unit.definition.id === "evil.death_bringer" ? DEATH_CHARGE
-      : unit.definition.id === "secret.raptor_rider" ? RAPTOR_CHARGE : unit.definition.id === "secret.cavalry" ? CAVALRY_CHARGE : null;
+      : unit.definition.id === "secret.raptor_rider" ? RAPTOR_CHARGE : unit.definition.id === "secret.cavalry" ? CAVALRY_CHARGE
+      : unit.definition.id === CHARIOT_RUN.id ? CHARIOT_RUN : getBehaviorPreset(unit) === "iconic_legacy_tank" ? TANK_RAM : null;
     if (chargeSpec && canMove) {
+      // kit audit (December 2026; card: "If hit with a projectile, it will charge sooner"): a missile in him makes the Minotaur's charge ready
+      if (chargeSpec === MINOTAUR_CHARGE && now - unit.lastMissileAt < 0.25 && (this._chargeReadyAt.get(unit) ?? 0) > now) this._chargeReadyAt.set(unit, now);
       const run = this._charges.get(unit);
       if (run && (!unit.isCharging || (run.target.isDead && !run.end))) {
         unit.endCharge();
@@ -3440,6 +3698,14 @@ export class SimulationSystem {
     const cooldownMultiplier = supporter.definition.cooldownMultiplier ?? 1;
     supporter.setAttackCooldown(now, attackProfile.cooldown * cooldownMultiplier);
     let healAmount = Math.max(20, attackProfile.damage);
+    if (getBehaviorPreset(supporter) === "secret_cheerleader" && ally.currentHealth >= ally.maxHealth) {
+      // no one hurt: she cheers (CHEER)
+      ally.cheers.set(supporter, now + attackProfile.cooldown * cooldownMultiplier + CHEER.lasts);
+      if (this.visualEffects) this.visualEffects.spawnConfetti(ally.position);
+      supporter.startCheer(now);
+      this._logAbility(supporter, CHEER.kind, now, ally.position);
+      return;
+    }
     if (getBehaviorPreset(supporter) === "secret_cheerleader") {
       healAmount = Math.max(healAmount, 45);
       // [S] 518 (c.1) multi-coloured confetti round the buffed man (card Characteristics), not a smoke puff
@@ -3563,7 +3829,7 @@ export class SimulationSystem {
         const across = new Vector3(run.dir.z, 0, -run.dir.x);
         const side = Vector3.Dot(off, across) >= 0 ? 1 : -1;
         const outward = across.scale(side * 0.8).add(run.dir.scale(0.6)).normalize();
-        other.applyDamage(C.damage, outward.scale(C.fling));
+        other.applyDamage(C.damage * ("scaled" in C && C.scaled ? unit.definition.damageMultiplier ?? 1 : 1), outward.scale(C.fling));
         other.applyBlastLaunch(outward, C.fling, C.lift);
         this._logAbility(unit, "trample", now, other.position);
         if (this.visualEffects) this.visualEffects.spawnSmokePuff(other.position, CHARGE_DUST);
@@ -4118,6 +4384,27 @@ export class SimulationSystem {
     if (!attacker.canAttack(now)) return;
 
     if (attacker.definition.id === "secret.ice_giant" && this._tryIceBreath(attacker, target, now)) return;
+    // the Chariot never swings: its wheel blades cut as it runs (CHARIOT_RUN)
+    if (attacker.definition.id === CHARIOT_RUN.id) return;
+    if (getBehaviorPreset(attacker) === "secret_dragon_cart"
+      && this._tryBarrowFlame(attacker, target, attackProfile.damage * (attacker.definition.damageMultiplier ?? 1), attackProfile.cooldown * (attacker.definition.cooldownMultiplier ?? 1), now)) return;
+    // a caster's blow up close (CLOSE_BLOW)
+    const close = CLOSE_BLOW[attacker.definition.id];
+    if (close && Math.hypot(target.position.x - attacker.position.x, target.position.z - attacker.position.z) <= attacker.collisionBodyRadius + target.collisionBodyRadius + close.reach) {
+      const n = (this._closeTurns.get(attacker) ?? 0) + 1;
+      this._closeTurns.set(attacker, n);
+      if (!close.alternate || n % 2 === 1) {
+        attacker.setAttackCooldown(now, attackProfile.cooldown * (attacker.definition.cooldownMultiplier ?? 1) * close.cooldown);
+        attacker.faceTarget(target.position);
+        attacker.triggerAttackVisual(0.3);
+        const out = new Vector3(target.position.x - attacker.position.x, 0, target.position.z - attacker.position.z);
+        if (out.lengthSquared() > 1e-6) out.normalize();
+        this._applyDirectOrSplash(target, attackProfile.damage * (attacker.definition.damageMultiplier ?? 1) * close.damage, 0, attacker.team, out.scale(close.push));
+        this._logAbility(attacker, close.kind, now, target.position);
+        return;
+      }
+    }
+    if (attacker.definition.id === KING_FRENZY.id && now - (this._frenzyAt.get(attacker) ?? -Infinity) > KING_FRENZY.rest) attacker.rateBoost = 1;
     if (attacker.definition.id === "secret.lady_red_jade") this._tryJadeTornado(attacker, target, now);
 
     const preset = getBehaviorPreset(attacker);
@@ -4143,6 +4430,7 @@ export class SimulationSystem {
 
     const abilities = new Set(attacker.definition.abilities ?? []);
     let damage = attackProfile.damage * (attacker.definition.damageMultiplier ?? 1);
+    if (attacker.definition.id === ICE_CHILL.id) damage = 0; // an ice arrow only chills (ICE_CHILL)
     let splashRadius = attackProfile.splashRadius;
     let knockback = impulseDir.scale(attackProfile.knockback);
     const controlStrength = attacker.definition.controlStrength ?? 1;
@@ -4246,7 +4534,8 @@ export class SimulationSystem {
         damage *= 1.12;
         break;
       case "secret_blackbeard":
-        splashRadius = Math.max(splashRadius, 2.8);
+        // kit audit (December 2026): his anchors strike the man they strike, as TABS's (card: range 3, no explosion); his Big Headbutt bursts
+        splashRadius = 0;
         knockback = knockback.scale(2.2 * controlStrength);
         damage *= 1.15;
         break;
@@ -4267,8 +4556,9 @@ export class SimulationSystem {
         damage *= 1.0;
         break;
       case "iconic_reaper":
-        splashRadius = Math.max(splashRadius, 4.2);
-        knockback = knockback.scale(-2.0 * controlStrength);
+        // kit audit (user 2026-12-18, match TABS): the scythe's shockwave throws men out from where it lands (card "explosion radius 4", force 2000)
+        splashRadius = Math.max(splashRadius, 4);
+        knockback = knockback.scale(1.7 * controlStrength);
         knockback.y = Math.max(knockback.y, 0.7);
         damage *= 1.08;
         break;
@@ -4395,6 +4685,12 @@ export class SimulationSystem {
       if (this.visualEffects && attacker.definition.id === "evil.tempest_lich") {
         // [S] 491 (c.1, evil.tempest_lich.jpg): a storm cloud over the enemies drops its bolts straight down, no bolt from the staff
         this.visualEffects.spawnStormCloud(target.position.clone(), splashRadius > 0 ? splashRadius : 2.2);
+      }
+      if (attacker.definition.id === LICH_STORM.id) {
+        this._storms.push({ attacker, at: target.position.clone(), radius: splashRadius > 0 ? splashRadius : 2.2, damage: damage * LICH_STORM.share, knockback: knockback.scale(1.4), next: now + LICH_STORM.every, left: LICH_STORM.strikes });
+      }
+      if (attacker.definition.id === LICH_STORM.id || !this.visualEffects) {
+        // the Lich's cloud is drawn above
       } else if (this.visualEffects && attacker.definition.id === "secret.solar_architect") {
         // [S] 531 (c.1, secret.solar_architect.png): a white-gold Solar Orb ray from the wand bursting on the man (radius 1.5 per card), no bolt or dome
         // [S] 535 (c.1; card Main and Off Hand: two Solar Architect Wands, each firing the Solar Orb) the ray leaves the gold ring at a wand's tip, the
@@ -4448,27 +4744,13 @@ export class SimulationSystem {
     }
 
     if (preset === "iconic_da_vinci_tank") {
-      // Cannonballs (card: "launching cannonballs ... they shatter into fragments"), not bolts
-      this._fireCustomVolley(attacker, target, damage, knockback, Math.max(6, attacker.definition.burstCount ?? 8), {
-        projectileShape: "davinci_ball",
-        splashRadius: 0.45,
-        spreadX: 1.0,
-        spreadY: 0.5,
-        spreadZ: 0.75,
-        delayStep: 0.04,
-      });
+      // Cannonballs (card: "launching cannonballs ... they shatter into fragments"), not bolts, out of all sixteen cannons round it (DAVINCI_RING)
+      this._fireDaVinciRing(attacker, target, damage / Math.max(6, attacker.definition.burstCount ?? 8), knockback, now);
       return;
     }
 
     if (preset === "iconic_legacy_tank") {
-      this._fireCustomVolley(attacker, target, damage * 1.25, knockback.scale(1.35), 1, {
-        projectileShape: "shell",
-        splashRadius: 1.5,
-        spreadX: 0,
-        spreadY: 0,
-        spreadZ: 0,
-        delayStep: 0,
-      });
+      this._tankBash(attacker, target, damage, now);
       return;
     }
 
@@ -4579,9 +4861,32 @@ export class SimulationSystem {
       return;
     }
 
+    // The Gatling's spin-up (GATLING_SPIN): one bullet a pull, the gap between pulls closing as the barrels come up to speed
+    if (preset === "secret_gatling" && !attacker.fistsOnly) {
+      const G = GATLING_SPIN;
+      const base = attackProfile.cooldown * cooldownMultiplier;
+      let spin = this._gatlingSpin.get(attacker);
+      if (!spin || now - spin.last > G.spinDown) {
+        spin = { from: now + G.first, last: now + G.first };
+        this._gatlingSpin.set(attacker, spin);
+        attacker.setAttackCooldown(now, G.first);
+        this._logAbility(attacker, "spin_up", now);
+        return;
+      }
+      spin.last = now;
+      const t = Math.min(1, Math.max(0, now - spin.from) / G.full);
+      const gap = G.slowGap + (G.fastGap - G.slowGap) * t;
+      this._fireBurst(attacker, target, damage * G.fastGap / base, knockback, splashRadius, 1);
+      attacker.setAttackCooldown(now, gap);
+      return;
+    }
     if ((abilities.has("rapid_fire") || preset === "secret_burst_crossbow" || preset === "secret_bank_robbers" || preset === "secret_sensei" || preset === "secret_gatling") && !attacker.fistsOnly) {
+      // his statuses ride the shots (ProjectileSystem.statusFrom: the Blowdarter's poison only on a dart that strikes)
+      const spawned0 = this.projectileSystem?.spawnCount ?? 0;
+      if (this.projectileSystem) this.projectileSystem.statusFrom = attacker;
       this._fireBurst(attacker, target, damage, knockback, splashRadius, Math.max(3, attacker.definition.burstCount ?? 3));
-      this._applyOnHitStatuses(attacker, target, now, impactOrigin);
+      if (this.projectileSystem) this.projectileSystem.statusFrom = null;
+      if ((this.projectileSystem?.spawnCount ?? 0) === spawned0) this._applyOnHitStatuses(attacker, target, now, impactOrigin);
       return;
     }
 
@@ -4598,6 +4903,9 @@ export class SimulationSystem {
 
     if (attackProfile.type === AttackType.Ranged || attackProfile.type === AttackType.Siege) {
       this._logAbility(attacker, "fire", now);
+      // his statuses ride what he looses (ProjectileSystem.statusFrom); a shot that flies nothing (a gun's ball, a flame) gives them at once
+      const spawned0 = this.projectileSystem?.spawnCount ?? 0, thrown0 = this._pendingThrows.length;
+      if (this.projectileSystem) this.projectileSystem.statusFrom = attacker;
       if (this.projectileSystem) {
         // [S] 426 the Flintlock's pistols each fire from their own bell: a small flash there and a ball streaking at the man's chest (spawnPistolShot),
         // in place of the long gun's cloud hung ahead of his chest
@@ -4764,7 +5072,8 @@ export class SimulationSystem {
       } else {
         this._applyDirectOrSplash(target, damage, splashRadius, attacker.team, knockback);
       }
-      this._applyOnHitStatuses(attacker, target, now, impactOrigin);
+      if (this.projectileSystem) this.projectileSystem.statusFrom = null;
+      if ((this.projectileSystem?.spawnCount ?? 0) === spawned0 && this._pendingThrows.length === thrown0) this._applyOnHitStatuses(attacker, target, now, impactOrigin);
       return;
     }
 
@@ -4779,6 +5088,9 @@ export class SimulationSystem {
       const from = landIn > 0 ? now + landIn - BODY_STROKE.early : now;
       const until = landIn > 0 ? now + landIn + BODY_STROKE.late : now + Math.max(0.2, attackProfile.cooldown * cooldownMultiplier * (BODY_WHIRL.has(attacker.definition.id) ? 1 : 0.5 * BODY_THRUST_SHARE));
       this._bodyStrokes.push({ attacker, target, damage, splashRadius, knockback, from, until, landAt: now + landIn, apart0: Math.hypot(target.position.x - attacker.position.x, target.position.z - attacker.position.z) });
+      // a man who dodges (MELEE_DODGE) slides out of its sweep, so the weapon comes through where he stood (kit audit S5: under the swings the
+      // dodge was never asked)
+      this._tryDodge(target, attacker, now);
       return;
     }
     if (landIn > 0) {
@@ -4788,7 +5100,7 @@ export class SimulationSystem {
       this._tryDodge(target, attacker, now);
       return;
     }
-    if (target.definition.id === "secret.jester" && this._tryDodge(target, attacker, now)) return;
+    if (MELEE_DODGE[target.definition.id]?.flip && this._tryDodge(target, attacker, now)) return;
     if (swings.mode === "shadow") swings.instant.set(attacker.definition.id, (swings.instant.get(attacker.definition.id) ?? 0) + 1);
     this._landMeleeBlow(attacker, target, damage, splashRadius, knockback, now, impactOrigin);
   }
@@ -4808,9 +5120,10 @@ export class SimulationSystem {
 
   /** Fencer Dodge (FENCER_DODGE): a swing has gone up at this fencer; if ready, he sidesteps out of its arc on the recover slide. */
   private _tryDodge(unit: RuntimeUnit, foe: RuntimeUnit, now: number): true | undefined {
-    const flip = unit.definition.id === "secret.jester";
-    const D = flip ? JESTER_DODGE : FENCER_DODGE;
-    if ((!flip && unit.definition.id !== "renaissance.fencer") || (flip && unit.isAirborne) || unit.isDead || unit.isToppled || unit.isDowned || this._recovers.has(unit)) return;
+    const dodge = MELEE_DODGE[unit.definition.id];
+    if (!dodge) return;
+    const { D, flip } = dodge;
+    if ((flip && unit.isAirborne) || unit.isDead || unit.isToppled || unit.isDowned || this._recovers.has(unit)) return;
     if (now < (this._dodgeReadyAt.get(unit) ?? 0) || this._pendingBlows.some((b) => b.attacker === unit)) return;
     const away = unit.position.subtract(foe.position);
     away.y = 0;
@@ -5064,11 +5377,11 @@ export class SimulationSystem {
   }
 
   private _samuraiBlocks(now: number): void {
-    const B = SAMURAI_BLOCK;
     const missiles = this.projectileSystem;
     if (!missiles) return;
     for (const unit of this._units) {
-      if (unit.definition.id !== "dynasty.samurai" || unit.isDead || unit.isToppled || unit.isDowned) continue;
+      const B = PROJECTILE_BLOCKS[unit.definition.id];
+      if (!B || unit.isDead || unit.isToppled || unit.isDowned) continue;
       if (now < (this._blockReadyAt.get(unit) ?? 0)) continue;
       const cut = missiles.deflectAt(unit, B.warn, B.reach);
       if (!cut) continue;
@@ -5081,7 +5394,8 @@ export class SimulationSystem {
       unit.triggerAttackVisual(B.flick);
       const slashAt = unit.position.add(toward.scale(B.ahead));
       slashAt.y = unit.position.y + B.chest;
-      this.visualEffects?.spawnSlashArc(slashAt, cut.dir);
+      if (B.lightning) this.visualEffects?.spawnLightning(unit.position.add(new Vector3(0, B.chest + 0.4, 0)), cut.at);
+      else this.visualEffects?.spawnSlashArc(slashAt, cut.dir);
       this._logAbility(unit, B.kind, now, slashAt);
     }
   }
@@ -5225,7 +5539,8 @@ export class SimulationSystem {
       const id = unit.definition.id;
       const quick = id === "evil.death_bringer";
       const D = quick ? QUICK_DODGE : PAINTER_DODGE;
-      if ((id !== "renaissance.painter" && id !== "wild_west.quick_draw" && !quick) || unit.isDead || unit.isToppled || unit.isDowned || this._recovers.has(unit) || this._dodgeBack.has(unit)) continue;
+      // kit audit S5: the Super Boxer sidesteps missiles too
+      if ((id !== "renaissance.painter" && id !== "wild_west.quick_draw" && id !== "legacy.super_boxer" && !quick) || unit.isDead || unit.isToppled || unit.isDowned || this._recovers.has(unit) || this._dodgeBack.has(unit)) continue;
       if (now < (this._dodgeReadyAt.get(unit) ?? 0)) continue;
       const incoming = missiles.incomingAt(unit, D.warn);
       if (!incoming) continue;
@@ -5345,15 +5660,17 @@ export class SimulationSystem {
 
   private _landMeleeBlow(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, splashRadius: number, knockback: Vector3, now: number, impactOrigin: Vector3): void {
     // A force push lands as a blast: its throws and topples by rule (RuntimeUnit.blastBlow)
-    if (!attacker.definition.abilities?.includes("push_force")) { this._landMeleeBlowInner(attacker, target, damage, splashRadius, knockback, now, impactOrigin); return; }
+    if (!attacker.definition.abilities?.includes("push_force") && attacker.definition.id !== REAPER_DEATH.id) { this._landMeleeBlowInner(attacker, target, damage, splashRadius, knockback, now, impactOrigin); return; }
     RuntimeUnit.blastBlow = true;
     try { this._landMeleeBlowInner(attacker, target, damage, splashRadius, knockback, now, impactOrigin); } finally { RuntimeUnit.blastBlow = false; }
   }
 
   private _landMeleeBlowInner(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, splashRadius: number, knockback: Vector3, now: number, impactOrigin: Vector3): void {
+    if (attacker.definition.id === WALKER_POOF.id) damage *= 1 + WALKER_POOF.perMark * (this._walkerMarks.get(target) ?? 0);
     // The striker's aim is pinned where the blow lands before the man is thrown off that point
     attacker.animator.blowStruck();
-    const parry = target.tryTeacherParry(attacker.position, now);
+    // a man turns aside a man's blow, not a boss's or a giant's (kit audit S3: the Captain parried every punch of the Super Peasant's)
+    const parry = attacker.definition.ragdollProfileId === "ragdoll.boss" ? null : target.tryTeacherParry(attacker.position, now);
     if (parry) {
       this._logAbility(target, "teacher_parry", now, parry);
       this.visualEffects?.spawnHitSparks(parry, 1.6);
@@ -5365,6 +5682,10 @@ export class SimulationSystem {
     if (touch === "miss") {
       this._logAbility(attacker, "swing_miss", now, target.position);
       return;
+    }
+    if (attacker.definition.id === KING_FRENZY.id) {
+      attacker.rateBoost = Math.min(KING_FRENZY.most, attacker.rateBoost + KING_FRENZY.step);
+      this._frenzyAt.set(attacker, now);
     }
     if (attacker.definition.id === BERSERKER_LEAP.id) this._cleave(BERSERKER_CLEAVE, attacker, target, damage, knockback, now);
     else if (attacker.definition.id === WIZARD_BLAST.id) this._cleave(WIZARD_CLEAVE, attacker, target, damage, knockback, now);
@@ -5514,12 +5835,13 @@ export class SimulationSystem {
       }
       this._logAbility(attacker, "hurricane_slash", now, at);
     }
-    // [S] 497 every Shadow Walker blow leaves one more green mark circling the struck man's chest (card; visualEffects WALKER_MARK)
-    if (this.visualEffects && attacker.definition.id === "evil.shadow_walker" && !target.isDead) {
-      const stacks = (this._walkerMarks.get(target) ?? 0) + 1;
+    // [S] 497 every Shadow Walker blow leaves one more green mark circling the struck man's chest (card; visualEffects WALKER_MARK), and each mark
+    // makes every Shadow Walker's blow on him harder (WALKER_POOF.perMark)
+    if (attacker.definition.id === WALKER_POOF.id && !target.isDead) {
+      const stacks = Math.min(WALKER_POOF.maxMarks, (this._walkerMarks.get(target) ?? 0) + 1);
       this._walkerMarks.set(target, stacks);
       const chest = target.body.torso;
-      this.visualEffects.spawnWalkerMarks(target, () => (target.isDead ? null : chest.getAbsolutePosition().clone()), stacks);
+      this.visualEffects?.spawnWalkerMarks(target, () => (target.isDead ? null : chest.getAbsolutePosition().clone()), stacks);
     }
     // [S] 364 the mammoth's stomp lands as a trample: a dust ring runs out over the ground and earth is thrown up (visualEffects TRAMPLE_RING)
     if (this.visualEffects && attacker.definition.id === "tribal.mammoth") {
@@ -5765,6 +6087,7 @@ export class SimulationSystem {
     for (const t of due) {
       const { attacker, target } = t;
       if (!this.projectileSystem || attacker.isDead || attacker.isToppled || attacker.isDowned || !this._units.includes(attacker)) continue;
+      this.projectileSystem.statusFrom = attacker; // its statuses ride the missile (ProjectileSystem.statusFrom)
       this._logAbility(attacker, t.fromStaff ? "cast" : "throw", now);
       if (t.artemisKnockback) {
         // [S] 549 (artemis c.1: "the large shaft passes through the bow at waist height ... TABS looses its charged shaft from the nock at the
@@ -5841,6 +6164,7 @@ export class SimulationSystem {
       if (attacker.definition.id === "secret.ullr") this._logAbility(attacker, "throw", now, target.position);
       if (prop) attacker.animator.letGoOfThrow(prop, attacker.definition.id === "secret.ullr" ? ULLR_THROW.rearm : 0);
     }
+    if (this.projectileSystem) this.projectileSystem.statusFrom = null;
   }
 
   /*
@@ -5997,12 +6321,32 @@ export class SimulationSystem {
     }
     return best ? new Vector3(best.position.x, 0, best.position.z) : null;
   }
+  /** The man the Wizard would aim at (WIZARD_BLAST) and how many of his side stand within the blast of him */
+  private _wizardMark(unit: RuntimeUnit, at: Vector3): { man: RuntimeUnit | null; count: number } {
+    let man: RuntimeUnit | null = null, count = 0;
+    for (const other of this._units) {
+      if (other.isDead || other.team === unit.team || !other.isTargetable) continue;
+      const d = Math.hypot(other.position.x - at.x, other.position.z - at.z);
+      if (d <= WIZARD_BLAST.radius) count++;
+      if (d < 1e-3 && !other.linkedParent) man = other;
+    }
+    return { man, count };
+  }
 
   /** Each Wizard's cast under way (WIZARD_BLAST): the spot under his raised staff bursts at its blow, the staff lowered at its end; a man knocked off his feet loses it. */
   private _landWizardCasts(now: number): void {
     const B = WIZARD_BLAST;
     for (const [unit, cast] of this._wizardCasts) {
       if (unit.isDead || unit.isToppled || unit.isDowned) { unit.animator.setStaffRaise(false); this._wizardCasts.delete(unit); continue; }
+      if (!cast.done && now >= cast.blowAt && cast.spell) {
+        // the spinning burst at a man alone (WIZARD_BLAST.knot)
+        cast.done = true;
+        const head = staffHeadOf(unit);
+        if (head) worldMatrixChain(head);
+        const from = head ? head.getAbsolutePosition().clone() : unit.position.add(new Vector3(0, 2, 0));
+        if (!cast.spell.isDead) this.projectileSystem?.spawnProjectile("wizard_spell", from, cast.spell, cast.damage, Vector3.Zero(), 0, unit.team, this._units, undefined, 0, { originLift: 0, targetLift: 1 });
+        this._logAbility(unit, "spell_cast", now, cast.at);
+      }
       if (!cast.done && now >= cast.blowAt) {
         cast.done = true;
         for (const man of [...this._units]) {
@@ -6259,6 +6603,304 @@ export class SimulationSystem {
     }
   }
 
+  /**
+   * Spin to Win (DAVINCI_RING): one ball out of each of .cannons cannons round the tank, the ring turned .turn of a cannon's gap further each
+   * volley. A ball flies at the nearest foe within .reach m in its cannon's sector, else loose to the ground .reach m out along it.
+   */
+  private _davinciTurn = new Map<RuntimeUnit, number>();
+  private _gatlingSpin = new Map<RuntimeUnit, { from: number; last: number }>();
+  private _chill = new Map<RuntimeUnit, { level: number; at: number }>();
+  private _thorHammers = new Map<RuntimeUnit, { pos: Vector3; to: Vector3; back: boolean; hit: Set<RuntimeUnit>; damage: number; prop: TransformNode | null }>();
+  private _hammerReadyAt = new Map<RuntimeUnit, number>();
+  /** Thor's hammer (THOR_HAMMER): thrown at a foe in range when ready; each in flight moves on, strikes what it passes and comes home. */
+  private _stepThorHammers(now: number, dt: number): void {
+    const H = THOR_HAMMER;
+    for (const unit of this._units) {
+      if (unit.definition.id !== H.id || unit.isDead || this._thorHammers.has(unit) || unit.isToppled || unit.isDowned) continue;
+      if (now < (this._hammerReadyAt.get(unit) ?? this._battleStartedAt + H.first)) continue;
+      let foe: RuntimeUnit | null = null, best = H.range;
+      for (const u of this._units) {
+        if (u.isDead || u.team === unit.team || !u.isTargetable || u.linkedParent) continue;
+        const d = Math.hypot(u.position.x - unit.position.x, u.position.z - unit.position.z);
+        if (d >= H.min && d < best) { best = d; foe = u; }
+      }
+      if (!foe) continue;
+      this._hammerReadyAt.set(unit, now + H.every);
+      const prop = (unit.body.rightHand.getChildren((n) => n.name === "thorHammer", false)[0] as TransformNode | undefined) ?? null;
+      prop?.setEnabled(false);
+      const hand = unit.body.rightHand.getAbsolutePosition().clone();
+      const blow = getAttackProfile(unit.definition.attackProfileId).damage * (unit.definition.damageMultiplier ?? 1) * H.damage;
+      const flight = { pos: hand, to: foe.position.add(new Vector3(0, H.chest, 0)), back: false, hit: new Set<RuntimeUnit>(), damage: blow, prop };
+      this._thorHammers.set(unit, flight);
+      unit.faceTarget(foe.position);
+      unit.triggerAttackVisual(0.3);
+      this.visualEffects?.spawnThrownHammer(() => {
+        const f = this._thorHammers.get(unit);
+        if (f !== flight) return null;
+        const dir = f.to.subtract(f.pos);
+        return { pos: f.pos, dir: dir.lengthSquared() > 1e-6 ? dir.normalize() : new Vector3(0, 0, 1) };
+      }, 8);
+      this._logAbility(unit, H.kind, now, foe.position);
+    }
+    for (const [unit, f] of this._thorHammers) {
+      if (unit.isDead) { f.prop?.setEnabled(true); this._thorHammers.delete(unit); continue; }
+      if (f.back) f.to = unit.position.add(new Vector3(0, H.chest, 0));
+      const to = f.to.subtract(f.pos);
+      const left = to.length();
+      const step = H.speed * dt;
+      const dir = left > 1e-6 ? to.scale(1 / left) : new Vector3(0, 0, 1);
+      f.pos = left <= step ? f.to.clone() : f.pos.add(dir.scale(step));
+      for (const man of this._units) {
+        if (man.isDead || man.team === unit.team || !man.isTargetable || man.linkedParent || f.hit.has(man)) continue;
+        if (Math.hypot(man.position.x - f.pos.x, man.position.z - f.pos.z) > H.radius + man.collisionBodyRadius) continue;
+        f.hit.add(man);
+        const along = new Vector3(dir.x, 0, dir.z);
+        man.applyDamage(f.damage, along.scale(H.fling));
+        if (!man.isDead) man.applyBlastLaunch(along.lengthSquared() > 1e-6 ? along.normalize() : new Vector3(1, 0, 0), H.fling, H.lift);
+        this.visualEffects?.spawnHitSparks(f.pos, 1.2);
+      }
+      if (left > step) continue;
+      if (!f.back) { f.back = true; f.hit.clear(); continue; }
+      f.prop?.setEnabled(true);
+      this._thorHammers.delete(unit);
+      this._logAbility(unit, "hammer_catch", now, unit.position);
+    }
+  }
+  private _closeTurns = new Map<RuntimeUnit, number>();
+  private _frenzyAt = new Map<RuntimeUnit, number>();
+  private _drains = new Map<RuntimeUnit, { until: number; next: number; damage: number }>();
+  private _storms: { attacker: RuntimeUnit; at: Vector3; radius: number; damage: number; knockback: Vector3; next: number; left: number }[] = [];
+  private _shakeAt = new Map<RuntimeUnit, number>();
+  private _bashReadyAt = new Map<RuntimeUnit, number>();
+  private _valkyrieEngaged = new Set<RuntimeUnit>();
+  private _kneelReadyAt = new Map<RuntimeUnit, number>();
+  /** The small kit that runs on its own clock (ICE_DRAIN, LICH_STORM, MAMMOTH_SHAKE, VALKYRIE_FLIGHT, HIND_KICK, SHIELD_BASH). */
+  private _stepSmallKit(now: number): void {
+    for (const [man, d] of this._drains) {
+      if (man.isDead || now >= d.until) { this._drains.delete(man); continue; }
+      if (now < d.next) continue;
+      d.next = now + ICE_DRAIN.tick;
+      man.applyDamage(d.damage, Vector3.Zero());
+    }
+    if (this._storms.length > 0) {
+      for (const st of this._storms) {
+        if (now < st.next) continue;
+        st.next = now + LICH_STORM.every;
+        st.left--;
+        this.visualEffects?.spawnStormCloud(st.at.clone(), st.radius);
+        this._applySplashDamage(st.at, st.radius, st.attacker.team, st.damage, st.knockback);
+        this._logAbility(st.attacker, "storm_strike", now, st.at);
+      }
+      this._storms = this._storms.filter((st) => st.left > 0);
+    }
+    for (const unit of this._units) {
+      if (unit.isDead) continue;
+      const id = unit.definition.id;
+      if (id === MAMMOTH_SHAKE.id && unit.isMoving && !unit.isCharging && now >= (this._shakeAt.get(unit) ?? 0)) {
+        this._shakeAt.set(unit, now + MAMMOTH_SHAKE.every);
+        const blow = getAttackProfile(unit.definition.attackProfileId).damage * (unit.definition.damageMultiplier ?? 1) * MAMMOTH_SHAKE.share;
+        let shook = false;
+        for (const man of this._units) {
+          if (man.isDead || man.team === unit.team || !man.isTargetable || man.linkedParent) continue;
+          const off = new Vector3(man.position.x - unit.position.x, 0, man.position.z - unit.position.z);
+          const d = off.length();
+          if (d > MAMMOTH_SHAKE.radius + unit.collisionBodyRadius) continue;
+          const out = d > 1e-3 ? off.scale(1 / d) : new Vector3(1, 0, 0);
+          man.applyDamage(blow, out.scale(MAMMOTH_SHAKE.fling));
+          if (!man.isDead) man.applyBlastLaunch(out, MAMMOTH_SHAKE.fling, MAMMOTH_SHAKE.lift);
+          shook = true;
+        }
+        if (shook) {
+          this.visualEffects?.spawnTrampleRing(unit.position.clone(), MAMMOTH_SHAKE.radius + unit.collisionBodyRadius);
+          this._logAbility(unit, "ground_shake", now, unit.position);
+        }
+      }
+      if (id === VALKYRIE_FLIGHT.id) {
+        if (!this._valkyrieEngaged.has(unit)) {
+          const near = this._units.some((m) => !m.isDead && m.team !== unit.team && m.isTargetable && Math.hypot(m.position.x - unit.position.x, m.position.z - unit.position.z) <= VALKYRIE_FLIGHT.engage);
+          if (near || !unit.canAttack(now) && now > this._battleStartedAt + 0.5) this._valkyrieEngaged.add(unit);
+        }
+        unit.paceBoost = this._valkyrieEngaged.has(unit) ? VALKYRIE_FLIGHT.fast : VALKYRIE_FLIGHT.slow;
+      }
+      if (id === HIND_KICK.id && now >= (this._bashReadyAt.get(unit) ?? 0) && !unit.isToppled && !unit.isDowned) {
+        const yaw = unit.body.root.rotation.y, fwd = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        for (const man of this._units) {
+          if (man.isDead || man.team === unit.team || !man.isTargetable || man.linkedParent) continue;
+          const off = new Vector3(man.position.x - unit.position.x, 0, man.position.z - unit.position.z);
+          const d = off.length();
+          if (d > unit.collisionBodyRadius + man.collisionBodyRadius + HIND_KICK.reach || d < 1e-3 || Vector3.Dot(off.scale(1 / d), fwd) > HIND_KICK.behind) continue;
+          const out = off.scale(1 / d);
+          const blow = getAttackProfile(unit.definition.attackProfileId).damage * (unit.definition.damageMultiplier ?? 1) * HIND_KICK.damage;
+          man.applyDamage(blow, out.scale(HIND_KICK.fling));
+          if (!man.isDead) man.applyBlastLaunch(out, HIND_KICK.fling, HIND_KICK.lift);
+          this._bashReadyAt.set(unit, now + HIND_KICK.cooldown);
+          this.visualEffects?.spawnKickDust(man.position.clone(), 1.2);
+          this._logAbility(unit, "hind_kick", now, man.position);
+          break;
+        }
+      }
+      if (id === PHARAOH_KNEEL.id && now >= (this._kneelReadyAt.get(unit) ?? this._battleStartedAt + PHARAOH_KNEEL.first) && !unit.isToppled && !unit.isDowned) {
+        const r2 = PHARAOH_KNEEL.radius * PHARAOH_KNEEL.radius;
+        const held = this._units.filter((m) => !m.isDead && m.team !== unit.team && m.isTargetable && Vector3.DistanceSquared(m.position, unit.position) <= r2);
+        if (held.length > 0) {
+          this._kneelReadyAt.set(unit, now + PHARAOH_KNEEL.every);
+          // [S] 473 golden rays wheel round him and a golden circle forms on the ground at his feet (visualEffects KNEEL_AURA)
+          this.visualEffects?.spawnKneelAura(unit.position);
+          for (const m of held) m.applyKneel(PHARAOH_KNEEL.seconds, unit.position, now);
+          this._logAbility(unit, "status:kneel", now, unit.position);
+        }
+      }
+      const bash = SHIELD_BASH[id];
+      if (bash && now >= (this._bashReadyAt.get(unit) ?? 0) && !unit.isToppled && !unit.isDowned) {
+        const yaw = unit.body.root.rotation.y, fwd = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        for (const man of this._units) {
+          if (man.isDead || man.team === unit.team || !man.isTargetable || man.linkedParent) continue;
+          const off = new Vector3(man.position.x - unit.position.x, 0, man.position.z - unit.position.z);
+          const d = off.length();
+          if (d > unit.collisionBodyRadius + man.collisionBodyRadius + bash.reach || d < 1e-3 || Vector3.Dot(off.scale(1 / d), fwd) < 0.5) continue;
+          const out = off.scale(1 / d);
+          const blow = getAttackProfile(unit.definition.attackProfileId).damage * (unit.definition.damageMultiplier ?? 1) * bash.damage;
+          man.applyDamage(blow, out.scale(bash.push));
+          if (!man.isDead) man.applyBlastLaunch(out, bash.push, bash.lift);
+          this._bashReadyAt.set(unit, now + bash.cooldown);
+          unit.triggerAttackVisual(0.25);
+          this.visualEffects?.spawnHitSparks(unit.position.add(fwd.scale(unit.collisionBodyRadius + 0.3)).add(new Vector3(0, 1, 0)), 1.2);
+          this._logAbility(unit, "shield_bash", now, man.position);
+          break;
+        }
+      }
+    }
+  }
+  private _dismounted = new Set<RuntimeUnit>();
+  /** Each mounted unit that has fallen this step lets its riders step off (RIDER_SPLIT) */
+  private _stepRiderSplits(now: number): void {
+    for (const unit of [...this._units]) {
+      const R = RIDER_SPLIT[unit.definition.id];
+      if (!R || !unit.isDead || this._dismounted.has(unit) || unit.linkedParent || !this.spawnUnitById) continue;
+      this._dismounted.add(unit);
+      const hide = (n: TransformNode) => {
+        const meshes: AbstractMesh[] = n instanceof AbstractMesh ? [n, ...n.getChildMeshes(false)] : n.getChildMeshes(false);
+        for (const m of meshes) if (m.isVisible) { m.isVisible = false; unit.hiddenForSplit.push(m); }
+      };
+      if (R.keep) {
+        const keep = unit.body.root.getDescendants(false).find((n) => n.name === R.keep);
+        for (const m of unit.body.root.getChildMeshes(false)) {
+          let under = false;
+          for (let p: Node | null = m; p; p = p.parent) if (p === keep) { under = true; break; }
+          if (!under && m.isVisible) { m.isVisible = false; unit.hiddenForSplit.push(m); }
+        }
+      }
+      if (R.hide) for (const n of unit.body.root.getDescendants(false)) if (n.name === R.hide) hide(n as TransformNode);
+      if (R.actor) for (const c of unit.linkedChildren) hide(c.body.root);
+      if (R.oars) for (const n of longshipOarsmen(unit.body)) hide(n);
+      const yaw = unit.body.root.rotation.y;
+      const fwd = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), across = new Vector3(fwd.z, 0, -fwd.x);
+      const mid = unit.position.subtract(fwd.scale(R.back ?? 0));
+      mid.y = 0;
+      R.riders.forEach((id, i) => {
+        const k = i - (R.riders.length - 1) / 2;
+        const at = mid.add(across.scale(k * R.spread)).add(fwd.scale((i % 2 ? -0.3 : 0.3) * (R.riders.length > 2 ? 1 : 0)));
+        const man = this.spawnUnitById!(id, unit.team, at, { role: "summoned" });
+        if (man) man.body.root.rotation.y = yaw;
+      });
+      this._logAbility(unit, "dismount", now, unit.position);
+    }
+  }
+  private _jarls = new Map<RuntimeUnit, { last: number; until: number; ready: number; enrages: number; arenaAt: number; arena: { at: Vector3; until: number; next: number; damage: number } | null }>();
+  /** The Jarl's Enrage and Ice Arena (JARL). */
+  private _stepJarls(now: number): void {
+    const J = JARL, A = JARL.arena;
+    for (const unit of this._units) {
+      if (unit.definition.id !== J.id) continue;
+      let st = this._jarls.get(unit);
+      if (!st) { st = { last: unit.currentHealth, until: -1, ready: 0, enrages: 0, arenaAt: this._battleStartedAt + A.first, arena: null }; this._jarls.set(unit, st); }
+      if (unit.isDead) { unit.rateBoost = 1; unit.paceBoost = 1; continue; }
+      const blow = getAttackProfile(unit.definition.attackProfileId).damage * (unit.definition.damageMultiplier ?? 1);
+      // Enrage
+      if (st.until >= 0 && now >= st.until) { st.until = -1; unit.rateBoost = 1; unit.paceBoost = 1; }
+      const hit = unit.currentHealth < st.last;
+      st.last = unit.currentHealth;
+      if (hit && st.until < 0 && now >= st.ready && unit.currentHealth < J.below * unit.maxHealth) {
+        st.until = now + J.seconds;
+        st.ready = st.until + J.rest;
+        unit.rateBoost = J.rate;
+        unit.paceBoost = st.enrages > 0 ? J.pace : 1;
+        unit.invulnerableUntil = now + J.invulnerable;
+        st.enrages++;
+        this.visualEffects?.spawnReaperBurst(unit.position.clone(), 1.6, { ring: new Color3(1, 0.2, 0.12), dark: new Color3(0.5, 0.04, 0.02), dome: 1.8 });
+        this._logAbility(unit, "enrage", now, unit.position);
+      }
+      // Ice Arena
+      if (!st.arena && now >= st.arenaAt && !unit.isToppled && !unit.isDowned) {
+        const foes = this._units.filter((u) => !u.isDead && u.team !== unit.team && u.isTargetable && !u.linkedParent
+          && Math.hypot(u.position.x - unit.position.x, u.position.z - unit.position.z) <= A.radius);
+        if (foes.length >= A.crowd) {
+          const at = new Vector3(unit.position.x, 0, unit.position.z);
+          st.arena = { at, until: now + A.lasts, next: now + A.every_, damage: blow };
+          st.arenaAt = now + A.every;
+          this.visualEffects?.spawnIceBurst(at, A.radius);
+          for (const man of foes) {
+            const off = new Vector3(man.position.x - at.x, 0, man.position.z - at.z);
+            const d = off.length();
+            if (d < A.radius - A.band) continue;
+            const out = d > 1e-3 ? off.scale(1 / d) : new Vector3(1, 0, 0);
+            man.applyDamage(blow * A.ring, out.scale(A.fling));
+            if (!man.isDead) man.applyBlastLaunch(out, A.fling, A.lift);
+          }
+          this._logAbility(unit, "ice_arena", now, at);
+        }
+      }
+      const arena = st.arena;
+      if (arena) {
+        if (now >= arena.until) st.arena = null;
+        else if (now >= arena.next) {
+          arena.next = now + A.every_;
+          for (const man of this._units) {
+            if (man.isDead || man.team === unit.team || !man.isTargetable || man.linkedParent) continue;
+            if (Math.hypot(man.position.x - arena.at.x, man.position.z - arena.at.z) > A.radius - A.band) continue;
+            man.applyDamage(arena.damage * A.tick, Vector3.Zero());
+            man.applyFrost(A.every_ * 2, now);
+          }
+        }
+      }
+    }
+  }
+  /** A man who dies chilled (ICE_CHILL) is left encased in ice. */
+  private _freezeChilledDead(now: number): void {
+    for (const [man, c] of this._chill) {
+      if (!man.isDead) continue;
+      this._chill.delete(man);
+      if (c.level - ICE_CHILL.melt * (now - c.at) > 0) man.applyFrost(ICE_CHILL.corpse, now, true);
+    }
+  }
+  private _fireDaVinciRing(attacker: RuntimeUnit, target: RuntimeUnit, perBall: number, knockback: Vector3, now: number): void {
+    const R = DAVINCI_RING;
+    const missiles = this.projectileSystem;
+    if (!missiles) { this._applyDirectOrSplash(target, perBall, R.splash, attacker.team, knockback); return; }
+    this._logAbility(attacker, "volley:davinci_ball", now);
+    const gap = (Math.PI * 2) / R.cannons;
+    const turn = (this._davinciTurn.get(attacker) ?? attacker.body.root.rotation.y) + gap * R.turn;
+    this._davinciTurn.set(attacker, turn);
+    const originInfo = attacker.getAttackOrigin();
+    for (let i = 0; i < R.cannons; i++) {
+      const a = turn + i * gap;
+      const dir = new Vector3(Math.sin(a), 0, Math.cos(a));
+      let foe: RuntimeUnit | null = null, best = R.reach;
+      for (const u of this._units) {
+        if (u.isDead || u.team === attacker.team || !u.isTargetable || u.linkedParent) continue;
+        const off = new Vector3(u.position.x - attacker.position.x, 0, u.position.z - attacker.position.z);
+        const d = off.length();
+        if (d > best || d < 1e-3) continue;
+        if (Vector3.Dot(off.scale(1 / d), dir) < Math.cos(gap * 0.5)) continue;
+        best = d; foe = u;
+      }
+      const from = originInfo.position.add(dir.scale(R.out));
+      const at = foe ? undefined : new Vector3(attacker.position.x + dir.x * R.reach, 0, attacker.position.z + dir.z * R.reach);
+      missiles.spawnProjectile("davinci_ball", from, foe ?? target, perBall, knockback.scale(0.42), R.splash, attacker.team, this._units, undefined, (i % 4) * R.stagger,
+        at ? { originLift: originLiftForSource(originInfo.source), at } : { originLift: originLiftForSource(originInfo.source) });
+    }
+  }
+
   private _fireCustomVolley(
     attacker: RuntimeUnit,
     target: RuntimeUnit,
@@ -6358,6 +7000,79 @@ export class SimulationSystem {
     this._applyCrowdShockwave(center, Math.max(1.8, radius + 0.8), attackerTeam, impulse.scale(0.28));
   }
 
+  /** The Tank swings its barrel round at the men about its aim (TANK_BASH). */
+  private _tankBash(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, now: number): void {
+    const B = TANK_BASH;
+    const aim = target.position.subtract(attacker.position);
+    aim.y = 0;
+    if (aim.lengthSquared() < 1e-6) aim.set(0, 0, 1);
+    aim.normalize();
+    const yaw = attacker.body.root.rotation.y, fwd = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const side = fwd.x * aim.z - fwd.z * aim.x > 0 ? -1 : 1;
+    for (const man of [...this._units]) {
+      if (man.isDead || man.team === attacker.team || man.linkedParent || !man.isTargetable) continue;
+      const off = man.position.subtract(attacker.position);
+      off.y = 0;
+      const d = off.length();
+      if (d > attacker.collisionBodyRadius + man.collisionBodyRadius + B.reach) continue;
+      const dir = d > 1e-3 ? off.scale(1 / d) : aim.clone();
+      if (Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(dir, aim)))) > B.arc && man !== target) continue;
+      this._strikeLogged(attacker, man, damage, dir.scale(B.fling), now);
+      if (!man.isDead && !isVehicleUnit(man.definition.id)) man.applyBlastLaunch(dir, B.fling, B.lift);
+    }
+    const turret = attacker.body.root.getDescendants(false, (n) => n.name === "mbtTurret")[0] as TransformNode | undefined;
+    if (turret) this._tankSwings.set(turret, { at: now, side });
+    this._logAbility(attacker, B.kind, now, target.position);
+  }
+  private _tankSwings = new Map<TransformNode, { at: number; side: number }>();
+  /** Swings each bashing Tank's turret out and back (TANK_BASH.swing): drawn only, the blow is already struck */
+  private _stepTankSwings(now: number): void {
+    for (const [turret, sw] of this._tankSwings) {
+      const t = (now - sw.at) / TANK_BASH.seconds;
+      if (t >= 1 || turret.isDisposed()) { turret.rotation.y = 0; this._tankSwings.delete(turret); continue; }
+      turret.rotation.y = sw.side * TANK_BASH.swing * Math.sin(Math.PI * t);
+    }
+  }
+
+  /** The Wheelbarrow Dragon breathes its cone (BARROW_FLAME); false when the man is out of it. */
+  private _tryBarrowFlame(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, cooldown: number, now: number): boolean {
+    const F = BARROW_FLAME, tangent = Math.tan(F.half);
+    const forward = target.position.subtract(attacker.position);
+    forward.y = 0;
+    const distance = forward.length();
+    if (distance < 0.05 || distance > F.reach + target.collisionBodyRadius) return false;
+    forward.scaleInPlace(1 / distance);
+    attacker.faceTarget(target.position);
+    attacker.setAttackCooldown(now, cooldown);
+    const statusDuration = attacker.definition.statusDurationSeconds ?? 2.5;
+    for (const other of [...this._units]) {
+      if (other.team === attacker.team || other.isDead || other.linkedParent || !other.isTargetable) continue;
+      const offset = other.position.subtract(attacker.position);
+      offset.y = 0;
+      const depth = Vector3.Dot(offset, forward);
+      const width = Math.abs(offset.x * forward.z - offset.z * forward.x);
+      if (depth <= 0 || depth > F.reach + other.collisionBodyRadius || width > depth * tangent + other.collisionBodyRadius) continue;
+      this._strikeLogged(attacker, other, damage, forward.scale(0.3), now);
+      if (!other.isDead) other.applyBurn(statusDuration, now);
+    }
+    if (this.visualEffects) {
+      const lead = attacker.linkedParent ?? attacker;
+      const cart = lead.linkedChildren.find((c) => c.visualConfig.special === "dragon_barrow");
+      const jaw = cart?.body.root.getChildMeshes(false).find((m) => m.name === "barrowDragonMouth");
+      const mouth = (): Vector3 | null => {
+        if (lead.isDead) return null;
+        if (!jaw || jaw.isDisposed()) return lead.position.add(forward.scale(lead.collisionBodyRadius)).add(new Vector3(0, 0.8, 0));
+        worldMatrixChain(jaw);
+        return jaw.getAbsolutePosition().add(forward.scale(BARROW_BREATH.ahead));
+      };
+      const end = attacker.position.add(forward.scale(F.reach));
+      end.y = BARROW_BREATH.chest;
+      this.visualEffects.spawnFlameJet(mouth, () => end, BARROW_BREATH.seconds, { white: new Color3(1, 0.95, 0.7), yellow: new Color3(1, 0.55, 0.1), near: 0.14, far: 0.9, farPer: 0.18 });
+    }
+    this._logAbility(attacker, F.kind, now, target.position);
+    return true;
+  }
+
   private _tryIceBreath(attacker: RuntimeUnit, target: RuntimeUnit, now: number): boolean {
     if (now < (this._jumpReadyAt.get(attacker) ?? 0)) return false;
     const reach = 7.5, tangent = Math.tan(Math.PI / 7);
@@ -6398,18 +7113,38 @@ export class SimulationSystem {
     const abilities = new Set(attacker.definition.abilities ?? []);
     const preset = getBehaviorPreset(attacker);
     const statusDuration = attacker.definition.statusDurationSeconds ?? 2.5;
-    if (abilities.has("freeze")) {
+    if (attacker.definition.id === ICE_CHILL.id) {
+      const C = ICE_CHILL;
+      const was = this._chill.get(target);
+      const left = was ? Math.max(0, was.level - C.melt * (now - was.at)) : 0;
+      let level = left + C.perHit * Math.min(1, Math.sqrt(C.ref / Math.max(1, target.maxHealth)));
+      target.applySlow(1 - C.slow * Math.min(1, level), C.seconds, now);
+      target.applyFrost(C.seconds, now);
+      if (level >= 1) {
+        target.freezeHold(C.hold, now);
+        target.applyFrost(C.hold, now, true);
+        level = C.after;
+        this._logAbility(attacker, "freeze_solid", now, target.position);
+      }
+      this._chill.set(target, { level, at: now });
+      this._logAbility(attacker, "status:freeze", now, target.position);
+    } else if (abilities.has("freeze")) {
       const freezeStrength = preset === "secret_ice_giant" ? 0.4 : 0.55;
       target.applySlow(freezeStrength, statusDuration, now);
       target.applyFrost(statusDuration, now, attacker.definition.id === "secret.ice_mage");
       if (attacker.definition.id === "secret.ice_mage" || attacker.definition.id === "secret.ullr") target.freezeHold(FREEZE_HOLD.hold, now);
+      if (attacker.definition.id === ICE_DRAIN.id) {
+        const blow = getAttackProfile(attacker.definition.attackProfileId).damage * (attacker.definition.damageMultiplier ?? 1);
+        this._drains.set(target, { until: now + ICE_DRAIN.seconds, next: now + ICE_DRAIN.tick, damage: blow * ICE_DRAIN.share });
+      }
       this._logAbility(attacker, "status:freeze", now, target.position);
     }
     if (abilities.has("fire_dot")) {
       const fireDamage = preset === "secret_fire_whip" || preset === "secret_dragon_cart" ? 14 : 10;
       const source = impactOrigin ?? attacker.position;
       target.applyDamage(fireDamage, target.position.subtract(source).normalize().scale(0.3));
-      if (attacker.definition.id === "secret.infernal_whip" && !target.isDead) {
+      // kit audit S7 (December 2026): the Dragon's and the Wheelbarrow Dragon's fire burns on and spreads, as the Infernal Whip's does
+      if ((attacker.definition.id === "secret.infernal_whip" || attacker.definition.id === "dynasty.dragon" || preset === "secret_dragon_cart") && !target.isDead) {
         target.applyBurn(statusDuration, now);
       }
       if (this.visualEffects) this.visualEffects.spawnFireBurst(target.position);
@@ -6452,17 +7187,6 @@ export class SimulationSystem {
     }
     if (abilities.has("fear") && this.visualEffects) {
       this.visualEffects.spawnSmokePuff(target.position);
-      // [S] 473 the Pharaoh's kneel: golden rays wheel round him and a golden circle forms on the ground at his feet (visualEffects KNEEL_AURA)
-      if (attacker.definition.id === "legacy.pharaoh") this.visualEffects.spawnKneelAura(attacker.position);
-      // [S] 475 Pharaoh Kneel: the struck man and every enemy inside the golden circle stop before him and kneel (RuntimeUnit.applyKneel)
-      if (attacker.definition.id === "legacy.pharaoh") {
-        for (const other of this._units) {
-          if (other.isDead || other.team === attacker.team) continue;
-          if (other !== target && Vector3.DistanceSquared(other.position, attacker.position) > PHARAOH_KNEEL.radius * PHARAOH_KNEEL.radius) continue;
-          other.applyKneel(PHARAOH_KNEEL.seconds, attacker.position, now);
-        }
-        this._logAbility(attacker, "status:kneel", now, target.position);
-      }
       this._logAbility(attacker, "status:fear", now, target.position);
     }
   }
@@ -6589,6 +7313,72 @@ export class SimulationSystem {
     }
   }
 
+  private _deathBombs = new Map<RuntimeUnit, { at: number; pos: Vector3; damage: number } | null>();
+  /** The Reaper Explosion (REAPER_DEATH): where each Reaper fell, a push out and then a pull in. */
+  private _stepReaperDeaths(now: number): void {
+    const R = REAPER_DEATH;
+    for (const unit of this._units) {
+      if (!unit.isDead || unit.definition.id !== R.id || this._reaperDeaths.has(unit)) continue;
+      const profile = getAttackProfile(unit.definition.attackProfileId);
+      const blow = profile.damage * (unit.definition.damageMultiplier ?? 1);
+      const pos = new Vector3(unit.position.x, 0, unit.position.z);
+      this._reaperDeaths.set(unit, { at: now + R.wait, pos, damage: blow * R.pull.damage });
+      this._reaperWave(pos, R.push.radius, blow * R.push.damage, 1);
+      this.visualEffects?.spawnReaperBurst(pos.clone(), R.push.radius);
+      this._logAbility(unit, "reaper_explosion", now, pos);
+    }
+    for (const [unit, wave] of this._reaperDeaths) {
+      if (!wave || now < wave.at) continue;
+      this._reaperDeaths.set(unit, null);
+      this._reaperWave(wave.pos, R.pull.radius, wave.damage, -1);
+      this.visualEffects?.spawnReaperBurst(wave.pos.clone(), R.pull.radius);
+      this._logAbility(unit, "reaper_pull", now, wave.pos);
+    }
+  }
+  /** One wave of the Reaper Explosion: every man within radius hurt, thrown out (way 1) or hauled in to land near the middle (way -1). */
+  private _reaperWave(pos: Vector3, radius: number, damage: number, way: number): void {
+    const R = REAPER_DEATH;
+    for (const man of [...this._units]) {
+      if (man.isDead || !man.isTargetable || man.linkedParent) continue;
+      const off = new Vector3(man.position.x - pos.x, 0, man.position.z - pos.z);
+      const d = off.length();
+      if (d > radius) continue;
+      const out = d > 1e-3 ? off.scale(1 / d) : new Vector3(1, 0, 0);
+      const dir = out.scale(way);
+      man.applyDamage(damage, dir.scale(R.push.fling));
+      if (man.isDead) continue;
+      // in: airborne 2 lift / g, landing R.stop m from the middle
+      const speed = way > 0 ? R.push.fling * (1 - d / radius * 0.5) : Math.max(0, d - R.stop) / ((2 * R.pull.lift) / 9.81) / 0.85;
+      if (speed > 0.2) man.applyBlastLaunch(dir, speed, way > 0 ? R.push.lift : R.pull.lift);
+    }
+  }
+  private _reaperDeaths = new Map<RuntimeUnit, { at: number; pos: Vector3; damage: number } | null>();
+
+  /** Explosive Death (DEATH_BOMB): a bomb under each fallen Bomb Thrower, going off after its fuse. */
+  private _stepDeathBombs(now: number): void {
+    const B = DEATH_BOMB;
+    for (const unit of this._units) {
+      if (!unit.isDead || unit.definition.id !== B.id || this._deathBombs.has(unit)) continue;
+      const profile = getAttackProfile(unit.definition.attackProfileId);
+      this._deathBombs.set(unit, { at: now + B.fuse, pos: new Vector3(unit.position.x, 0, unit.position.z), damage: profile.damage * (unit.definition.damageMultiplier ?? 1) * B.damage });
+    }
+    for (const [unit, bomb] of this._deathBombs) {
+      if (!bomb || now < bomb.at) continue;
+      this._deathBombs.set(unit, null);
+      this.visualEffects?.spawnExplosionBurst(bomb.pos.add(new Vector3(0, 0.4, 0)), B.scale);
+      for (const man of [...this._units]) {
+        if (man.isDead || !man.isTargetable || man.linkedParent) continue;
+        const off = new Vector3(man.position.x - bomb.pos.x, 0, man.position.z - bomb.pos.z);
+        const d = off.length();
+        if (d > B.radius) continue;
+        const out = d > 1e-3 ? off.scale(1 / d) : new Vector3(1, 0, 0);
+        man.applyDamage(bomb.damage, out.scale(B.fling));
+        if (!man.isDead) man.applyBlastLaunch(out, B.fling * (1 - d / B.radius * 0.5), B.lift);
+      }
+      this._logAbility(unit, B.kind, now, bomb.pos);
+    }
+  }
+
   /** Each kick under way (spec at PIRATE_KICK): the man booted off his feet at its blow, the foot back down at its end. */
   private _landKicks(now: number): void {
     for (const [unit, kick] of this._kicks) {
@@ -6603,7 +7393,8 @@ export class SimulationSystem {
         if (!man.isDead && off.length() <= reach) {
           const out = off.lengthSquared() > 1e-6 ? off.normalize() : new Vector3(Math.sin(unit.body.root.rotation.y), 0, Math.cos(unit.body.root.rotation.y));
           man.applyDamage(kick.damage, out.scale(K.fling));
-          man.applyBlastLaunch(out, K.fling, K.lift);
+          // a boss's poise or a giant's weight takes the kick without the throw (decisions 2026-12-16: bosses resist interrupts)
+          if (!man.isDead && !man.hasMeleePoise && man.definition.ragdollProfileId !== "ragdoll.boss") man.applyBlastLaunch(out, K.fling, K.lift);
           const at = unit.position.add(out.scale(unit.collisionBodyRadius + K.within * 0.5));
           this._logAbility(unit, "kick", now, at);
           if (K.plain) {
@@ -7177,6 +7968,18 @@ export class SimulationSystem {
       }
     }
 
+    return best;
+  }
+
+  /** The dearest living friend of a Cheerleader's (CHEER), the nearer on a tie; never a crewman */
+  private _dearestFriend(unit: RuntimeUnit): RuntimeUnit | null {
+    let best: RuntimeUnit | null = null, bestCost = -1, bestD = Infinity;
+    for (const man of this._units) {
+      if (man.isDead || man.team !== unit.team || man === unit || !man.isTargetable || man.linkedParent) continue;
+      if (getBehaviorPreset(man) === "secret_cheerleader") continue;
+      const d = Vector3.Distance(man.position, unit.position);
+      if (man.definition.cost > bestCost || (man.definition.cost === bestCost && d < bestD)) { best = man; bestCost = man.definition.cost; bestD = d; }
+    }
     return best;
   }
 

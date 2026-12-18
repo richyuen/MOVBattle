@@ -8,7 +8,7 @@ import type {
 import { TABS_STAGES, type TabsStageDef } from "./stages";
 
 // The 12 TABS campaigns, each a curated set of its real levels (web/src/campaign/stages/, one file per campaign; loop v10 stages phase).
-const allUnitIds = ALL_UNITS.map((unit) => unit.id);
+const allUnitIds = ALL_UNITS.filter((unit) => !unit.hidden).map((unit) => unit.id);
 
 const CAMPAIGN_META: Array<{ id: CampaignId; displayName: string; description: string }> = [
   { id: "introduction", displayName: "The Introduction", description: "An introduction to the game: one faction at a time, fought with the faction before it." },

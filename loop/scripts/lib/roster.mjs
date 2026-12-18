@@ -30,6 +30,8 @@ export function loadRoster() {
     const entry = /^\s*\["([a-z0-9_]+)",\s*"([^"]+)",\s*(\d+),\s*"(\w+)"/gm;
     let e;
     while ((e = entry.exec(body))) {
+      // a hidden man the battle makes (a rider on foot) is never audited or offered
+      if (/hidden: true/.test(body.slice(e.index + e[0].length, body.indexOf("\n", e.index + e[0].length)))) continue;
       roster.push({ id: `${faction}.${e[1]}`, faction, slug: e[1], name: e[2], cost: Number(e[3]), archetype: e[4] });
     }
     head.lastIndex = i;

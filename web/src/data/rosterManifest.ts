@@ -199,6 +199,8 @@ export interface RosterManifestEntry {
   compositionParts?: CompositionPartSpec[];
   /** A Custom copy of another unit (its id): drawn, dressed and fitted as that unit, with its own price and stats (unitDefinitions lookId). */
   copyOf?: string;
+  /** Never offered in the shop or the loop's roster: a man the battle makes (a rider who fights on when his mount falls, simulationSystem RIDER_SPLIT) */
+  hidden?: boolean;
 }
 
 type FactionEntryInput = readonly [
@@ -314,7 +316,7 @@ const spooky = makeFaction(FactionId.Spooky, "spooky", [
   ["vampire", "Vampire", 200, "flying_melee", { abilities: ["flying_hover", "leap_attack"], weaponHint: "dagger", healthMultiplier: 1.31, cooldownMultiplier: 1.39 }],
   ["pumpkin_catapult", "Pumpkin Catapult", 1000, "artillery", { specialHint: "catapult", projectileHint: "pumpkin", size: "large", healthMultiplier: 0.79, damageMultiplier: 0.22, cooldownMultiplier: 1.67 }],
   ["swordcaster", "Swordcaster", 1000, "special_magic", { weaponHint: "sword", projectileHint: "sword", healthMultiplier: 0.437, damageMultiplier: 0.729 }],
-  ["reaper", "Reaper", 2500, "boss_melee", { abilities: ["push_force", "fear"], weaponHint: "scythe", size: "giant", visualPreset: "iconic_reaper", behaviorPreset: "iconic_reaper", controlStrength: 1.75, healthMultiplier: 0.082, damageMultiplier: 0.333, cooldownMultiplier: 0.54 }],
+  ["reaper", "Reaper", 2500, "boss_melee", { abilities: ["fear"], engageRangeOverride: 3, weaponHint: "scythe", size: "giant", visualPreset: "iconic_reaper", behaviorPreset: "iconic_reaper", controlStrength: 1.75, healthMultiplier: 0.082, damageMultiplier: 0.333, cooldownMultiplier: 0.54 }],
 ]);
 
 const wildWest = makeFaction(FactionId.WildWest, "wild_west", [
@@ -336,11 +338,18 @@ const legacy = makeFaction(FactionId.Legacy, "legacy", [
   ["barrel_roller", "Barrel Roller", 350, "thrower", { weaponHint: "bomb", projectileHint: "barrel", engageRangeOverride: 1.6, size: "large", healthMultiplier: 0.271, damageMultiplier: 3.7, cooldownMultiplier: 0.34 }],
   ["boxer", "Boxer", 450, "tiny_melee", { size: "tiny", healthMultiplier: 3.9, cooldownMultiplier: 0.6, damageMultiplier: 2.85 }],
   ["flag_bearer", "Flag Bearer", 110, "polearm_melee", { weaponHint: "staff", healthMultiplier: 0.641, damageMultiplier: 0.63, cooldownMultiplier: 2.31 }],
-  ["pharaoh", "Pharaoh", 750, "special_magic", { abilities: ["fear"], hatHint: "pharaoh", weaponHint: "staff", healthMultiplier: 0.148, damageMultiplier: 0.872, cooldownMultiplier: 0.56 }],
-  ["wizard", "Wizard", 1200, "special_magic", { projectileHint: "fireball", weaponHint: "staff", healthMultiplier: 0.82 }],
+  // kit audit (user 2026-12-18): TABS's melee Pharaoh, sickle and flail, his kneel on its own clock (simulationSystem PHARAOH_KNEEL); refitted at 750
+  ["pharaoh", "Pharaoh", 750, "heavy_melee", { hatHint: "pharaoh", weaponHint: "mace", healthMultiplier: 0.3, damageMultiplier: 0.6 }],
+  // The Wizard (kit audit, user 2026-12-18: the Custom Wizard of that day takes his place): a grey-bearded wizard in a pointed cap with a sword in
+  // his right hand and a crystal-headed staff in his left. His sword knocks back every man in its sweep; raising his staff bursts a knot of the
+  // enemy out of its reach, or sends TABS's spinning burst at a man alone (simulationSystem WIZARD_BLAST, WIZARD_CLEAVE). Kept at 1,200, his
+  // health and damage fitted at it (loop/scripts/balance/fit.mjs)
+  ["wizard", "Wizard", 1200, "heavy_melee", { weaponHint: "sword", hatHint: "wizard_hat", healthMultiplier: 0.45, damageMultiplier: 0.45 }],
   ["chariot", "Chariot", 1800, "charge_melee", { abilities: ["charge_impact"], specialHint: "horse", size: "large", healthMultiplier: 0.605, damageMultiplier: 1.95 }],
   ["thor", "Thor", 4000, "special_magic", { abilities: ["lightning_strike"], weaponHint: "lightning_bolt", visualPreset: "iconic_thor", behaviorPreset: "iconic_thor", controlStrength: 1.35, cooldownMultiplier: 0.56, healthMultiplier: 0.239, damageMultiplier: 1.04 }],
-  ["tank", "Tank", 10000, "artillery", { abilities: ["rapid_fire"], specialHint: "tank", size: "colossal", projectileHint: "bomb", visualPreset: "iconic_legacy_tank", behaviorPreset: "iconic_legacy_tank", burstCount: 1, cooldownMultiplier: 2.27, healthMultiplier: 0.482, compositionParts: [{ relation: "crew", label: "driver" }, { relation: "crew", label: "gunner" }], damageMultiplier: 13.5 }],
+  // kit audit (user 2026-12-18): TABS's Tank drives in, rams through and bashes with its barrel, no shelling from afar (simulationSystem TANK_RAM,
+  // TANK_BASH); a toy battle tank in its wood design; refitted at its price
+  ["tank", "Tank", 10000, "giant_melee", { specialHint: "tank", size: "colossal", visualPreset: "iconic_legacy_tank", behaviorPreset: "iconic_legacy_tank", healthMultiplier: 0.482, compositionParts: [{ relation: "crew", label: "driver" }, { relation: "crew", label: "gunner" }], damageMultiplier: 1.5 }],
   ["super_boxer", "Super Boxer", 7000, "boss_melee", { moveSpeedOverride: 5.2, size: "large", healthMultiplier: 0.478, damageMultiplier: 0.965, cooldownMultiplier: 0.05 }],
   // [S] our own kit since 2026-12-11 (combat/darkPeasant.ts DARK_KIT, after the TABS wiki's description): two magic hands that grab, throw, slam and fling,
   // guard him from missiles and blast away whoever closes; his bolts burst. Numbers reset to a starting point for loop/scripts/balance to fit
@@ -389,10 +398,6 @@ const custom = makeFaction(FactionId.Custom, "custom", [
   // Void Monarch before the loop, named Void Sovereign (2026-12-10): a staff-carrying giant who summons shadow walkers and causes fear. At most
   // two walkers of his stand at once (user, 2026-12-12; uncapped he summoned all battle, and a long fight left hundreds of their bodies on the field).
   // His own damage is set so his bolts and his walkers land about equal damage over a fight (loop/scripts/balance/summon-share.mjs: 0.95 with two)
-  // The Wizard (user, 2026-12-18): a grey-bearded wizard in a pointed cap with a sword in his right hand and a crystal-headed staff in his left.
-  // His sword knocks back every man in its sweep; raising his staff bursts a knot of the enemy out of its reach (simulationSystem WIZARD_BLAST,
-  // WIZARD_CLEAVE). Dear for his power; his health and damage are fitted at his price (loop/scripts/balance/fit.mjs)
-  ["wizard", "Wizard", 3000, "heavy_melee", { weaponHint: "sword", hatHint: "wizard_hat", healthMultiplier: 0.659, damageMultiplier: 0.659 }],
   ["void_monarch", "Void Sovereign", 4000, "special_magic", { abilities: ["summon", "fear"], weaponHint: "staff", size: "giant", summonUnitIds: ["evil.shadow_walker"], summonCount: 2, maxActiveSummons: 2, damageMultiplier: 0.95, healthMultiplier: 0.484 }],
   // The two units the game once sold at its top price, 9,999,999, kept at it with their old health and damage (user, 2026-12-17): the Super Peasant
   // and the Dark Peasant before the balance pass of e639d33a. Each is a copy of the Legacy unit (copyOf), so it looks and fights as that one does;
@@ -427,16 +432,16 @@ const secret = makeFaction(FactionId.Secret, "secret", [
   ["infernal_whip", "Infernal Whip", 800, "special_magic", { abilities: ["fire_dot"], weaponHint: "torch", visualPreset: "secret_infernal_whip", behaviorPreset: "secret_fire_whip", statusDurationSeconds: 2.8, healthMultiplier: 0.56, damageMultiplier: 0.45 }],
   ["bank_robbers", "Bank Robbers", 850, "rapid_ranged", { abilities: ["rapid_fire"], weaponHint: "flintlock", visualPreset: "secret_bank_robbers", behaviorPreset: "secret_bank_robbers", burstCount: 4, cooldownMultiplier: 0.78, healthMultiplier: 0.76, compositionParts: [{ relation: "attachment", label: "safe" }, { relation: "crew", label: "lead robber" }, { relation: "crew", label: "flank robber" }] }],
   ["witch", "Witch", 1000, "summoner", { abilities: ["clone"], summonCount: 2, maxActiveSummons: 2, summonLifetimeSeconds: 8, weaponHint: "staff", hatHint: "hood", visualPreset: "secret_witch", behaviorPreset: "secret_witch", cooldownMultiplier: 0.72, healthMultiplier: 0.18 }],
-  ["banshee", "Banshee", 1100, "flying_melee", { abilities: ["flying_hover", "fear"], specialHint: "wings", visualPreset: "secret_banshee", behaviorPreset: "secret_banshee", controlStrength: 1.3, healthMultiplier: 0.35 }],
+  ["banshee", "Banshee", 1100, "flying_melee", { engageRangeOverride: 8, abilities: ["flying_hover", "fear"], specialHint: "wings", visualPreset: "secret_banshee", behaviorPreset: "secret_banshee", controlStrength: 1.3, healthMultiplier: 0.35 }],
   ["necromancer", "Necromancer", 1200, "summoner", { abilities: ["revive", "summon"], summonUnitIds: ["spooky.skeleton_warrior"], summonCount: 2, weaponHint: "bone_staff", visualPreset: "secret_necromancer", behaviorPreset: "secret_necromancer", cooldownMultiplier: 0.56, healthMultiplier: 0.46, damageMultiplier: 2.04 }],
   ["solar_architect", "Solar Architect", 1200, "special_magic", { abilities: ["lightning_strike"], weaponHint: "staff", visualPreset: "secret_solar_architect", behaviorPreset: "secret_solar_blast", controlStrength: 1.2, healthMultiplier: 0.51, damageMultiplier: 0.24 }],
-  ["wheelbarrow_dragon", "Wheelbarrow Dragon", 1400, "charge_melee", { abilities: ["charge_impact", "fire_dot"], size: "large", specialHint: "cart", visualPreset: "secret_wheelbarrow_dragon", behaviorPreset: "secret_dragon_cart", controlStrength: 1.2, compositionParts: [{ relation: "attachment", label: "wheelbarrow cart" }, { relation: "crew", label: "driver" }, { relation: "mount", label: "dragon head" }], healthMultiplier: 0.77 }],
+  ["wheelbarrow_dragon", "Wheelbarrow Dragon", 1400, "charge_melee", { engageRangeOverride: 5, abilities: ["fire_dot"], size: "large", specialHint: "cart", visualPreset: "secret_wheelbarrow_dragon", behaviorPreset: "secret_dragon_cart", controlStrength: 1.2, compositionParts: [{ relation: "attachment", label: "wheelbarrow cart" }, { relation: "crew", label: "driver" }, { relation: "mount", label: "dragon head" }], healthMultiplier: 0.77 }],
   ["skeleton_giant", "Skeleton Giant", 1700, "giant_melee", { size: "colossal", abilities: ["giant_slam"], visualPreset: "secret_skeleton_giant", behaviorPreset: "secret_giant_slam", controlStrength: 1.4, healthMultiplier: 0.14, damageMultiplier: 0.167, cooldownMultiplier: 0.43 }],
   ["bomb_cannon", "Bomb Cannon", 1500, "artillery", { projectileHint: "bomb", specialHint: "cannon", size: "large", visualPreset: "secret_bomb_cannon", behaviorPreset: "secret_bomb_cannon", volleyCount: 2, compositionParts: [{ relation: "crew", label: "gunner" }], healthMultiplier: 2.79, damageMultiplier: 1.12 }],
   ["cavalry", "Cavalry", 1800, "charge_melee", { abilities: ["charge_impact"], specialHint: "horse", size: "large", weaponHint: "lance", visualPreset: "secret_cavalry", behaviorPreset: "secret_mounted_charge", controlStrength: 1.35, compositionParts: [{ relation: "mount", label: "horse" }, { relation: "crew", label: "rider" }], healthMultiplier: 0.434, damageMultiplier: 1.36 }],
   ["vlad", "Vlad", 1800, "heavy_melee", { abilities: ["pull_hook"], weaponHint: "spear", size: "large", visualPreset: "secret_vlad", behaviorPreset: "secret_vlad_hook", controlStrength: 1.7, healthMultiplier: 0.38, damageMultiplier: 0.76, cooldownMultiplier: 0.28 }],
   ["gatling_gun", "Gatling Gun", 2000, "rapid_ranged", { abilities: ["rapid_fire"], specialHint: "cannon", projectileHint: "bolt", size: "large", visualPreset: "secret_gatling_gun", behaviorPreset: "secret_gatling", burstCount: 8, cooldownMultiplier: 0.45, compositionParts: [{ relation: "crew", label: "crank gunner" }], healthMultiplier: 0.9, damageMultiplier: 1.44 }],
-  ["blackbeard", "Blackbeard", 4500, "boss_melee", { abilities: ["push_force"], weaponHint: "cutlass", hatHint: "captain_hat", visualPreset: "secret_blackbeard", behaviorPreset: "secret_blackbeard", controlStrength: 1.7, healthMultiplier: 0.209, damageMultiplier: 0.373, cooldownMultiplier: 0.65 }],
+  ["blackbeard", "Blackbeard", 4500, "boss_melee", { engageRangeOverride: 3, weaponHint: "cutlass", hatHint: "captain_hat", visualPreset: "secret_blackbeard", behaviorPreset: "secret_blackbeard", controlStrength: 1.7, healthMultiplier: 0.209, damageMultiplier: 0.373, cooldownMultiplier: 0.65 }],
   ["samurai_giant", "Samurai Giant", 3000, "giant_melee", { size: "colossal", weaponHint: "katana", abilities: ["giant_slam"], visualPreset: "secret_samurai_giant", behaviorPreset: "secret_giant_slam", controlStrength: 1.4, healthMultiplier: 0.0781, damageMultiplier: 0.538 }],
   ["ullr", "Ullr", 3000, "archer", { weaponHint: "bow", abilities: ["freeze"], engageRangeOverride: 15, visualPreset: "secret_ullr", behaviorPreset: "secret_ullr", volleyCount: 3, statusDurationSeconds: 2.8, healthMultiplier: 0.655, cooldownMultiplier: 1.82, damageMultiplier: 1.42 }],
   ["lady_red_jade", "Lady Red Jade", 3500, "boss_melee", { abilities: ["jump_charge"], weaponHint: "sword", visualPreset: "secret_lady_red_jade", behaviorPreset: "secret_lady_red_jade", cooldownMultiplier: 0.33, healthMultiplier: 0.294, damageMultiplier: 0.521 }],
@@ -446,6 +451,26 @@ const secret = makeFaction(FactionId.Secret, "secret", [
   ["artemis", "Artemis", 5500, "special_magic", { abilities: ["volley_fire"], projectileHint: "arrow", weaponHint: "bow", visualPreset: "secret_artemis", behaviorPreset: "secret_artemis", volleyCount: 8, cooldownMultiplier: 0.14, healthMultiplier: 0.245, damageMultiplier: 0.925 }],
   ["ice_giant", "Ice Giant", 6000, "giant_melee", { size: "colossal", abilities: ["freeze", "giant_slam"], specialHint: "mammoth", visualPreset: "secret_ice_giant", behaviorPreset: "secret_ice_giant", controlStrength: 1.55, statusDurationSeconds: 3.4, healthMultiplier: 0.111, damageMultiplier: 0.681 }],
 ]);
+
+// Riders who fight on when their mount or machine falls (kit audit S8, user 2026-12-18; simulationSystem RIDER_SPLIT). Hidden: the battle makes them.
+// Their price sets their health (unitDefinitions); they are fitted with the unit they ride (loop/scripts/balance/fit.mjs on the mounted unit).
+const riders = [
+  ...makeFaction(FactionId.Renaissance, "renaissance", [
+    ["jouster_rider", "Jouster on Foot", 200, "polearm_melee", { hidden: true, weaponHint: "lance", shieldHint: "heater" }],
+  ]),
+  ...makeFaction(FactionId.Secret, "secret", [
+    ["raptor_rider_foot", "Raptor Rider on Foot", 90, "shield_melee", { hidden: true, weaponHint: "spear", shieldHint: "round" }],
+  ]),
+  ...makeFaction(FactionId.Dynasty, "dynasty", [
+    ["dragon_carrier", "Dragon Carrier", 40, "light_melee", { hidden: true, weaponHint: "none" }],
+  ]),
+  ...makeFaction(FactionId.Viking, "viking", [
+    ["oarsman", "Oarsman", 60, "light_melee", { hidden: true, weaponHint: "club" }],
+  ]),
+  ...makeFaction(FactionId.Legacy, "legacy", [
+    ["chariot_driver", "Chariot Driver", 250, "shield_melee", { hidden: true, weaponHint: "sword", shieldHint: "round" }],
+  ]),
+];
 
 export const ROSTER_MANIFEST: RosterManifestEntry[] = [
   ...tribal,
@@ -463,6 +488,7 @@ export const ROSTER_MANIFEST: RosterManifestEntry[] = [
   ...evil,
   ...secret,
   ...custom,
+  ...riders,
 ];
 
 export const EXPECTED_FACTION_COUNTS: Record<FactionId, number> = {

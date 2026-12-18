@@ -297,7 +297,7 @@ export function lookId(definition: { id: string; copyOf?: string }): string {
 }
 
 export function getUnitsByFaction(faction: FactionId): UnitDefinition[] {
-  return ALL_UNITS.filter((unit) => unit.faction === faction);
+  return ALL_UNITS.filter((unit) => unit.faction === faction && !unit.hidden);
 }
 
 export function getFactionCounts(): Record<FactionId, number> {

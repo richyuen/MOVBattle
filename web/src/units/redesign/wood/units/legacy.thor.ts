@@ -1,4 +1,4 @@
-import { Color3, Matrix, Vector3 } from "@babylonjs/core";
+import { Color3, Matrix, Vector3, TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, type Stain, Profile, turn, coat, tube, plate, stroke, blob, at, held, ballGeo, Workshop, k, leaf, tail, sides } from "../shop";
 
@@ -128,19 +128,22 @@ function thor(ctx: DesignContext): void {
   }
 
   // ---- right hand: the thunder hammer, long-hafted, a turned head bound in brass with a glowing bolt let into each cheek
+  // on its own node, so the battle can hide it while it is thrown (simulationSystem THOR_HAMMER)
+  const hammer = new TransformNode("thorHammer", ctx.scene);
+  hammer.parent = b.rightHand;
   const H = held(0, 0).multiply(Matrix.RotationX(0.5));
   const haft = new Profile([[-0.24, 0], [-0.22, 0.05], [-0.18, 0.055], [-0.15, 0.036], [0.6, 0.034], [0.72, 0.04]], u);
-  w.put(b.rightHand, w.oak, turn(haft, 12, 2), H);
-  w.put(b.rightHand, w.leather, coat(haft, k(-0.12 * u), k(0.14 * u), 0.008 * u, 12, 3), H);
-  w.put(b.rightHand, w.brass, turn(new Profile([[-0.26, 0], [-0.24, 0.06], [-0.21, 0.05]], u), 12, 1), H);
+  w.put(hammer, w.oak, turn(haft, 12, 2), H);
+  w.put(hammer, w.leather, coat(haft, k(-0.12 * u), k(0.14 * u), 0.008 * u, 12, 3), H);
+  w.put(hammer, w.brass, turn(new Profile([[-0.26, 0], [-0.24, 0.06], [-0.21, 0.05]], u), 12, 1), H);
   const hd = new Profile([[-0.24, 0.1], [-0.23, 0.13], [-0.19, 0.135], [-0.16, 0.12], [0.16, 0.12], [0.19, 0.135], [0.23, 0.13], [0.24, 0.1]], u);
   const hdM = at(0, 0.72 * u + 0.1 * u, 0, 0, 0, Math.PI / 2).multiply(H);
-  w.put(b.rightHand, w.walnut, turn(hd, 14, 2), hdM);
-  for (const y of [-0.17, 0.17]) w.put(b.rightHand, w.brass, coat(hd, k((y - 0.035) * u), k((y + 0.035) * u), 0.012 * u, 14, 1), hdM);
-  w.put(b.rightHand, w.team, coat(hd, k(-0.12 * u), k(0.12 * u), 0.008 * u, 14, 2), hdM);
-  for (const z of [1, -1]) w.put(b.rightHand, spark, plate(bolt(0.22 * u), 0.03 * u, 0.01 * u), at(0, 0, z * 0.125 * u, 0, 0, Math.PI / 2).multiply(hdM));
+  w.put(hammer, w.walnut, turn(hd, 14, 2), hdM);
+  for (const y of [-0.17, 0.17]) w.put(hammer, w.brass, coat(hd, k((y - 0.035) * u), k((y + 0.035) * u), 0.012 * u, 14, 1), hdM);
+  w.put(hammer, w.team, coat(hd, k(-0.12 * u), k(0.12 * u), 0.008 * u, 14, 2), hdM);
+  for (const z of [1, -1]) w.put(hammer, spark, plate(bolt(0.22 * u), 0.03 * u, 0.01 * u), at(0, 0, z * 0.125 * u, 0, 0, Math.PI / 2).multiply(hdM));
   // and a spark crackling off the striking face
-  w.put(b.rightHand, spark, turn(new Profile([[0.24, 0.07], [0.26, 0.1], [0.3, 0.06], [0.33, 0]], u), 10, 2), hdM);
+  w.put(hammer, spark, turn(new Profile([[0.24, 0.07], [0.26, 0.1], [0.3, 0.06], [0.33, 0]], u), 10, 2), hdM);
   w.finish();
 }
 

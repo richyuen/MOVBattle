@@ -3185,6 +3185,11 @@ export function swingLongshipCrew(body: ArticulatedBody, t: number, dt = 0): boo
 }
 
 /** The landed oarsmen's world feet, for the sim's oar blows (empty while they are aboard). */
+/** Every oarsman's body root and oar on a longship (empty for anything else), for the riders' split (simulationSystem RIDER_SPLIT) */
+export function longshipOarsmen(body: ArticulatedBody): TransformNode[] {
+  return (longshipCrewOf(body) ?? []).flatMap((m) => [m.body.root, m.oar]);
+}
+
 export function landedOarsmenAt(body: ArticulatedBody): Vector3[] {
   return (longshipCrewOf(body) ?? []).filter((m) => m.landed).map((m) => { m.body.root.computeWorldMatrix(true); return m.body.root.getAbsolutePosition().clone(); });
 }

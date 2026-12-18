@@ -8,6 +8,7 @@ import type { VisualEffects } from "./visualEffects";
 import type { ImpactPresentation } from "./impactPresentation";
 import { getMaterialFactory } from "../units/materialFactory";
 import { TEAM_COLORS } from "../data/factionColors";
+import { MISSILE_ARMOUR } from "../data/combatProfiles";
 import { createTrail } from "./particleFactory";
 import { buildFlyingSword, buildFacetedBoulder } from "../units/propBuilder";
 import { CATAPULT_BOULDER } from "../units/vehicleBuilder";
@@ -73,6 +74,14 @@ const HWACHA_ROCKET = {
 /** The Skeleton Archer's burning arrow head (_dressFireArrow): flame tongues, longest (m), across (m), splay off the shaft, colours, glow */
 /** [S] 519 Cupid's love arrow (spec at ProjectileSystem._dressHeartArrow), m. */
 const HEART_ARROW_FLY = { love: 10, head: 0.2, trail: 4, trailSize: 0.16, shrink: 0.8, gap: 0.24, sway: 0.06, lift: 0.04, pink: new Color3(1, 0.22, 0.62), shaft: new Color3(0.9, 0.78, 0.62) };
+/**
+ * Friendly fire (kit audit S10, user 2026-12-18; TABS: "can easily self destruct", the Dragon's breath burns his own side): a missile's explosion
+ * of at least FRIENDLY_BLAST.radius m hurts and throws every man in it, his own side and the shooter too, not only the enemy. A token splash
+ * (rocket arrows, tank bolts) and a crewman riding a machine are spared.
+ */
+const FRIENDLY_BLAST = { radius: 1.5 };
+const blastSpares = (p: { splashRadius: number; attackerTeam: number }, unit: RuntimeUnit): boolean =>
+  unit.team === p.attackerTeam && (p.splashRadius < FRIENDLY_BLAST.radius || !!unit.linkedParent);
 const FIRE_ARROW = { burn: 5, tongues: 4, long: 0.38, wide: 0.11, splay: 0.28, flame: new Color3(1, 0.42, 0.06), core: new Color3(1, 0.85, 0.3), dark: new Color3(0.1, 0.08, 0.07), glow: 0.9 };
 /** The Pumpkin Catapult's jack-o'-lantern ("pumpkin" case): diameter (m), height of the width, ribbed lobes, skin, stem, carved-face glow */
 /**
@@ -114,6 +123,8 @@ interface ActiveProjectile {
   balloons?: string;
   /** A Chronomancer time cube: who threw it (ProjectileSpawnOptions.timeCube; timeCubeHook). */
   timeCube?: RuntimeUnit;
+  /** Whose on-hit statuses it carries to the man it strikes (ProjectileSystem.statusFrom; statusHook) */
+  statusFrom?: RuntimeUnit;
   /** A Fire Arrow: the man it strikes is set alight (RuntimeUnit.applyBurn). */
   fireArrow?: boolean;
   /** [S] 519 A love arrow: the man it strikes goes lovestruck (RuntimeUnit.applyLove). */
@@ -658,7 +669,9 @@ export class ProjectileSystem {
       iceBurst: options.iceBurst,
       timeCube: options.timeCube,
       lineLaunch: options.lineLaunch,
+      statusFrom: this.statusFrom ?? undefined,
     });
+    this.spawnCount++;
     const spawned = this._active[this._active.length - 1];
     if (spawned.rope) this._layRope(spawned);
   }
@@ -708,6 +721,14 @@ export class ProjectileSystem {
   iceBurstHook: ((at: Vector3, radius: number, from: RuntimeUnit) => void) | null = null;
   /** A time cube struck its man directly (not on a shield): the simulation suspends him and counts the hit for the thrower. */
   timeCubeHook: ((target: RuntimeUnit, from: RuntimeUnit) => void) | null = null;
+  /**
+   * On-hit statuses ride the missile (kit audit, December 2026: the Blowdarter's poison came from his firing, a dart that missed poisoned all the
+   * same). While statusFrom is set, each missile spawned carries that shooter, and statusHook gives his statuses to the man it strikes (a direct
+   * hit his shield did not take, or a splash that caught its man). spawnCount counts every missile spawned.
+   */
+  statusFrom: RuntimeUnit | null = null;
+  statusHook: ((target: RuntimeUnit, from: RuntimeUnit, at: Vector3) => void) | null = null;
+  spawnCount = 0;
   /** Set by the simulation: a snake archer's snake has come down at `at` (on its man or the ground), flown from `from`; it goes on as a live snake there. */
   snakeLand: ((at: Vector3, from: Vector3, team: number) => void) | null = null;
   /** Set by the simulation: a harpoon on its rope has struck `target`; the shooter (the gun whose muzzle is `tether`) reels him in. Returns how long the
@@ -1236,10 +1257,12 @@ export class ProjectileSystem {
       return;
     }
     if (p.splashRadius > 0) {
+      // the shooter's statuses on the man it was fired at, if the splash caught him
+      if (p.statusFrom && !p.target.isDead && Vector3.DistanceSquared(p.target.position, p.targetPos) <= p.splashRadius * p.splashRadius) this.statusHook?.(p.target, p.statusFrom, p.targetPos.clone());
       // Splash damage
       const radiusSq = p.splashRadius * p.splashRadius;
       for (const unit of p.allUnits) {
-        if (unit.isDead || unit.team === p.attackerTeam) continue;
+        if (unit.isDead || blastSpares(p, unit)) continue;
         const distanceSq = unit.position.subtract(p.targetPos).lengthSquared();
         if (distanceSq > radiusSq) continue;
         const distance = Math.sqrt(distanceSq);
@@ -1284,10 +1307,14 @@ export class ProjectileSystem {
       // Direct hit
       if (!p.target.isDead) {
         // ?physics=hits: a missile his shield took is cut by its block, and carries nothing on to him (no fire, balloons, love or curse)
-        const blocked = p.part === "shield";
+        // ...and one his missile armour took (MISSILE_ARMOUR: the bale, the barrel, the boulder) by its block
+        const armour = MISSILE_ARMOUR[p.target.definition.id];
+        const armoured = !!armour && !!p.part && armour.parts.includes(p.part);
+        const blocked = p.part === "shield" || armoured;
         if (blocked) this.abilityHook?.(p.target.definition.id, "shield_block", p.target.position, "shield");
-        const delta = p.target.applyDamage(blocked ? p.damage * (1 - shieldBlockOf(p.target)) : p.damage, p.knockback, true);
+        const delta = p.target.applyDamage(blocked ? p.damage * (1 - (armoured ? armour.block : shieldBlockOf(p.target))) : p.damage, p.knockback, true);
         if (p.timeCube && !blocked) this.timeCubeHook?.(p.target, p.timeCube);
+        if (p.statusFrom && !blocked) this.statusHook?.(p.target, p.statusFrom, p.mesh.position.clone());
         // A thrown spear launches the man it sticks in (LAUNCH.throw): thrown back off his feet from where it was thrown, not merely nudged
         const launch = LAUNCH[p.shape];
         if (launch?.throw && !p.target.isDead) p.target.staggerFromBlow(p.origin, launch.throw);
@@ -1412,7 +1439,7 @@ export class ProjectileSystem {
     if (shotDir.lengthSquared() < 0.0001) shotDir.set(1, 0, 0);
     shotDir.normalize();
     for (const unit of p.allUnits) {
-      if (unit.team === p.attackerTeam) continue;
+      if (blastSpares(p, unit)) continue;
       const delta = unit.position.subtract(p.targetPos);
       delta.y = 0;
       const distance = delta.length();

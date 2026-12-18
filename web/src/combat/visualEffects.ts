@@ -2828,6 +2828,35 @@ export class VisualEffects {
    * .seconds from the latest hit (a new hit replaces it with one stack more) and fades over its last .fade. Unlit green, in the glow.
    */
   private _walkerMarks = new Map<object, TimedEffect>();
+  /** Thor's thrown hammer (simulationSystem THOR_HAMMER): a long-hafted hammer tumbling end over end where `at` says, until it says null. */
+  spawnThrownHammer(at: () => { pos: Vector3; dir: Vector3 } | null, seconds: number): void {
+    const root = new TransformNode("thrownHammer", this._scene);
+    const wood = this._fxMat(new Color3(0.5, 0.3, 0.13), new Color3(0.22, 0.13, 0.05));
+    const iron = this._fxMat(new Color3(0.6, 0.56, 0.5), new Color3(0.3, 0.38, 0.6));
+    const spin = new TransformNode("thrownHammerSpin", this._scene);
+    spin.parent = root;
+    const haft = MeshBuilder.CreateCylinder("thrownHammerHaft", { height: 0.85, diameter: 0.07, tessellation: 8 }, this._scene);
+    haft.parent = spin; haft.material = wood; haft.position.y = -0.2; haft.isPickable = false;
+    const head = MeshBuilder.CreateCylinder("thrownHammerHead", { height: 0.5, diameter: 0.27, tessellation: 12 }, this._scene);
+    head.parent = spin; head.material = iron; head.rotation.z = Math.PI / 2; head.position.y = 0.24; head.isPickable = false;
+    let t = 0;
+    const effect: TimedEffect = {
+      root,
+      remaining: seconds,
+      update: (dt) => {
+        t += dt;
+        const p = at();
+        if (!p) { effect.remaining = Math.min(effect.remaining, 0); return; }
+        root.position.copyFrom(p.pos);
+        root.rotation.y = Math.atan2(p.dir.x, p.dir.z);
+        spin.rotation.x = t * 16;
+      },
+      dispose: () => { wood.dispose(); iron.dispose(); },
+    };
+    effect.update?.(0, seconds);
+    this._effects.push(effect);
+  }
+
   spawnWalkerMarks(key: object, at: () => Vector3 | null, stacks: number): void {
     const M = WALKER_MARK;
     const old = this._walkerMarks.get(key);

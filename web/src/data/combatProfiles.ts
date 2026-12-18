@@ -288,6 +288,17 @@ export const SHIELD_BLOCK: Record<string, number> = {
 };
 export const SHIELD_BLOCK_DEFAULT = 0.6;
 
+/**
+ * Missile armour that is no shield (kit audit S6, December 2026): a missile that strikes one of these men on one of .parts is cut by .block, as
+ * a shield's block cuts it. The Hay Baler's bale before him (card: "absorb most projectiles"), the Blunderbuss's barrel round his chest ("absorbs
+ * almost every projectile"), the boulder the Stoner cradles at his belly. Missiles only: a blow still lands on them as on any man.
+ */
+export const MISSILE_ARMOUR: Record<string, { parts: readonly string[]; block: number }> = {
+  "farmer.hay_baler": { parts: ["torso", "leg"], block: 0.85 },
+  "pirate.blunderbuss": { parts: ["torso"], block: 0.85 },
+  "tribal.stoner": { parts: ["torso", "weapon"], block: 0.7 },
+};
+
 export function shieldBlock(shield: string | undefined): number {
   return (shield ? SHIELD_BLOCK[shield] : undefined) ?? SHIELD_BLOCK_DEFAULT;
 }

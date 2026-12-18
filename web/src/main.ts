@@ -875,6 +875,7 @@ function getSelectableFactionUnits(faction: FactionId): UnitDefinition[] {
   const allowed = getAllowedUnitIds();
   return ALL_UNITS.filter((unit) => {
     if (unit.faction !== faction) return false;
+    if (unit.hidden) return false;
     if (allowed && !allowed.has(unit.id)) return false;
     if (!query) return true;
     return unit.displayName.toLowerCase().includes(query) || unit.id.toLowerCase().includes(query);
@@ -4275,6 +4276,7 @@ const gameApi = {
         id: u.id,
         displayName: u.displayName,
         archetype: u.archetype,
+        hidden: !!u.hidden,
         cost: u.cost,
         maxHealth: u.maxHealth,
         moveSpeed: u.moveSpeed,
