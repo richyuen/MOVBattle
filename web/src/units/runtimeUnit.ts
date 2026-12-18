@@ -3413,6 +3413,30 @@ export class RuntimeUnit {
       this._bolt = null;
     }
     this._left = false;
+    // Every status a battle left on him ends with it, and what it drew goes now: no step runs before the next battle to tidy it (the user,
+    // 2026-12-18: men the Balloon Archer struck still floated under their balloons after a reset)
+    this._floatUntil = 0;
+    this._balloonRig?.dispose(false, false);
+    this._balloonRig = null;
+    this._balloons = [];
+    this._burnUntil = 0;
+    this._cheerUntil = 0;
+    this._fearUntil = 0;
+    this._fireworkUntil = 0;
+    this._frostUntil = 0;
+    this._frozenUntil = -Infinity;
+    this._hungUntil = 0;
+    this._iceBlockUntil = 0;
+    this._kneelUntil = 0;
+    this._flinchHeldUntil = 0;
+    this._chargeUntil = 0;
+    this._chargeMultiplier = 1;
+    this._iceBlock?.dispose(false, false);
+    this._iceBlock = null;
+    for (const m of this._frostCrust) m.dispose(false, false);
+    this._frostCrust = [];
+    if (this._fearSkull) { this._fearSkull.dispose(false, false); this._fearSkull = null; }
+    if (this._loveHearts) { this._loveHearts.dispose(false, false); this._loveHearts = null; }
     this._isDead = false;
     this._drunkUntil = 0;
     this._loveUntil = 0;
