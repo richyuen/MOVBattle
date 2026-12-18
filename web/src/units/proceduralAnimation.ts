@@ -802,6 +802,8 @@ const BLOW_AIM_SLACK = 2.5;
 const BLOW_SOLVE_MARGIN = 0.15;
 // A flinch holds its full snap this long before it eases off (see update)
 const FLINCH_HOLD = 0.12;
+// A four-legged beast's flinch (mammoth, sacred elephant): rad of trunk sunk back, of roll in the shudder, of head lifted and tossed; the shudder's rate (rad/s)
+const QUAD_FLINCH = { sink: 0.06, roll: 0.05, lift: 0.12, toss: 0.14, rate: 38 };
 // The blow does not stop on the crown (trailer_3_sheet_01 r2c3: the club ends low after its arc, the striker bent into it): from the landing the fist goes on
 // down its arc, over BLOW_FOLLOW s, from straight up to BLOW_FOLLOW_ARM rad past the vertical toward the man (forward and below level), the trunk pitched a
 // further BLOW_FOLLOW_PITCH into it, and the weapon head runs on from the crown down onto his board top (see press-landed-contact), where it is held out the
@@ -2647,9 +2649,11 @@ export class ProceduralAnimator {
       const t = Math.max(0, this._squashTimer / 0.15);
       const squash = Math.sin(t * Math.PI);
       const b = this._body;
-      b.torso.scaling.y = 1 - 0.15 * squash;
-      b.torso.scaling.x = 1 + 0.08 * squash;
-      b.torso.scaling.z = 1 + 0.08 * squash;
+      // a beast's whole body hangs off his torso: a third of the squash
+      const give = this.walkStyle === "quadruped" ? 1 / 3 : 1;
+      b.torso.scaling.y = 1 - 0.15 * squash * give;
+      b.torso.scaling.x = 1 + 0.08 * squash * give;
+      b.torso.scaling.z = 1 + 0.08 * squash * give;
     } else if (this._body.torso.scaling.y !== 1) {
       this._body.torso.scaling.setAll(1);
     }
@@ -2716,7 +2720,18 @@ export class ProceduralAnimator {
     this._tendSwordRing(dt);
     // Flinch overlay (additive), the very last pose layer: laid over the brace, the board's squaring and the carries, so a man behind a board still goes back
     // under the blow. It holds full for the first FLINCH_HOLD of its time, so the frame the blow lands on shows it whole.
-    if (this._flinchTimer > 0 && this._state !== AnimState.Dead) {
+    if (this._flinchTimer > 0 && this._state !== AnimState.Dead && this.walkStyle === "quadruped") {
+      // A beast's flinch (QUAD_FLINCH): the man's (trunk thrown back, arms out) on a beast's rig rears the whole body and kicks the front legs out,
+      // which reads as his stomp; a beast only shudders, sinks back a little and tosses his head
+      this._flinchTimer -= dt;
+      const intensity = Math.max(0, Math.min(1, this._flinchTimer / (0.35 - FLINCH_HOLD)));
+      const shudder = Math.sin((0.35 - this._flinchTimer) * QUAD_FLINCH.rate) * intensity;
+      const b = this._body;
+      b.torso.rotation.x -= QUAD_FLINCH.sink * intensity;
+      b.torso.rotation.z += QUAD_FLINCH.roll * shudder;
+      b.neck.rotation.x -= QUAD_FLINCH.lift * intensity;
+      b.neck.rotation.z += QUAD_FLINCH.toss * shudder;
+    } else if (this._flinchTimer > 0 && this._state !== AnimState.Dead) {
       this._flinchTimer -= dt;
       const intensity = Math.max(0, Math.min(1, this._flinchTimer / (0.35 - FLINCH_HOLD)));
       const b = this._body;
