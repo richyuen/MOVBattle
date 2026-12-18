@@ -291,6 +291,11 @@ export function getUnit(id: string): UnitDefinition | undefined {
   return unitMap.get(id);
 }
 
+/** The unit whose look, dress, design and fitted swing a unit takes: itself, or the one a Custom copy copies (copyOf). */
+export function lookId(definition: { id: string; copyOf?: string }): string {
+  return definition.copyOf ?? definition.id;
+}
+
 export function getUnitsByFaction(faction: FactionId): UnitDefinition[] {
   return ALL_UNITS.filter((unit) => unit.faction === faction);
 }

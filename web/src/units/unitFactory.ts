@@ -8,7 +8,7 @@ import {
   Scene, Vector3, Color3, Mesh, MeshBuilder, Quaternion, TransformNode, VertexBuffer, VertexData,
   type AbstractMesh, type Material, type ShadowGenerator,
 } from "@babylonjs/core";
-import type { UnitDefinition } from "../data/unitDefinitions";
+import { getUnit, type UnitDefinition } from "../data/unitDefinitions";
 import { cultistSleeves } from "./evilDress";
 import { getCrowdPhysicsProfile, getRagdollProfile } from "../data/combatProfiles";
 import { FACTION_COLORS, FactionId, TEAM_COLORS } from "../data/factionColors";
@@ -423,11 +423,14 @@ export class UnitFactory {
   }
 
   spawn(
-    definition: UnitDefinition,
+    unitDefinition: UnitDefinition,
     team: number,
     position: Vector3,
     options: SpawnVisualOptions = {},
   ): RuntimeUnit {
+    // A Custom copy (copyOf) is built as the unit it copies: every look keyed by id or faction reads the original's; the runtime unit keeps its own
+    const original = unitDefinition.copyOf ? getUnit(unitDefinition.copyOf) : undefined;
+    const definition = original ? { ...unitDefinition, id: original.id, faction: original.faction } : unitDefinition;
     const ragdoll = getRagdollProfile(definition.ragdollProfileId);
     const crowdPhysics = getCrowdPhysicsProfile(definition.crowdPhysicsProfileId);
     // The ?art design sets the rig's proportions; baseRigOnly keeps them (physics fits its shapes to the rig the figure is drawn on, rule 4 of
@@ -1608,7 +1611,7 @@ export class UnitFactory {
     body.root.rotation.y = team === 0 ? Math.PI / 2 : -Math.PI / 2;
 
     // Tag all meshes for raycasting
-    const unit = new RuntimeUnit(definition, team, body, propMeshes, visual, ragdoll, crowdPhysics);
+    const unit = new RuntimeUnit(unitDefinition, team, body, propMeshes, visual, ragdoll, crowdPhysics);
     unit.initFxParticles(this._scene);
     if (!linkedPreset) {
       for (const part of definition.compositionParts ?? []) {

@@ -1,3 +1,4 @@
+import { lookId } from "../data/unitDefinitions";
 import { Color3, Mesh, Node, Quaternion, TransformNode, Vector3, type Material } from "@babylonjs/core";
 import { CREW_FIGHT, flyLongshipHull, heaveLongshipCrew, isVehicleUnit, landedOarsmenAt, landLongshipCrew, poseWheelbarrowCrew, swingLongshipCrew, wheelbarrowCrew } from "../units/vehicleBuilder";
 import { RuntimeUnit } from "../units/runtimeUnit";
@@ -704,6 +705,24 @@ const HEADBUTT_SPRAWL = { delay: 0.14 };
  */
 const JUMP_CHARGE = { rise: 8, swoopRise: 4.5 };
 /*
+ * The Berserker (2026-12-17, after his TABS description: "closing the gap by leaping in great heights", "can leap over defense into the enemy's
+ * ranged line", "over units in a tight formation like the phalanx", "swings his axes wildly and can chop through lines of units"). His Super
+ * Jump is his own: every .cooldown s he may leap up to .reach m, .rise m/s up (an apex of about 2.5 m), from beyond his reach or from a man of a shield
+ * wall he has come up against. He comes down beside the nearest enemy shooter or caster within .reach m ahead of him when there is one (.ahead: the
+ * cosine off the line to his man), else beside his man; never onto the face of a line (a shield wall, a bracer, or a melee man with .line of his
+ * side within .lineSpan m), which he runs up to and vaults. Above .clear m he flies over heads: the crowd solver leaves him out until he comes down.
+ * A blow of his that lands also cuts the .cleave.count nearest other enemies within his reach (+ .cleave.slack m) in front of him (.cleave.arc,
+ * a cosine) for .cleave.share of it, logged "cleave".
+ */
+const BERSERKER_LEAP = { id: "viking.berserker", reach: 9, rise: 10.5, cooldown: 3.2, ahead: 0.55, clear: 0.55, short: 0.45, line: 2, lineSpan: 2.5 };
+const BERSERKER_CLEAVE = { count: 2, share: 0.5, arc: 0.2, slack: 0.6, push: 0.5 };
+// The Custom Wizard (user, 2026-12-18): a sword in his right hand that knocks back every man in its sweep (WIZARD_CLEAVE, the Berserker's cleave
+// wider and harder), and a crystal-headed staff in his left that he raises over a knot of the enemy out of his sword's reach: after `windup` s
+// the spot he raised it over bursts, `radius` m, everyone in it hurt (less toward the edge, `edge`) and thrown out from its middle. He casts
+// only with no foe nearer than his sword's reach plus `clear`, at a spot `min`..`range` m away, at the man with the most of his side about him
+const WIZARD_BLAST = { id: "custom.wizard", range: 13, min: 3, radius: 3.2, edge: 0.5, windup: 0.75, recover: 0.45, cooldown: 6, warmup: 0.2, clear: 0.8, damage: 1.5, fling: 6, lift: 3.5 };
+const WIZARD_CLEAVE = { count: 4, share: 0.7, arc: -0.25, slack: 0.7, push: 1.6 };
+/*
  * [S] the Longship hurl (396; viking.longship.jpg, card Characteristics "the Longship is thrown at the enemies ... the impact crushes them ... the oarsmen
  * disembark"; critic 391: only a melee hit). Instead of a swing, a longship whose man is within .reach m throws ITSELF at him: the hull leaps (RuntimeUnit.leap)
  * .rise m/s up with .short m left between it and him, its crew heaving it up overhead at the take-off, and it comes down in a crush of .radius m round where
@@ -1008,6 +1027,11 @@ export class SimulationSystem {
   // Hop back (HOP_BACK): when each man's last blow landed, and when he may hop again
   private _landedAt = new Map<RuntimeUnit, number>();
   private _hopReadyAt = new Map<RuntimeUnit, number>();
+  /** Berserkers: when the next Super Jump is ready (BERSERKER_LEAP), and the ones in a jump's flight, who fly over heads */
+  private _berserkLeapAt = new Map<RuntimeUnit, number>();
+  private _vaults = new Set<RuntimeUnit>();
+  private _wizardCasts = new Map<RuntimeUnit, { at: Vector3; blowAt: number; endAt: number; done: boolean; damage: number }>();
+  private _wizardReadyAt = new Map<RuntimeUnit, number>();
   // [S] the Longship's hurl (LONGSHIP_HURL): each ship in flight, the ground landings it had at take-off, and the blow it carries
   private _hurled = new Map<RuntimeUnit, { landed: number; damage: number; t0: number }>();
   // [S] 403 each crashed longship and when its oarsmen landed (LONGSHIP_OARS)
@@ -1209,6 +1233,10 @@ export class SimulationSystem {
     this._backingOff.clear();
     this._landedAt.clear();
     this._hopReadyAt.clear();
+    this._berserkLeapAt.clear();
+    this._vaults.clear();
+    this._wizardCasts.clear();
+    this._wizardReadyAt.clear();
     this._hurled.clear();
     this._oarsmen.clear();
     this._recovers.clear();
@@ -1335,6 +1363,7 @@ export class SimulationSystem {
     if (this._snakes.length > 0) this._slitherSnakes(dt, now);
     if (this._butts.size > 0) this._landButts(now);
     if (this._kicks.size > 0) this._landKicks(now);
+    if (this._wizardCasts.size > 0) this._landWizardCasts(now);
     if (this._bombSpins.size > 0) this._whirlBombSpins(dt, now);
     if (this._hurled.size > 0) this._landHurledShips(now);
     if (this._oarsmen.size > 0) this._chopOars(dt, now);
@@ -2412,6 +2441,7 @@ export class SimulationSystem {
   }
 
   private _resolveLivingCollisions(): void {
+    for (const v of this._vaults) if (v.isDead || !v.isAirborne) this._vaults.delete(v);
     const roots = this._units.filter((unit) => !unit.isDead && !unit.linkedParent && !this._clings.has(unit) && !this._latches.has(unit) && !this._impales.has(unit));
     if (roots.length < 2) return;
 
@@ -2432,6 +2462,8 @@ export class SimulationSystem {
         for (let j = i + 1; j < roots.length; j++) {
           const b = roots[j];
           if (b.isDead) continue;
+          // A Berserker in his Super Jump's flight, high enough, passes over heads (BERSERKER_LEAP.clear)
+          if ((this._vaults.has(a) && a.position.y > BERSERKER_LEAP.clear) || (this._vaults.has(b) && b.position.y > BERSERKER_LEAP.clear)) continue;
           const apartX = b.position.x - a.position.x, apartZ = b.position.z - a.position.z, far2 = farthest[i] + farthest[j];
           if (apartX * apartX + apartZ * apartZ > far2 * far2) continue;
 
@@ -2899,6 +2931,33 @@ export class SimulationSystem {
       }
     }
 
+    // The Wizard's staff blast (WIZARD_BLAST): a man casting stands with his staff raised over it; with it ready and a foe out of
+    // his sword's reach in range, he raises it over the thickest knot of them
+    if (unit.definition.id === WIZARD_BLAST.id) {
+      const cast = this._wizardCasts.get(unit);
+      if (cast) {
+        unit.stopMoving();
+        this._clearPathState(unit);
+        unit.faceTarget(cast.at);
+        return;
+      }
+      const onFeet = !unit.isToppled && !unit.isDowned && !unit.isAirborne;
+      if (onFeet && now >= (this._wizardReadyAt.get(unit) ?? this._battleStartedAt + WIZARD_BLAST.warmup) && distance > engageDistance + WIZARD_BLAST.clear) {
+        const at = this._wizardAim(unit);
+        if (at) {
+          const damage = attackProfile.damage * (unit.definition.damageMultiplier ?? 1) * WIZARD_BLAST.damage;
+          this._wizardCasts.set(unit, { at, blowAt: now + WIZARD_BLAST.windup, endAt: now + WIZARD_BLAST.windup + WIZARD_BLAST.recover, done: false, damage });
+          this._wizardReadyAt.set(unit, now + WIZARD_BLAST.cooldown);
+          unit.animator.setStaffRaise(true, WIZARD_BLAST.windup);
+          unit.stopMoving();
+          this._clearPathState(unit);
+          unit.faceTarget(at);
+          this._logAbility(unit, "staff_raise", now, at);
+          return;
+        }
+      }
+    }
+
     // The Captain's dragon pistol (DRAGON_BLAST): a man in its range with it ready is shot from the bell; the captain keeps on at him
     if (DRAGON_BLAST.units.has(unit.definition.id) && !enemy.isDead) {
       const B = DRAGON_BLAST;
@@ -3171,8 +3230,9 @@ export class SimulationSystem {
 
     // ...and a flying melee unit (the Valkyrie's flying_hover) dives on the man from the same band, a flatter arc logged "swoop". Gated to flying_melee:
     // the balloon archer and the other ranged flyers list flying_hover too, and a melee dive on every flyer would throw them (critic 392).
+    if (unit.definition.id === BERSERKER_LEAP.id && canMove && this._berserkerLeap(unit, enemy, distance, engageDistance, now)) return;
     const flies = hasAbility(unit, "flying_hover") && unit.definition.archetype === "flying_melee";
-    if ((hasAbility(unit, "jump_charge") || hasAbility(unit, "leap_attack") || flies) && distance > engageDistance && distance < engageDistance * 2.5 && unit.canAttack(now)) {
+    if ((hasAbility(unit, "jump_charge") || hasAbility(unit, "leap_attack") || flies) && unit.definition.id !== BERSERKER_LEAP.id && distance > engageDistance && distance < engageDistance * 2.5 && unit.canAttack(now)) {
       // [S] Super Jump (392; viking.berserker.jpg, card "Super Jump: leaps towards the enemy", viking.berserker.red.png: mid-air with the legs
       // kicked and both axes out). The leap used to be a teleport to the landing spot, so no shot ever caught him off the ground; it is thrown
       // now by RuntimeUnit.leap (the halfling's arc: rise .rise m/s up, flat speed for `leapDist` under gravity and the air drag), the air pose
@@ -4714,7 +4774,7 @@ export class SimulationSystem {
     // (men only: a beast, a machine or a mount strikes with no arm or weapon to sweep, and stays on the clock)
     // (and only a blow struck from where a weapon could arrive: a force push decided from across the field, the Reaper's or Blackbeard's
     // at 10 m, is no stroke of the arm and stays on the clock)
-    if (swings.bodyUnit(attacker.definition.id) && this.partHits?.enabled && this.partHits.hasParts(attacker) && attacker.animator.walkStyle !== "quadruped" && !isVehicleUnit(attacker.definition.id) && this._withinStroke(attacker, target)) {
+    if (swings.bodyUnit(lookId(attacker.definition)) && this.partHits?.enabled && this.partHits.hasParts(attacker) && attacker.animator.walkStyle !== "quadruped" && !isVehicleUnit(attacker.definition.id) && this._withinStroke(attacker, target)) {
       if (landIn > 0) attacker.aimBlowAt(target, landIn);
       const from = landIn > 0 ? now + landIn - BODY_STROKE.early : now;
       const until = landIn > 0 ? now + landIn + BODY_STROKE.late : now + Math.max(0.2, attackProfile.cooldown * cooldownMultiplier * (BODY_WHIRL.has(attacker.definition.id) ? 1 : 0.5 * BODY_THRUST_SHARE));
@@ -5306,6 +5366,8 @@ export class SimulationSystem {
       this._logAbility(attacker, "swing_miss", now, target.position);
       return;
     }
+    if (attacker.definition.id === BERSERKER_LEAP.id) this._cleave(BERSERKER_CLEAVE, attacker, target, damage, knockback, now);
+    else if (attacker.definition.id === WIZARD_BLAST.id) this._cleave(WIZARD_CLEAVE, attacker, target, damage, knockback, now);
     if (touch?.part === "shield") {
       damage *= 1 - shieldBlockOf(target);
       this._logAbility(target, "shield_block", now, target.position, "shield");
@@ -5594,7 +5656,7 @@ export class SimulationSystem {
           const to = s.target.position.subtract(a.position); to.y = 0;
           if (to.lengthSquared() > 1e-6) to.normalize();
           const at = s.target.position.clone(); at.y += s.target.body.metrics.overallHeight * (s.target.isDowned ? 0.15 : 0.6);
-          c = { unit: s.target, part: "torso", speed: BODY_REF[a.definition.id] ?? 0, dir: to, at };
+          c = { unit: s.target, part: "torso", speed: BODY_REF[lookId(a.definition)] ?? 0, dir: to, at };
         }
       }
       if (!c) {
@@ -5608,7 +5670,7 @@ export class SimulationSystem {
         }
         continue;
       }
-      const ref = BODY_REF[a.definition.id];
+      const ref = BODY_REF[lookId(a.definition)];
       const f = ref && c.speed <= ref * BODY_POP ? Math.min(BODY_SCALE.most, Math.max(BODY_SCALE.least, c.speed / ref)) : 1;
       const away = c.unit.position.subtract(a.position); away.y = 0;
       if (away.lengthSquared() > 1e-6) away.normalize();
@@ -5847,6 +5909,125 @@ export class SimulationSystem {
       clamCritter(unit.body.root.getScene(), unit.body.root);
       this._logAbility(c.attacker, "summon", now, c.to);
       this.visualEffects?.spawnSmokePuff(c.to);
+    }
+  }
+
+  /** The Berserker's Super Jump (BERSERKER_LEAP): true when he leapt this step */
+  private _berserkerLeap(unit: RuntimeUnit, enemy: RuntimeUnit, distance: number, engageDistance: number, now: number): boolean {
+    if (now < (this._berserkLeapAt.get(unit) ?? 0) || unit.isAirborne || unit.isToppled || unit.isDowned) return false;
+    const L = BERSERKER_LEAP;
+    // A man of a line: a shield wall's, a bracer, or a melee man with .line others of his side within .lineSpan m of him
+    let wallMan = this._shieldSlots.has(enemy) || enemy.definition.aiProfileId === "ai.brace";
+    if (!wallMan && getAttackProfile(enemy.definition.attackProfileId).type === AttackType.Melee) {
+      let near = 0;
+      for (const other of this._units) {
+        if (other === enemy || other.isDead || other.team !== enemy.team || other.linkedParent) continue;
+        if (Math.hypot(other.position.x - enemy.position.x, other.position.z - enemy.position.z) <= L.lineSpan && ++near >= L.line) { wallMan = true; break; }
+      }
+    }
+    const walled = distance <= engageDistance && wallMan;
+    if (!walled && (distance <= engageDistance || distance > L.reach)) return false;
+    const line = new Vector3(enemy.position.x - unit.position.x, 0, enemy.position.z - unit.position.z);
+    if (line.lengthSquared() < 1e-6) return false;
+    line.normalize();
+    // Over the defence into their shooters: the nearest enemy shooter or caster ahead within his reach (from a line he vaults, the nearest ahead at
+    // all, as far toward him as the leap goes)
+    let landOn = enemy, best = Infinity;
+    for (const other of this._units) {
+      if (other.isDead || other.team === unit.team || other.linkedParent || other === enemy) continue;
+      if (getAttackProfile(other.definition.attackProfileId).type === AttackType.Melee) continue;
+      const dx = other.position.x - unit.position.x, dz = other.position.z - unit.position.z, d = Math.hypot(dx, dz);
+      if ((d > L.reach && !walled) || d < 1e-3 || (dx * line.x + dz * line.z) / d < L.ahead || d >= best) continue;
+      best = d;
+      landOn = other;
+    }
+    // Never onto a wall's face: he runs up to it and goes over, unless there are shooters behind it to come down on from here
+    if (landOn === enemy && wallMan && !walled) return false;
+    if (landOn === enemy && walled) {
+      // No shooter to reach: over the wall all the same, to come down behind the man he faced
+      const behind = Math.min(L.reach, distance + 2.2);
+      if (!unit.leap(line, behind, L.rise)) return false;
+    } else {
+      const dir = new Vector3(landOn.position.x - unit.position.x, 0, landOn.position.z - unit.position.z);
+      const d = dir.length();
+      dir.normalize();
+      if (!unit.leap(dir, Math.max(0.5, Math.min(L.reach, d - engageDistance * L.short)), L.rise)) return false;
+    }
+    this._berserkLeapAt.set(unit, now + L.cooldown);
+    this._vaults.add(unit);
+    this._clearPathState(unit);
+    this._logAbility(unit, "leap", now, landOn.position);
+    return true;
+  }
+
+  /** The Berserker's wild axes (BERSERKER_CLEAVE): the blow that landed on `target` cuts the nearest others in front of him too */
+  private _cleave(C: typeof BERSERKER_CLEAVE, attacker: RuntimeUnit, target: RuntimeUnit, damage: number, knockback: Vector3, now: number): void {
+    const front = new Vector3(target.position.x - attacker.position.x, 0, target.position.z - attacker.position.z);
+    if (front.lengthSquared() < 1e-6) return;
+    front.normalize();
+    const near: { unit: RuntimeUnit; d: number }[] = [];
+    for (const other of this._units) {
+      if (other === target || other.isDead || other.team === attacker.team || other.linkedParent) continue;
+      const dx = other.position.x - attacker.position.x, dz = other.position.z - attacker.position.z, d = Math.hypot(dx, dz);
+      if (d < 1e-3 || d > attacker.definition.engageRange + attacker.collisionBodyRadius + other.collisionBodyRadius + C.slack) continue;
+      if ((dx * front.x + dz * front.z) / d < C.arc) continue;
+      near.push({ unit: other, d });
+    }
+    near.sort((p, q) => p.d - q.d);
+    for (const { unit } of near.slice(0, C.count)) {
+      this._applyDirectOrSplash(unit, damage * C.share, 0, attacker.team, knockback.scale(C.push));
+      this._logAbility(attacker, "cleave", now, unit.position);
+    }
+  }
+
+  /** Where the Wizard would raise his staff (WIZARD_BLAST): the foe in range with the most of his side within the blast, the nearer on a tie; null when none. */
+  private _wizardAim(unit: RuntimeUnit): Vector3 | null {
+    const B = WIZARD_BLAST;
+    let best: RuntimeUnit | null = null, bestCount = 0, bestD = Infinity;
+    for (const man of this._units) {
+      if (man.isDead || man.team === unit.team || !man.isTargetable || man.linkedParent) continue;
+      const d = Math.hypot(man.position.x - unit.position.x, man.position.z - unit.position.z);
+      if (d < B.min || d > B.range) continue;
+      let count = 0;
+      for (const other of this._units) {
+        if (other.isDead || other.team === unit.team || !other.isTargetable) continue;
+        if (Math.hypot(other.position.x - man.position.x, other.position.z - man.position.z) <= B.radius) count++;
+      }
+      if (count > bestCount || (count === bestCount && d < bestD)) { best = man; bestCount = count; bestD = d; }
+    }
+    return best ? new Vector3(best.position.x, 0, best.position.z) : null;
+  }
+
+  /** Each Wizard's cast under way (WIZARD_BLAST): the spot under his raised staff bursts at its blow, the staff lowered at its end; a man knocked off his feet loses it. */
+  private _landWizardCasts(now: number): void {
+    const B = WIZARD_BLAST;
+    for (const [unit, cast] of this._wizardCasts) {
+      if (unit.isDead || unit.isToppled || unit.isDowned) { unit.animator.setStaffRaise(false); this._wizardCasts.delete(unit); continue; }
+      if (!cast.done && now >= cast.blowAt) {
+        cast.done = true;
+        for (const man of [...this._units]) {
+          if (man.isDead || man.team === unit.team || !man.isTargetable) continue;
+          const off = new Vector3(man.position.x - cast.at.x, 0, man.position.z - cast.at.z);
+          const d = off.length();
+          if (d > B.radius + man.collisionBodyRadius) continue;
+          const t = Math.min(1, d / B.radius);
+          const out = d > 1e-3 ? off.scale(1 / d) : new Vector3(man.position.x - unit.position.x, 0, man.position.z - unit.position.z).normalize();
+          const fling = B.fling * (1 - B.edge * t);
+          man.applyDamage(cast.damage * (1 - B.edge * t), out.scale(fling));
+          if (!man.linkedParent) man.applyBlastLaunch(out, fling, B.lift * (1 - B.edge * t));
+        }
+        this._logAbility(unit, "staff_blast", now, cast.at);
+        if (this.visualEffects) {
+          // a pale-blue ring and burst the size of the blast, and a flash of the crystal's light over it
+          this.visualEffects.spawnReaperBurst(cast.at, B.radius, { ring: new Color3(0.6, 0.88, 1), dark: new Color3(0.18, 0.4, 0.85), dome: B.radius * 1.4 });
+          this.visualEffects.spawnImpactDust(cast.at, 2.2, new Color3(0.75, 0.85, 1));
+          this.visualEffects.spawnGroundScorch(cast.at);
+        }
+      }
+      if (now >= cast.endAt) {
+        unit.animator.setStaffRaise(false);
+        this._wizardCasts.delete(unit);
+      }
     }
   }
 

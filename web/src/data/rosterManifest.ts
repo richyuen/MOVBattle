@@ -197,6 +197,8 @@ export interface RosterManifestEntry {
   /** Scales the attack profile's damage for this unit (loop v2 stats: the wiki's weapon damage normalised to the clubber's). */
   damageMultiplier?: number;
   compositionParts?: CompositionPartSpec[];
+  /** A Custom copy of another unit (its id): drawn, dressed and fitted as that unit, with its own price and stats (unitDefinitions lookId). */
+  copyOf?: string;
 }
 
 type FactionEntryInput = readonly [
@@ -268,7 +270,7 @@ const viking = makeFaction(FactionId.Viking, "viking", [
   ["headbutter", "Headbutter", 90, "charge_melee", { abilities: ["charge_impact"], hatHint: "viking_helmet", healthMultiplier: 0.41, damageMultiplier: 0.1, cooldownMultiplier: 0.42 }],
   ["ice_archer", "Ice Archer", 160, "archer", { weaponHint: "bow", abilities: ["freeze"], healthMultiplier: 0.45, cooldownMultiplier: 1.36 }],
   ["brawler", "Brawler", 220, "shield_melee", { weaponHint: "axe", shieldHint: "round", hatHint: "viking_helmet", healthMultiplier: 0.75, damageMultiplier: 0.68, cooldownMultiplier: 0.46, abilities: ["lunge"] }], // [S] 418 lunges on first contact (simulationSystem FIRST_LUNGE)
-  ["berserker", "Berserker", 250, "charge_melee", { abilities: ["jump_charge", "spin_move"], weaponHint: "axe", hatHint: "horned_helmet", healthMultiplier: 0.42, damageMultiplier: 0.43, cooldownMultiplier: 0.42 }],
+  ["berserker", "Berserker", 250, "charge_melee", { abilities: ["jump_charge", "spin_move"], weaponHint: "axe", hatHint: "horned_helmet", healthMultiplier: 0.334, damageMultiplier: 0.342, cooldownMultiplier: 0.42 }],
   ["valkyrie", "Valkyrie", 500, "flying_melee", { abilities: ["flying_hover"], weaponHint: "sword", shieldHint: "round", specialHint: "wings", healthMultiplier: 0.926, damageMultiplier: 1.72, cooldownMultiplier: 0.28 }],
   ["longship", "Longship", 1800, "charge_melee", { size: "large", weaponHint: "axe", specialHint: "longship", healthMultiplier: 0.355, damageMultiplier: 0.633 }],
   ["jarl", "Jarl", 1500, "boss_melee", { weaponHint: "greatsword", hatHint: "horned_helmet", healthMultiplier: 0.49, damageMultiplier: 0.58, cooldownMultiplier: 0.54 }],
@@ -376,6 +378,7 @@ const evil = makeFaction(FactionId.Evil, "evil", [
 
 // Our own versions of units, kept as they were before the TABS-fidelity loop reworked the originals. The loop never audits this faction
 // (loop/scripts/lib/roster.mjs skips it), so give these units their own preset names and id-keyed visuals instead of sharing the originals'.
+// A copy meant to stay the original's unit at other numbers (copyOf) shares them on purpose, and changes with it.
 const custom = makeFaction(FactionId.Custom, "custom", [
   // The Dark Puppetmaster (2026-12-11; the Dark Peasant's wood puppeteer, which the new Dark Peasant gave up): a summoner boss who lets his
   // Shadow Puppets off their strings and pulls the enemy in on his own (behavior custom_dark_puppetmaster, the pre-loop Dark Peasant's summon-and-pull).
@@ -386,7 +389,17 @@ const custom = makeFaction(FactionId.Custom, "custom", [
   // Void Monarch before the loop, named Void Sovereign (2026-12-10): a staff-carrying giant who summons shadow walkers and causes fear. At most
   // two walkers of his stand at once (user, 2026-12-12; uncapped he summoned all battle, and a long fight left hundreds of their bodies on the field).
   // His own damage is set so his bolts and his walkers land about equal damage over a fight (loop/scripts/balance/summon-share.mjs: 0.95 with two)
+  // The Wizard (user, 2026-12-18): a grey-bearded wizard in a pointed cap with a sword in his right hand and a crystal-headed staff in his left.
+  // His sword knocks back every man in its sweep; raising his staff bursts a knot of the enemy out of its reach (simulationSystem WIZARD_BLAST,
+  // WIZARD_CLEAVE). Dear for his power; his health and damage are fitted at his price (loop/scripts/balance/fit.mjs)
+  ["wizard", "Wizard", 3000, "heavy_melee", { weaponHint: "sword", hatHint: "wizard_hat", healthMultiplier: 0.659, damageMultiplier: 0.659 }],
   ["void_monarch", "Void Sovereign", 4000, "special_magic", { abilities: ["summon", "fear"], weaponHint: "staff", size: "giant", summonUnitIds: ["evil.shadow_walker"], summonCount: 2, maxActiveSummons: 2, damageMultiplier: 0.95, healthMultiplier: 0.484 }],
+  // The two units the game once sold at its top price, 9,999,999, kept at it with their old health and damage (user, 2026-12-17): the Super Peasant
+  // and the Dark Peasant before the balance pass of e639d33a. Each is a copy of the Legacy unit (copyOf), so it looks and fights as that one does;
+  // only his price and stats are the old ones. The Dark Peasant copy has the new hands kit (the old summon-and-pull is the Dark Puppetmaster's), so its
+  // old cooldown, which paced the summons, is not restored
+  ["super_peasant", "Super Peasant", 9999999, "boss_melee", { copyOf: "legacy.super_peasant", abilities: ["flying_hover", "charge_impact"], size: "giant", moveSpeedOverride: 7.1, visualPreset: "iconic_super_peasant", behaviorPreset: "iconic_super_peasant", controlStrength: 2.05, cooldownMultiplier: 0.04, healthMultiplier: 0.005, damageMultiplier: 115.79 }],
+  ["dark_peasant", "Dark Peasant", 9999999, "special_magic", { copyOf: "legacy.dark_peasant", abilities: [], size: "giant", visualPreset: "iconic_dark_peasant", behaviorPreset: "iconic_dark_peasant", healthMultiplier: 0.08, damageMultiplier: 0.64, cooldownMultiplier: 1 }],
 ]);
 
 const secret = makeFaction(FactionId.Secret, "secret", [

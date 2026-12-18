@@ -6,6 +6,7 @@
 // - The battle's strokes are swept from this weapon, not the animated one (PartHits.overrideSwing), so with the prototype on the soft
 //   bodies are part of the battle: ?soft=0 is then another battle.
 // - It is drawn by turning the weapon fist from the animated line onto the body's (Ragdolls.weaponTurn).
+import { lookId } from "../data/unitDefinitions";
 import { Vector3 } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 import type { PartHits } from "./hits";
@@ -77,7 +78,7 @@ export class WeaponBodies {
     const n = Math.max(1, Math.round(dt / SUBSTEP)), h = dt / n;
     const hand = new Vector3(), target = new Vector3(), hs = new Vector3(), ls = new Vector3(), before = new Vector3();
     for (const unit of units) {
-      if (!swings.bodyUnit(unit.definition.id)) continue;
+      if (!swings.bodyUnit(lookId(unit.definition))) continue;
       if (unit.isDead || unit.isToppled || unit.isDowned) { this._bodies.delete(unit); continue; }
       const held = this._hits.weaponLine(unit);
       if (!held) { this._bodies.delete(unit); continue; }

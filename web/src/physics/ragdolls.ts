@@ -6,6 +6,7 @@
 //   right after, the joints get back what the animation gave them. The battle never sees a ragdoll, so a battle under ragdoll is the battle
 //   under hits.
 // - Humanoid rigs only (bodyBuilder's joints, hip straight under the root). Machines, beasts and riders keep the old fall.
+import { lookId } from "../data/unitDefinitions";
 import { Matrix, Node, Quaternion, Scene, TransformNode, Vector3 } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 import { isVehicleUnit } from "../units/vehicleBuilder";
@@ -541,7 +542,7 @@ export class Ragdolls {
       let radii = this.radii.get(unit);
       if (!radii) {
         // a figure drawn without an art design is widened (crowd.ts partRadii); a designed one is as fitted
-        const plain = activeDesign(unit.definition.id) ? undefined : { torsoFloor: PLAIN_TORSO_SHARE * unit.definition.collisionRadius };
+        const plain = activeDesign(lookId(unit.definition)) ? undefined : { torsoFloor: PLAIN_TORSO_SHARE * unit.definition.collisionRadius };
         radii = partRadii(this.fitOf ? this.fitOf(unit) : null, size, partOfBoneFor(unit), plain);
         this.radii.set(unit, radii);
       }

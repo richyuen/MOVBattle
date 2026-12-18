@@ -163,7 +163,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Breakout",
     tabsLevel: 20,
     mapId: "map.viking",
-    budget: 5750, // was 4500: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
+    budget: 6350, // was 4500, then 5750: 10% over the best army found to win (stage-budget.mjs, Dec 2026; raised again after the Berserkers learned to leap the line)
     playerUnits: { factions: ["spooky"] },
     enemy: [
       // Eighteen individual sentries surround an empty 48 x 38 m ice oval.

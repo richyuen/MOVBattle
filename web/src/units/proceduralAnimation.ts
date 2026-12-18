@@ -573,6 +573,9 @@ const DIVE = { tip: 1.22, trunk: 0.16, head: 0.62, arms: 2.3, elbow: 0.35, knee:
  */
 /** [S] 519 the Taekwondo's flying kick (spec at ProceduralAnimator.setFlyKick): lead thigh swing, lead knee, tucked thigh and knee, trunk lean back, head given back, arm guard. */
 const FLY_KICK = { lead: 1.55, leadKnee: 0.05, tuck: 1.0, tuckKnee: 1.7, lean: 0.4, headLevel: 0.6, guard: 0.7, out: 0.35, elbow: 1.5 };
+/** The Wizard's staff raised over his head in the left hand (simulationSystem WIZARD_BLAST): `up` the shoulder's swing at the top, `out` its
+    spread, `bend` the elbow; at the blow the staff is driven down and forward at the spot (`drive`), the trunk leaning back at the top (`lean`) */
+const STAFF_RAISE_POSE = { up: 2.75, out: 0.25, bend: 0.35, drive: 1.3, lean: 0.18, in: 12, out_: 7 };
 const PIRATE_KICK_POSE = { raise: 1.45, chamberRaise: 0.7, chamber: 1.5, plant: 0.25, lean: 0.3, headLevel: 0.6, in: 20, out: 9 };
 // [S] 427 the Bomb Spin's whirl (simulationSystem BOMB_SPIN; card pirate.pirate_queen "spin and release several bombs, then ... helicopter upwards"): both
 // arms thrown out level to the sides (.out rad off the hang), elbows straight, so the two blades sweep round her like rotor blades; the head tipped
@@ -1695,6 +1698,35 @@ export class ProceduralAnimator {
       this._kickRaise = raise;
     }
   }
+  private _staffRaise = 0;
+  private _staffRaiseTarget = 0;
+  private _staffRaiseClock = 0;
+  private _staffRaiseWindup = 0.75;
+  /** The Wizard's cast: on raises the staff over `windup` s, then drives it at the spot; off lowers it. */
+  setStaffRaise(on: boolean, windup = 0.75): void {
+    this._staffRaiseTarget = on ? 1 : 0;
+    if (on) {
+      this._staffRaiseClock = 0;
+      this._staffRaiseWindup = Math.max(0.05, windup);
+    }
+  }
+  private _applyStaffRaise(dt: number): void {
+    const P = STAFF_RAISE_POSE;
+    this._staffRaiseClock += dt;
+    this._staffRaise += (this._staffRaiseTarget - this._staffRaise) * Math.min(1, dt * (this._staffRaiseTarget > this._staffRaise ? P.in : P.out_));
+    const k = this._staffRaise * (this._state === AnimState.Dead ? 0 : 1 - Math.min(1, this._limp));
+    if (k < 0.01 || this.walkStyle === "quadruped") return;
+    const b = this._body;
+    // up over the windup; past it, driven down at the spot
+    const u = Math.min(1, this._staffRaiseClock / this._staffRaiseWindup);
+    const rise = u * u * (3 - 2 * u);
+    const past = Math.min(1, Math.max(0, (this._staffRaiseClock - this._staffRaiseWindup) / 0.15));
+    const swing = P.up * rise - P.drive * past;
+    b.leftShoulder.rotation.x += (-swing - b.leftShoulder.rotation.x) * k;
+    b.leftShoulder.rotation.z += (-P.out - b.leftShoulder.rotation.z) * k;
+    b.leftElbow.rotation.x += (-P.bend - b.leftElbow.rotation.x) * k;
+    b.torso.rotation.x -= P.lean * rise * (1 - past) * k;
+  }
   private _applyKick(dt: number): void {
     const K = PIRATE_KICK_POSE;
     this._kickClock += dt;
@@ -2362,6 +2394,7 @@ export class ProceduralAnimator {
     this._stoneDive();
     this._applyDive(dt);
     this._applyKick(dt);
+    this._applyStaffRaise(dt);
     this._applyBombSpin(dt);
     this._applyHorseGait(dt);
 

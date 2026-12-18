@@ -947,6 +947,14 @@ export const UNIT_VISUALS: Record<string, UnitVisualConfig> = {
       fxPreset: "spectral",
     },
   ),
+  // The Custom Wizard in the old look: sword in the right hand, the Wizard's crystal staff in the left, his pointed hat and a cape (the grey beard is the wood design's)
+  "custom.wizard": vis(
+    { scale: 1.15, bulk: 0.95, headSize: 1.1 }, "sword", "wizard_hat", "none", "cape", "#5B7BD6", "staff", {
+      offhandVariant: "wizard_staff",
+      materialPreset: "secret_holy",
+      bodyDetailLevel: "hero",
+    },
+  ),
   "custom.void_monarch": vis(
     { scale: 2.08, bulk: 1.46, headSize: 1.14, armLength: 1.16 }, "staff", "none", "none", "cape", "#5A4A8E", undefined, {
       posePreset: "monarch",
