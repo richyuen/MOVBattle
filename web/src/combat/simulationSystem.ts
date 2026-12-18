@@ -765,8 +765,16 @@ const KNIGHT_CHARGE = { from: 0.4, reach: 2.5, speed: 2.6, seconds: 1.0, overrun
  * An enemy JOUSTER_CHARGE.from to .reach m past his reach sets him cantering at the man at .speed times his pace (the horse's run gait, HORSE_GAIT) and
  * on through him .overrun m; the man he meets takes the lance (his plain attack, if it is ready) and every enemy within .contact m of the horse's hide
  * ahead of its middle is trampled (.damage, flung .fling/.lift). .cooldown s between runs. Logged "charge" at the start and "trample" at each man.
+ * A joust, not a ram (December 2026, the user: "they kind of just bump horses"): he rides to pass the man with him on the lance side (his right),
+ * .pass m wider than their two radii (two jousters riding at each other each make half of it), so they cross right side to right side instead of meeting head on; the lance goes into the man he
+ * rides at, and any other man met on the lance side, as he passes (JOUSTER_LANCE: his plain blow, struck by the run, not swung by the arm), and he
+ * rides on .overrun m. Then he wheels: a run ended, or a man closer than .from past his reach while the run is ready, sends him riding out away from
+ * the man (JOUSTER_WHEEL) for up to .seconds s, until he is .out m past where a run may start, and he turns and runs again; a wheel that times out
+ * (hemmed in) is not tried again for .rest s, and he fights where he stands. He tramples only men smaller than .under of his radius ("can trample
+ * smaller units under hoof"): another horse is not flung by the run, only lanced, and the lance's push on it is .rock of a man's (it is not ridden down).
  */
-const JOUSTER_CHARGE = { from: 1.5, reach: 16, speed: 1.5, seconds: 3.5, overrun: 4, contact: 1.0, damage: 20, fling: 4, lift: 2.5, cooldown: 3, through: true, log: true };
+const JOUSTER_CHARGE = { from: 1.5, reach: 16, speed: 1.5, seconds: 3.5, overrun: 6, contact: 1.0, damage: 20, fling: 4, lift: 2.5, cooldown: 1.5, through: true, log: true, pass: 0.5, under: 0.75, rock: 0.2 };
+const JOUSTER_WHEEL = { seconds: 2.4, out: 4, rest: 2.5 };
 /*
  * [S] 530 the Cavalry's charge (audit 527 c.1; card Characteristics "Sharing the Jouster Horse's ability to create shockwaves wherever they canter
  * ... When engaging, the Cavalry Horse will pull back and forcefully charge into enemy forces, disrupting their formation"). An enemy CAVALRY_CHARGE
@@ -1198,6 +1206,8 @@ export class SimulationSystem {
   // The wheelbarrow's riders (WHEELBARROW_CREW): each move's start and its man, and when the next may start
   private _crewFights = new Map<RuntimeUnit, { throwAt: number; thrown: boolean; appleAt: RuntimeUnit | null; stabAt: number; stabbed: boolean; stabOn: RuntimeUnit | null }>();
   private _chargeReadyAt = new Map<RuntimeUnit, number>();
+  /** A jouster riding out to turn for another pass (JOUSTER_WHEEL): when it ends, and when he may wheel again. */
+  private _jousterWheel = new Map<RuntimeUnit, { until: number; rest: number }>();
   // Farmer back-step (FARMER_BACKSTEP): when each farmer last stabbed, and the farmers backing off now (their heading held on the man)
   private _stabbedAt = new Map<RuntimeUnit, number>();
   private _backingOff = new Set<RuntimeUnit>();
@@ -1407,6 +1417,7 @@ export class SimulationSystem {
     this._aimReadyAt.clear();
     this._charges.clear();
     this._chargeReadyAt.clear();
+    this._jousterWheel.clear();
     this._stabbedAt.clear();
     this._backingOff.clear();
     this._landedAt.clear();
@@ -3325,6 +3336,34 @@ export class SimulationSystem {
         if (chargeSpec.log) this._logAbility(unit, "charge", now, enemy.position);
         if (this.visualEffects) this.visualEffects.spawnSmokePuff(unit.position, CHARGE_DUST);
       }
+      // the jouster rides out and turns for another pass (JOUSTER_WHEEL)
+      if (chargeSpec === JOUSTER_CHARGE && !this._charges.has(unit)) {
+        const out = engageDistance + JOUSTER_CHARGE.from + JOUSTER_WHEEL.out;
+        let wheel = this._jousterWheel.get(unit);
+        if (!wheel || now >= wheel.until) {
+          if (wheel && wheel.until > -Infinity) {
+            wheel = { until: -Infinity, rest: distance < out ? now + JOUSTER_WHEEL.rest : now };
+            this._jousterWheel.set(unit, wheel);
+          }
+          if (distance <= engageDistance + JOUSTER_CHARGE.from && now >= (this._chargeReadyAt.get(unit) ?? 0) && now >= (wheel?.rest ?? -Infinity)) {
+            wheel = { until: now + JOUSTER_WHEEL.seconds, rest: -Infinity };
+            this._jousterWheel.set(unit, wheel);
+          }
+        }
+        if (wheel && now < wheel.until) {
+          if (distance >= out) wheel.until = now;
+          else {
+            const away = unit.position.subtract(enemy.position);
+            away.y = 0;
+            if (away.lengthSquared() < 1e-4) away.set(1, 0, 0);
+            const to = enemy.position.add(away.normalize().scale(out + 1));
+            unit.moveTo(to);
+            this._clearPathState(unit);
+            unit.faceTarget(to);
+            return;
+          }
+        }
+      }
       const charging = this._charges.get(unit);
       if (charging) {
         if (charging.end) {
@@ -3334,6 +3373,7 @@ export class SimulationSystem {
           if (left.length() < 0.4) {
             unit.endCharge();
             this._charges.delete(unit);
+            if (chargeSpec === JOUSTER_CHARGE) this._jousterWheel.set(unit, { until: now + JOUSTER_WHEEL.seconds, rest: -Infinity });
           } else {
             unit.moveTo(charging.end);
             this._clearPathState(unit);
@@ -3343,10 +3383,16 @@ export class SimulationSystem {
         } else {
           const ahead = charging.target.position.subtract(unit.position);
           ahead.y = 0;
-          if (ahead.lengthSquared() > 0.01) charging.dir = ahead.normalize();
-          unit.moveTo(charging.target.position.add(charging.dir.scale(chargeSpec.overrun)));
+          const joust = chargeSpec === JOUSTER_CHARGE;
+          const apart = ahead.length();
+          if (apart > (joust ? 4 : 0.1)) charging.dir = ahead.normalize();
+          let aim = charging.target.position;
+          if (joust) aim = aim.subtract(new Vector3(charging.dir.z, 0, -charging.dir.x).scale(unit.collisionBodyRadius + charging.target.collisionBodyRadius + JOUSTER_CHARGE.pass));
+          // (the jouster steers onto his pass line, at the point beside the man, until he is on it; then on past him)
+          const goal = joust && apart > 2 ? aim : aim.add(charging.dir.scale(chargeSpec.overrun));
+          unit.moveTo(goal);
           this._clearPathState(unit);
-          unit.faceTarget(charging.target.position);
+          unit.faceTarget(joust ? goal : charging.target.position);
           return;
         }
       }
@@ -3762,6 +3808,17 @@ export class SimulationSystem {
     this._logAbility(unit, "charge_cut", now, man.position);
   }
 
+  /** The jouster's lance in a man as the horse carries it past him (JOUSTER_CHARGE): his plain blow, landed by the run, not swung by the arm. */
+  private _lanceBlow(unit: RuntimeUnit, man: RuntimeUnit, dir: Vector3, now: number): void {
+    const profile = getAttackProfile(unit.definition.attackProfileId);
+    unit.setAttackCooldown(now, profile.cooldown * (unit.definition.cooldownMultiplier ?? 1));
+    unit.triggerAttackVisual(0.3);
+    // (a man on foot is knocked flying; a horse or anything his size is only rocked, not ridden down)
+    const big = man.collisionBodyRadius > unit.collisionBodyRadius * JOUSTER_CHARGE.under;
+    this._landMeleeBlow(unit, man, profile.damage * (unit.definition.damageMultiplier ?? 1), 0, dir.scale(profile.knockback * (big ? JOUSTER_CHARGE.rock : 1)), now, unit.getImpactOrigin().position);
+    this._logAbility(unit, "lance", now, man.position);
+  }
+
   /** Every charging mammoth tramples the enemies its body meets ahead of its middle (MAMMOTH_CHARGE), each once per run; its own target ends the run. */
   private _trampleCharges(now: number): void {
     for (const [unit, run] of this._charges) {
@@ -3823,11 +3880,14 @@ export class SimulationSystem {
         if (Vector3.Dot(off, run.dir) < 0) continue;
         run.trampled.add(other);
         if (C === DEATH_CHARGE) { this._chargeCut(unit, other, run.dir, now); continue; }
-        // The jouster's lance goes into the man he rides at as the horse reaches him (JOUSTER_CHARGE)
-        if ((C === JOUSTER_CHARGE || C === RAPTOR_CHARGE || C === CAVALRY_CHARGE) && other === run.target && unit.canAttack(now)) this._tryAttack(unit, other, getAttackProfile(unit.definition.attackProfileId), now);
         // Aside off the charge's line, to whichever side of it he stood, and on ahead of it
         const across = new Vector3(run.dir.z, 0, -run.dir.x);
         const side = Vector3.Dot(off, across) >= 0 ? 1 : -1;
+        // The jouster's lance goes into the man he rides at, and any man met on the lance side, as he passes (JOUSTER_CHARGE)
+        if (C === JOUSTER_CHARGE && (other === run.target || side > 0)) this._lanceBlow(unit, other, run.dir, now);
+        // (the jouster tramples only smaller men under hoof: a horse or anything his size takes the lance and is ridden past)
+        if (C === JOUSTER_CHARGE && other.collisionBodyRadius > unit.collisionBodyRadius * JOUSTER_CHARGE.under) continue;
+        if ((C === RAPTOR_CHARGE || C === CAVALRY_CHARGE) && other === run.target && unit.canAttack(now)) this._tryAttack(unit, other, getAttackProfile(unit.definition.attackProfileId), now);
         const outward = across.scale(side * 0.8).add(run.dir.scale(0.6)).normalize();
         other.applyDamage(C.damage * ("scaled" in C && C.scaled ? unit.definition.damageMultiplier ?? 1 : 1), outward.scale(C.fling));
         other.applyBlastLaunch(outward, C.fling, C.lift);

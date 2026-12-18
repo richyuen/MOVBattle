@@ -1,4 +1,4 @@
-import { Color3, Matrix, Vector3, type TransformNode } from "@babylonjs/core";
+import { Color3, Matrix, Quaternion, Vector3, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, type Stain, type Geo, Profile, turn, coat, tube, plate, stroke, blob, at, Workshop, k, leaf, tail, sides, grid, facing, onSurface, spline, ballGeo } from "../shop";
 
@@ -228,8 +228,19 @@ function build(ctx: DesignContext): void {
   for (const x of [-1, 1]) w.put(b.neck, w.brass, plate([[-0.04, 0], [0.04, 0], [0.035, -0.12], [0, -0.15], [-0.035, -0.12]].map(([px, py]): Pt => [px * hu, py * hu]), 0.012 * hu, 0.004 * hu), at(x * 0.16 * hu, 0.2 * hu, 0.0, 0, x * Math.PI / 2, 0));
 
   // ---- the lance: barley-sugar twist, couched in the right fist along the game's lance line ----
-  const RH = b.rightHand;
-  const LM = at(0, 0, 0, 0.94);
+  // (on the game's own lance node in the fist, which the animator couches level and turns onto the man: the shaft keeps its rest line here and
+  // follows the couch, instead of standing wherever the arm points)
+  const hand = b.rightHand;
+  const node = hand.getChildren().find((n): n is TransformNode => n.name === "lance");
+  const RH: TransformNode = node ?? hand;
+  // (the node's shaft runs up its own +Y, as this one does: its scaling is taken back out and the grip put back on the fist, which is the node's
+  // origin no more than the hand's middle is the old lance's)
+  let LM = at(0, 0, 0, 0.94);
+  if (node) {
+    const rest = Matrix.Compose(node.scaling, Quaternion.FromEulerAngles(node.rotation.x, node.rotation.y, node.rotation.z), node.position);
+    const grip = Vector3.TransformCoordinates(Vector3.Zero(), Matrix.Invert(rest));
+    LM = Matrix.Scaling(1 / (node.scaling.x || 1), 1 / (node.scaling.y || 1), 1 / (node.scaling.z || 1)).multiply(Matrix.Translation(grip.x, grip.y, grip.z));
+  }
   const back = 0.55, len = 2.7;
   const shaft = new Profile([[-back, 0.0], [-back + 0.02, 0.05], [-0.1, 0.065], [0.3, 0.075], [len * 0.55, 0.05], [len - 0.15, 0.03], [len - 0.12, 0.03]]);
   w.put(RH, w.ivory, turn(shaft, 12, 2), LM);

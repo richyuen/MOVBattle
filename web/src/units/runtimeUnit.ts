@@ -363,9 +363,17 @@ export class RuntimeUnit {
   private _fallsFromBody(): boolean {
     return !RuntimeUnit.blastBlow && (RuntimeUnit.fallsFromBody?.(this) ?? false);
   }
-  /** ...which it may for a man free on his feet: not braced in a wall, steadfast, hung or carried */
+  /** ...which it may for a man free on his feet: not braced in a wall, steadfast, hung, carried or on a horse */
   get canFallFromBody(): boolean {
-    return !this._isDead && !this.wallBraced && !this.steadfast && !this.isHung && !this._isAnchoredActor && !isVehicleUnit(this.definition.id);
+    return !this._isDead && !this.wallBraced && !this.steadfast && !this.isHung && !this._isAnchoredActor && !this.keepsLevel;
+  }
+  /**
+   * A vehicle, or a man on a horse (the Jouster, the Lasso, the Cavalry's horse): nothing knocks it over while it lives. A blast rocks it back along
+   * the ground and a press leans it no more than a cart. (December 2026, the user: the jouster "fall[s] over and clip[s] the floor": a topple is
+   * drawn from the rider's ragdoll, which carries the horse over with it and has no body for its barrel to rest on, so it sank into the ground.)
+   */
+  get keepsLevel(): boolean {
+    return isVehicleUnit(this.definition.id) || this.visualConfig.special === "mount_horse";
   }
   /**
    * How much further than an ordinary man's his soft body must lean before he steps or falls: his crowd profile's old resistance to a
@@ -1261,8 +1269,8 @@ export class RuntimeUnit {
       this._velocity.z += dirZ * throwSpeed * 0.2;
       return;
     }
-    if (isVehicleUnit(this.definition.id)) {
-      // A vehicle is rocked back along the ground by a blast, not flung end over end.
+    if (this.keepsLevel) {
+      // A vehicle (or a horse) is rocked back along the ground by a blast, not flung end over end.
       this._velocity.x += dirX * throwSpeed * 0.35;
       this._velocity.z += dirZ * throwSpeed * 0.35;
       if (this._isDead) this._physicsActive = true;
@@ -2025,7 +2033,7 @@ export class RuntimeUnit {
   private _blastSpinZ = 0;
 
   private _applyCrowdLean(dt: number): void {
-    if (isVehicleUnit(this.definition.id)) {
+    if (this.keepsLevel) {
       // Vehicles stay level on their wheels/feet: settle out any pitch or roll.
       const rot = this.body.root.rotation;
       const settle = Math.min(1, dt * 10);
@@ -2253,8 +2261,8 @@ export class RuntimeUnit {
   }
 
   private _enterTopple(now: number, pressure: number, direction: Vector3, launched: boolean): void {
-    // A vehicle has no balance to lose: a blow shoves it, it never pitches over onto its nose.
-    if (isVehicleUnit(this.definition.id) || this.steadfast) return;
+    // A vehicle has no balance to lose: a blow shoves it, it never pitches over onto its nose (nor does a horse: keepsLevel).
+    if (this.keepsLevel || this.steadfast) return;
     const toppleDirection = direction.lengthSquared() > 0.0001
       ? direction
       : this._getFacingVector();
