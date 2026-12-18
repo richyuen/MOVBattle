@@ -9,7 +9,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 11,
     mapId: "map.tribal_1",
     budget: 2800,
-    playerUnits: { units: ["secret.infernal_whip"] },
+    playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // The player stands in a circle round (-6, 0). To either side of it a ring of Protectors guards two Bone Mages:
       // six on the left (+z, centre (-6, 12), 60 deg apart) and five on the right (-z, centre (-6, -12), 72 deg apart),
@@ -47,7 +47,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 13,
     mapId: "map.farmer_1",
     budget: 2500,
-    playerUnits: { units: ["secret.infernal_whip"] },
+    playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // A ring on the stone bridge (deck x -6.5..6.5, curbs at z +-2.9; card Survey "in a circle on the bridge"), stage zone
       // (0,0) 14x5 in main.ts:checkStage. Seven Farmers block the west (player) entrance in a curved clump facing out,
@@ -79,7 +79,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 14,
     mapId: "map.farmer_2",
     budget: 3300,
-    playerUnits: { units: ["secret.infernal_whip"] },
+    playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // Two groups of three Hay Balers on two sides of the player (card Survey): the south group on a stage-only hill
       // (crest (9,-17), stagePresentation.ts) with three Scarecrows spread behind it (thumb), the north group in the open
@@ -104,7 +104,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 16,
     mapId: "map.medieval_2",
     budget: 6400,
-    playerUnits: { units: ["secret.infernal_whip"] },
+    playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // The army holds the open ground before the castle gate (-10, 25), the gate and curtain wall straight behind it
       // (thumb), everyone facing out along -z down the gate path; stage zone (-8, 11) 22 x 22 in main.ts:checkStage.
@@ -148,7 +148,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 17,
     mapId: "map.ancient_1",
     budget: 5000,
-    playerUnits: { units: ["secret.infernal_whip"] },
+    playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // Split at the archway over the back street (arch x 0, street z 8..12; card Survey), stage zone (-6,10) 12x4 in
       // main.ts:checkStage. West of the arch six Hoplites in three pairs with the Minotaur among them (thumb) and two
@@ -178,7 +178,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 19,
     mapId: "map.viking",
     budget: 4000,
-    playerUnits: { units: ["secret.infernal_whip"] },
+    playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // Two spears side by side on the inner ice, 11 m apart with open ice between (card Survey). Each pole is a single
       // file of ten Headbutters running along x toward the player, 1.3 m apart (x 7..18.7, z -5.5 and 5.5; thumb).

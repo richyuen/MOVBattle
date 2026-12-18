@@ -105,7 +105,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Laughing Knights",
     tabsLevel: 21,
     mapId: "map.medieval_1",
-    budget: 2800,
+    budget: 3700, // was 2800: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { units: ["secret.ball_n_chain","secret.bank_robbers","secret.gatling_gun"] },
     enemy: [
       // One column on the land bridge (x -5..5, axis z 1) beside the ruins: the Jester diamond at the player end,
@@ -159,7 +159,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Spooky Army",
     tabsLevel: 34,
     mapId: "map.spooky_2",
-    budget: 7200,
+    budget: 10900, // was 7200: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { units: ["secret.ball_n_chain","secret.bank_robbers","secret.gatling_gun"] },
     enemy: [
       // Six Candleheads stand in the middle, just past the grated court (card Survey; ref).

@@ -114,7 +114,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Basic Formation",
     tabsLevel: 13,
     mapId: "map.ancient_1",
-    budget: 2100,
+    budget: 2350, // was 2100: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["medieval"] },
     enemy: [
       // 598 (blocker b1; basic_formation.png: two groups of eight, one on each path, the building block between them;
@@ -145,7 +145,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Ice Archers Only, Almost",
     tabsLevel: 17,
     mapId: "map.viking",
-    budget: 3500,
+    budget: 4050, // was 3500: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["ancient"] },
     enemy: [
       // 597 (blocker b2; ice_archers_only_almost.thumb.png: two trios of Brawlers apart, front-left and front-centre)

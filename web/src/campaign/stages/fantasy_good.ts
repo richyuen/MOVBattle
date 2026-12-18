@@ -9,7 +9,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 11,
     mapId: "map.tribal_1",
     budget: 5800,
-    playerUnits: { units: ["secret.solar_architect"] },
+    playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // The infantry side: three Protectors in a short guard line before the two Chieftains, the eight Spear
       // Throwers in the back rank (card Survey "three Protectors guarding two Chieftains with eight Spear Throwers in the back").
@@ -38,7 +38,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 15,
     mapId: "map.medieval_1",
     budget: 4500,
-    playerUnits: { units: ["secret.solar_architect"] },
+    playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // Four Kings in a rectangle, two by two (card Survey).
       ["medieval.king", 20, -2.5],
@@ -63,7 +63,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 19,
     mapId: "map.viking",
     budget: 6000,
-    playerUnits: { units: ["secret.solar_architect"] },
+    playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // 31 Berserkers in a loose ring (radius ~9 round (16,0), jittered 1.5-2.5 m apart) on the open inner ice,
       // well clear of the east pines (card Survey; thumb).
@@ -113,7 +113,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 24,
     mapId: "map.renaissance",
     budget: 7000,
-    playerUnits: { units: ["secret.solar_architect"] },
+    playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // Four Jousters on the same circle, one either side of each Tank (30 deg round from it, 6.2 m off), turned in
       // toward the middle (card Survey "two on either side of each tank").
@@ -133,7 +133,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 28,
     mapId: "map.spooky_2",
     budget: 7200,
-    playerUnits: { units: ["secret.solar_architect"] },
+    playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // One Reaper on either side of the player: each at the court foot of a timber stair-bridge (x 0, decks over
       // |z| 6.5..17.5), two Candleheads either side of him along the court edge, all turned in toward the player
@@ -171,7 +171,7 @@ export const STAGES: TabsStageDef[] = [
     tabsLevel: 32,
     mapId: "map.legacy",
     budget: 10000,
-    playerUnits: { units: ["secret.solar_architect"] },
+    playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // A circle of radius 8.5 round (13.5, 0): twelve Pikes in four groups of three, one group guarding each
       // quarter (arcs centred at 45/135/225/315 deg, 12 deg apart) (card Survey; thumb: Pikes on both sides of a tank).

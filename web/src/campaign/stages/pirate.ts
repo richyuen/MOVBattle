@@ -69,7 +69,7 @@ export const STAGES: TabsStageDef[] = [
     title: "A Small Tribe",
     tabsLevel: 11,
     mapId: "map.tribal_1",
-    budget: 2900,
+    budget: 6800, // was 2900: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["pirate"] },
     enemy: [
       ["tribal.protector", 17.6, 0.2],
@@ -91,7 +91,7 @@ export const STAGES: TabsStageDef[] = [
     title: "You Won't Make Us Walk the Plank",
     tabsLevel: 15,
     mapId: "map.medieval_1",
-    budget: 3100,
+    budget: 3450, // was 3100: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["pirate"] },
     enemy: [
       ["medieval.healer", 22.4, -0.4],

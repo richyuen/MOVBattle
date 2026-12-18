@@ -6,17 +6,13 @@ Margins below come from spend-matched fights against the eight reference units (
 
 ## Campaign
 
-1. **Stage winnability is unproven for 33 of 70 stages.** Nothing ever checked that a player can win each stage in our simulation. `stage-difficulty.mjs` fights each stage with single-type armies bought with the stage's budget (the eight references, or the stage's allowed units). They win 37 stages, and none was lost to the rebalance (34 before, 37 after). Of the 33 unproven stages:
-   - **10 are locked to one unit and lose badly (−0.58 to −1.00).** All of Fantasy Good allows only `secret.solar_architect` and all of Fantasy Evil only `secret.infernal_whip`. These are the likeliest to be truly unwinnable. The fix is a wider allowed unit list or a bigger budget.
-   - **4 are close:** `pirate.you_won_t_make_us_walk_the_plank` (−0.08), `wild_west.spooky_army` (−0.10), `wild_west.lone_ranger_and_his_friends` (−0.26), `wild_west.shogun_s_samurai` (−0.29).
-   - **19 are clearly lost with what was tried.** Most allow every unit, and only the eight references were tried.
-   - **Proposed next step:** a winnability search on the 33 stages. It would try every allowed unit type, two-type mixes of the best ones (for example a front line plus a ranged back line), and a few formations.
-2. **`pirate.x_marks_the_spot` budget.** Its enemy is 22 Flintlocks, and the weak-unit pass roughly doubled the Flintlock's health. Winning army types dropped from 6 of 8 to 2 of 8, though the stage is still winnable. Raising its budget from 1700 to about 2200 would restore it. Not decided.
+1. **Stage winnability: done (2026-12-17).** On the user's rule (2026-12-16), every stage gives at least 10% over what the best army found needs to barely win, and budgets only go up. `stage-budget.mjs` fights every allowed type alone, the four best paired and the best placed from the back, at the budget less 10% and then up a ladder of budgets, and takes a step as won when the best army's mean over repeat seeds is above 0 (3 seeds; 6 for the stages that failed the recheck). Fantasy Good and Evil now allow their faction plus every secret unit, and all 12 of their stages win as they are. 59 of 70 stages, `pirate.x_marks_the_spot` among them, needed no change. 11 were raised (each with a `// was` comment in its stage file): `dynasty.viking_army` 6000→6600, `introduction.basic_formation` 2100→2350, `introduction.ice_archers_only_almost` 3500→4050, `pirate.you_won_t_make_us_walk_the_plank` 3100→3450, `pirate.a_small_tribe` 2900→6800, `renaissance.renaissance_vs_farmer_1` 500→750, `renaissance.renaissance_vs_dynasty_3` 3650→6700, `spooky.breakout` 4500→5750, `spooky.plunder` 8000→8800, `wild_west.laughing_knights` 2800→3700, `wild_west.spooky_army` 7200→10900. Results in `output/balance/budget30/` and `budget31/`.
+2. **`pirate.x_marks_the_spot` budget:** settled by item 1; 25 Bards win at 1545 (its 1700 less 10%), so it keeps 1700.
 
 ## Units
 
-3. **Kit work for 9 units** that health and damage changes alone can't make break even: Bomb on a Stick, Mad Mechanic, Ullr, Chu Ko Nu, Barrel Roller, Swordcaster, Ice Mage, Hwacha, Halfling.
-4. **Supports, auras and summoners** need their own measure, because the scoring only counts fighting strength: Cheerleader, Healer, Banner Bearer, Flag Bearer, Present Elf, Clams, Scarecrow.
+3. **Kit work for 9 units: done (2026-12-17, 04829e22).** Bomb on a Stick, Mad Mechanic, Ullr, Chu Ko Nu, Barrel Roller, Swordcaster, Ice Mage, Hwacha and Halfling had their kits fixed and were fitted to 0; a 3-seed rescore puts all nine within ±0.04.
+4. **Supports, auras and summoners: priced (2026-12-16, 8bf74912)** by `support-score.mjs` and `support-price.mjs`, added to an army; the Cheerleader heals six times slower. Units: Cheerleader, Healer, Banner Bearer, Flag Bearer, Present Elf, Clams, Scarecrow.
 5. **Dark Puppetmaster.** Slower summoning in exchange for a sturdier body was offered. Not decided.
 6. **Loose ends:**
    - The Super Peasant dropped from +0.21 to +0.06 solo after giant poise; the cause is unexplained.

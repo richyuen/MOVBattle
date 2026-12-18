@@ -142,7 +142,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Renaissance vs Farmer 1",
     tabsLevel: 19,
     mapId: "map.farmer_1",
-    budget: 500,
+    budget: 750, // was 500: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["renaissance"] },
     enemy: [
       ["farmer.halfling", 8.6, -5.4],
@@ -199,7 +199,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Renaissance vs Dynasty 3",
     tabsLevel: 33,
     mapId: "map.dynasty",
-    budget: 3650,
+    budget: 6700, // was 3650: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["renaissance"] },
     enemy: [
       ["dynasty.samurai", 29.6, -16.7],

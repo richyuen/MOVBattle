@@ -163,7 +163,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Breakout",
     tabsLevel: 20,
     mapId: "map.viking",
-    budget: 4500,
+    budget: 5750, // was 4500: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["spooky"] },
     enemy: [
       // Eighteen individual sentries surround an empty 48 x 38 m ice oval.
@@ -197,7 +197,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Plunder",
     tabsLevel: 24,
     mapId: "map.pirate",
-    budget: 8000,
+    budget: 8800, // was 8000: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["spooky"] },
     enemy: [
       // Plunder Survey: the Captains follow the Queen down the main entrance.
