@@ -655,6 +655,52 @@
         height: 26px;
       }
     }
+    /* The wood skin (body.skin-wood, on unless ?ui=plain): the same interface in the workshop's materials. Shapes and layout are untouched;
+       the dark glass panels become maple and walnut planks with a brass line and cream lettering, to sit with the toy sets behind them. */
+    body.skin-wood {
+      --brass: #f1cf8a; --cream: #fff3d6; --walnut: #3b2212;
+      --grain: repeating-linear-gradient(91deg, rgba(70,36,12,0.16) 0 1px, transparent 1px 7px, rgba(255,224,170,0.07) 7px 8px, transparent 8px 19px);
+      --plank: var(--grain), linear-gradient(180deg, #cf9152, #ad6e37 58%, #915829);
+      --plank-dark: var(--grain), linear-gradient(180deg, #5a361b, #40260f);
+    }
+    body.skin-wood #hud, body.skin-wood .budget-label, body.skin-wood #unitPanel { color: var(--cream); text-shadow: 0 1px 2px rgba(48,22,4,0.95); }
+    body.skin-wood .btn { border-color: var(--brass); color: var(--cream); }
+    body.skin-wood .btn:hover { border-color: #fff0c8; }
+    body.skin-wood .btn.active { border-color: #ffe27a; color: #fff6c4; }
+    body.skin-wood .btn-start, body.skin-wood #btnStopBattle { background: var(--plank); box-shadow: inset 0 -3px 0 rgba(60,30,8,0.35), 0 3px 8px rgba(30,14,2,0.35); }
+    body.skin-wood .btn-start:hover { filter: brightness(1.08); }
+    /* Clear and the corner tabs keep their slanted end, which is drawn as a background image: only the colour under it changes */
+    body.skin-wood .btn-clear, body.skin-wood .btn-corner { background-color: #a66a35; --slant: var(--brass); }
+    body.skin-wood .btn-clear:hover, body.skin-wood .btn-corner:hover { background-color: #b87a42; --slant: #fff0c8; }
+    body.skin-wood .btn-corner.active { --slant: #ffe27a; }
+    body.skin-wood #mapName:hover { color: #ffe9a8; }
+    body.skin-wood .budget-label::before { background: rgba(92,54,24,0.5); border-color: var(--brass); }
+    body.skin-wood .budget-label > span { background: var(--plank); border-color: var(--brass); }
+    body.skin-wood #factionLabel::before { background: var(--plank); border-color: var(--brass); opacity: 0.94; }
+    body.skin-wood .faction-tab { background: #8a5226; border-color: rgba(241,207,138,0.75); color: #ffe6b4; }
+    body.skin-wood .faction-tab:hover { background: #a2642f; color: #fff; }
+    body.skin-wood .faction-tab.active { background: #f0c684; border-color: #fff0c8; color: var(--walnut); }
+    body.skin-wood .faction-tab.active svg { filter: none; }
+    body.skin-wood .unit-btn { color: var(--cream); }
+    body.skin-wood .unit-btn svg { stroke: var(--cream); }
+    body.skin-wood .unit-btn svg path.solid { fill: var(--cream); }
+    body.skin-wood .unit-btn.selected { border-bottom-color: var(--brass); background: rgba(60,30,8,0.28); border-radius: 6px 6px 0 0; }
+    body.skin-wood .result-band { background: var(--plank-dark); color: var(--cream); box-shadow: inset 0 0 0 2px rgba(241,207,138,0.55); }
+    body.skin-wood .result-actions .btn:hover { color: #ffe27a; }
+    body.skin-wood #mapOverlay, body.skin-wood #campaignOverlay { background: var(--grain), #2c1a0c; }
+    body.skin-wood .map-picker-item { background: #4b2d15; border-color: rgba(241,207,138,0.45); color: #ffe9c0; }
+    body.skin-wood .map-picker-thumb { background: #3a2210; opacity: 0.94; }
+    body.skin-wood .map-picker-label { border-top-color: rgba(241,207,138,0.3); }
+    body.skin-wood .map-picker-item:hover { color: #fff; border-color: var(--brass); }
+    body.skin-wood .map-picker-item.active { border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass); }
+    body.skin-wood .map-picker-item.active .map-picker-label { background: var(--brass); color: var(--walnut); }
+    body.skin-wood .campaign-map-land path { fill: #6a4222; stroke: #a8703a; }
+    body.skin-wood .campaign-map-land path.campaign-map-hill { fill: #7c5029; }
+    body.skin-wood .campaign-map-route path { stroke: rgba(241,207,138,0.55); }
+    body.skin-wood .campaign-item { background: #4b2d15; border-color: var(--brass); color: var(--cream); }
+    body.skin-wood .campaign-item.active { background: var(--brass); color: var(--walnut); box-shadow: 0 0 0 5px rgba(241,207,138,0.22); }
+    body.skin-wood .campaign-card { background: rgba(58,34,16,0.92); border-left-color: var(--brass); color: var(--cream); }
+    body.skin-wood .touch-camera-btn { background: rgba(120,72,32,0.8); border-color: rgba(241,207,138,0.6); }
   </style>
 </head>
 <body>

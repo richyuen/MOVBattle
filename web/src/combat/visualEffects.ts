@@ -2196,8 +2196,9 @@ export class VisualEffects {
 
   // ══════════════════ HIT DEBRIS ══════════════════
   /**
-   * A few dark-red faceted chunks of mixed shape and size knocked loose by a hit: they tumble out, drop, and then lie
-   * where they land for the rest of the battle, squashed flat on the grass, so the melee floor collects them.
+   * A few wood chips of mixed shape and size knocked loose by a hit, as a chisel throws them off a turned figure (the men are wooden toys:
+   * these were dark red lumps): a long shaving, a splinter and a flat chip, in pale maple and oak. They tumble out, drop, and then lie
+   * where they land for the rest of the battle, flat on the ground, so the melee floor collects them like a workshop's.
    * Lit and matte, so nothing glows. The oldest landed chunks are cleared past LITTER_CAP.
    */
   spawnHitDebris(position: Vector3, intensity = 1): void {
@@ -2210,10 +2211,8 @@ export class VisualEffects {
     const chunks: { mesh: Mesh; size: number; velocity: Vector3; spin: Vector3; landed: boolean }[] = [];
     const count = Math.max(2, Math.round(3 * intensity));
     for (let i = 0; i < count; i++) {
-      // Wedge, gem or slab: no two chunks of a hit share a shape
-      const mesh = i % 3 === 2
-        ? MeshBuilder.CreateBox("hitChunk", { width: 1, height: 0.45, depth: 0.7 }, this._scene)
-        : MeshBuilder.CreatePolyhedron("hitChunk", { type: i % 3, size: 0.5 }, this._scene);
+      // Shaving, splinter or chip: no two chunks of a hit share a shape (one geometry each, as before, so the battle's random numbers stand)
+      const mesh = MeshBuilder.CreateBox("hitChunk", i % 3 === 0 ? { width: 1.5, height: 0.16, depth: 0.5 } : i % 3 === 1 ? { width: 1.7, height: 0.2, depth: 0.22 } : { width: 0.9, height: 0.24, depth: 0.7 }, this._scene);
       mesh.material = mats[i % 2];
       mesh.parent = root;
       mesh.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
@@ -2636,12 +2635,12 @@ export class VisualEffects {
   private static readonly LITTER_CAP = 240;
   private _debrisMatPair?: PBRMetallicRoughnessMaterial[];
 
-  /** The two dark blood reds every debris chunk shares, made once */
+  /** The two woods every chip shares, pale maple and oak, made once */
   private _debrisMats(): PBRMetallicRoughnessMaterial[] {
     if (!this._debrisMatPair) {
       this._debrisMatPair = [
-        getMaterialFactory().createUnique("stone", new Color3(0.55, 0.07, 0.06)),
-        getMaterialFactory().createUnique("stone", new Color3(0.38, 0.04, 0.04)),
+        getMaterialFactory().createUnique("wood", new Color3(0.96, 0.74, 0.42)),
+        getMaterialFactory().createUnique("wood", new Color3(0.66, 0.4, 0.17)),
       ];
     }
     return this._debrisMatPair;

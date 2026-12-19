@@ -11,6 +11,10 @@ import { SceneMirrorSink, SceneMirrorSource } from "./mirror/sceneMirror";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
+import { polishOn } from "./render/polish";
+import { addMiniature, setMiniatureOn } from "./render/miniature";
+import { TeamBases } from "./render/teamBases";
+import { Ambient, setAmbientClock } from "./render/ambient";
 
 import { GameStateMachine, GameState } from "./core/gameState";
 import { BudgetSystem } from "./core/budgetSystem";
@@ -262,6 +266,8 @@ const defaultCameraRadiusLimit = camCtrl.camera.upperRadiusLimit;
 // Panning stops at the island's rim: every map stands on the same island
 camCtrl.setGroundBounds(clampToIsland);
 bodyEl.classList.toggle("touch-device", camCtrl.isTouchDevice);
+// The interface in the workshop's wood and brass (index.html, body.skin-wood); ?ui=plain is the dark glass it was
+bodyEl.classList.toggle("skin-wood", new URLSearchParams(location.search).get("ui") !== "plain");
 // Touch has no Space or Tab: a Stop tab stands at the top of the screen during the fight
 document.getElementById("btnStopBattle")?.addEventListener("click", () => stopBattle());
 // The tray's height changes with the width (tabs and the grid wrap): the budget badge and the touch camera buttons sit above it, never over it
@@ -400,6 +406,8 @@ ssao.totalStrength = 0.8;
 ssao.samples = 16;
 ssao.maxZ = 100;
 scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline("ssao", camCtrl.camera);
+// The miniature blur goes last, over the finished picture (render/miniature.ts)
+if (polishOn("miniature")) addMiniature(camCtrl.camera);
 
 // Glow layer — FxPreset units with emissive glow
 const glowLayer = new GlowLayer("glow", scene, {
@@ -482,6 +490,23 @@ sfx.massOf = (id) => getUnit(id)?.mass ?? 1;
 projectileSystem.onLaunch = (shape, origin) => sfx.launch(shape, origin);
 // Optional health bars (ui/healthBars.ts): a player setting, built and shown from the render loop only
 const healthBars = new HealthBars(scene);
+// A soft team-coloured disc under each man in a pulled-back view (render/teamBases.ts), from the render loop only
+const teamBases = polishOn("bases") ? new TeamBases(scene, camCtrl.camera) : null;
+const NO_UNITS: readonly RuntimeUnit[] = [];
+// Dust in the lamp light and the sway of the light on the water (render/ambient.ts)
+const ambient = polishOn("motes") || polishOn("shimmer") ? new Ambient(scene, camCtrl.camera, { motes: polishOn("motes"), shimmer: polishOn("shimmer") }) : null;
+/**
+ * Before each drawn frame, wherever it is drawn from (the loop, advanceTime, a capture's renderWhenReady). A capture shot (the capture scripts
+ * and the gallery put capture-mode on the body) is of the set and the men: the bases, the dust and the edge blur, which serve the eye in
+ * play, stay out of it, so thumbnails and the judges' sheets are sharp from edge to edge.
+ */
+function syncPolish(): void {
+  const shot = bodyEl.classList.contains("capture-mode");
+  teamBases?.sync(shot ? NO_UNITS : placedUnits);
+  setAmbientClock(worldTimeSeconds);
+  ambient?.sync(!shot);
+  setMiniatureOn(!shot);
+}
 projectileSystem.visualEffects = visualEffects;
 projectileSystem.impactPresentation = impactPresentation;
 const unitFactory = new UnitFactory(scene);
@@ -2359,7 +2384,7 @@ function advanceSimulationTime(ms: number): void {
   const setup = (window as any).__setupScale as number | undefined;
   if (setup && engine.getHardwareScalingLevel() !== setup) engine.setHardwareScalingLevel(setup);
   // Headless there is no one to show it to: a frame here was 40% of a headless battle's time (drawing between steps leaves the battle as it is)
-  if (!headless) scene.render();
+  if (!headless) { syncPolish(); scene.render(); }
 }
 
 function findScenarioRootRuntime(unitId: string): RuntimeUnit | null {
@@ -4494,6 +4519,7 @@ const gameApi = {
     let renders = 0;
     let ready = false;
     for (let i = 0; i < 40; i++) {
+      syncPolish();
       scene.render();
       renders++;
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -4626,12 +4652,42 @@ let battleHoldAt = Infinity;
 const loopStats = { frames: 0, steps: 0, dropped: 0, simMs: 0, restMs: 0, ticks: 0 };
 (gameApi as Record<string, unknown>).loopStats = (clear = false) => { const out = { ...loopStats }; if (clear) loopStats.frames = loopStats.steps = loopStats.dropped = loopStats.simMs = loopStats.restMs = loopStats.ticks = 0; return out; };
 
+// The finale (render/polish.ts), in the live loop only: when the battle is decided the last man's fall plays out in slow motion, FINALE.slow of
+// its speed for .hold s and back to full by .ease s, and confetti goes up over as many as .cheers of the winners still standing. It only
+// draws: the result is in before it starts, and the confetti is its own effects list on its own random numbers.
+const FINALE = { slow: 0.22, hold: 0.9, ease: 1.9, cheers: 8 };
+let finaleClock = -1;
+let finaleEffects: VisualEffects | null = null;
+const finaleRandom = seededRandom(0xf17a1e);
+/** The share of a frame's time the settling fallen are given, and the confetti's upkeep */
+function finaleStep(dt: number): number {
+  if (stateMachine.currentState !== GameState.Result) {
+    if (finaleEffects) { finaleEffects.dispose(); finaleEffects = null; }
+    finaleClock = -1;
+    return 1;
+  }
+  if (!polishOn("finale") || mirrorRole || galleryCaptureSession) return 1;
+  if (finaleClock < 0) {
+    finaleClock = 0;
+    const a = simulation.getLivingCount(0), b = simulation.getLivingCount(1);
+    const winners = a === b ? [] : simulation.units.filter((u) => !u.isDead && !u.hasLeft && !u.linkedParent && u.team === (a > b ? 0 : 1));
+    const every = Math.max(1, Math.ceil(winners.length / FINALE.cheers));
+    const fx = finaleEffects = new VisualEffects(scene);
+    withOwnRandom(() => winners.forEach((u, i) => { if (i % every === 0) fx.spawnConfetti(u.position.clone()); }), finaleRandom);
+  }
+  finaleClock += dt;
+  if (finaleEffects) { const fx = finaleEffects; withOwnRandom(() => fx.update(dt), finaleRandom); }
+  const back = Math.min(1, Math.max(0, (finaleClock - FINALE.hold) / (FINALE.ease - FINALE.hold)));
+  return FINALE.slow + (1 - FINALE.slow) * back * back * (3 - 2 * back);
+}
+
 if (mirrorRole === "worker") runWorkerLoop();
 else engine.runRenderLoop(() => {
-  const dt = engine.getDeltaTime() / 1000;
+  const real = engine.getDeltaTime() / 1000;
+  const dt = real * finaleStep(real);
   const fixed = !stepByFrame && stateMachine.currentState === GameState.Simulation;
   if (!fixed) { worldTimeSeconds += dt; stepDebt = 0; }
-  camCtrl.update(dt);
+  camCtrl.update(real);
   sfx.beginFrame();
   sfx.live = true;
   try {
@@ -4651,6 +4707,7 @@ else engine.runRenderLoop(() => {
   }
   if (stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result) sfx.pollBattle(simulation);
   healthBars.sync(simulation.units);
+  syncPolish();
   scene.render();
 });
 

@@ -5,10 +5,12 @@
 // Rules the parts keep (map/redesign/kit.ts): nothing here moves the layout, no Math.random (the battle draws from it; use `hash`), only the
 // ground is pickable, and no saturated red or blue anywhere (those are the teams' enamel).
 import {
-  Color3, DynamicTexture, StandardMaterial, Matrix, Mesh, MeshBuilder, PBRMetallicRoughnessMaterial, Texture, Vector3, VertexBuffer, VertexData,
+  Color3, DynamicTexture, StandardMaterial, Matrix, Mesh, MeshBuilder, PBRMetallicRoughnessMaterial, RawCubeTexture, SphericalPolynomial, Texture, Vector3, VertexBuffer, VertexData,
   type Scene, type ShadowGenerator,
 } from "@babylonjs/core";
 import { Profile, ballGeo, facing, grained, turn, type Geo, type Pt } from "../../../units/redesign/wood/shop";
+import { polishOn } from "../../../render/polish";
+import { rippleTexture, SHIMMER } from "../../../render/ambient";
 
 export { Profile, ballGeo, turn, type Geo, type Pt };
 
@@ -60,6 +62,8 @@ export class SetShop {
     mat.baseColor = color;
     mat.roughness = Math.min(0.42, (opts.rough ?? 0.6) * GLOSS);
     mat.metallic = opts.metal ?? 0;
+    // The room shows in lacquer, not in felt (studioCube): a matt recipe mirrors little of it, or the wall's pale colour lay over every lawn
+    (mat as unknown as { _environmentIntensity: number })._environmentIntensity = Math.min(1, Math.max(0.12, 1.6 - 2 * (opts.rough ?? 0.6))); // PBRMaterial's environmentIntensity, which this simpler class keeps to itself
     // A little self-light, as the unit enamels have, so shade stays the paint's own hue under the lamp and not mud
     mat.emissiveColor = color.scale(opts.glow ?? 0.06);
     if (opts.texture) mat.baseTexture = opts.texture;
@@ -465,10 +469,26 @@ export function archBlock(shop: SetShop, paint: Paint, x: number, y: number, z: 
 
 // ---- water ---------------------------------------------------------------------------------------------------------
 
+/**
+ * How much of the lights' own glint the resin shows. At 1 the sky fill's glint on a sheet this smooth (a hemispheric light glints as a lamp
+ * straight overhead would) was a white sun under the bloom from the placement view; the room's reflection (studioCube) is the water's shine.
+ */
+const RESIN_GLINT = 0.06;
+
 /** Poured resin: a glossy, slightly see-through sheet over a painted bed. `outline` (x, z) at height y. */
 export function resin(shop: SetShop, outline: Pt[], y: number, tone: Color3, bedDepth = 0.6): void {
   const top = shop.paint(`resin${shop.scene.materials.length}`, tone, { rough: 0.06, glow: 0.12, alpha: 0.82 });
   top.mat.metallic = 0.05;
+  // a sheet this smooth mirrors the lamp whole, and the bloom made a white sun of it: the water takes a share of the room's shine
+  (top.mat as unknown as { _environmentIntensity: number })._environmentIntensity = 0.38;
+  (top.mat as unknown as { _specularIntensity: number })._specularIntensity = RESIN_GLINT;
+  // low swells on the surface, so the lamp's reflection breaks up and (render/ambient.ts) sways: flat, the sheet mirrored nothing but one tone
+  if (polishOn("shimmer")) {
+    const swell = (shop.scene.getTextureByName(`${shop.prefix}_ripple`) as Texture | null) ?? rippleTexture(shop.scene, `${shop.prefix}_ripple`);
+    swell.level = SHIMMER.level;
+    top.mat.normalTexture = swell;
+    top.tile = SHIMMER.tile;
+  }
   const bed = shop.paint(`resinBed${shop.scene.materials.length}`, tone.scale(0.55), { rough: 0.8, glow: 0.05 });
   shop.put(bed, cap(outline, y - bedDepth));
   shop.put(top, cap(outline, y));
@@ -502,6 +522,9 @@ export interface RoomLook {
   haze: number;
 }
 
+/** How strongly the room shows in the lacquer (studioCube) */
+const ROOM_SHINE = 1.6;
+
 export const WORKSHOP_DAY: RoomLook = {
   wallTop: rgb(0.45, 0.72, 0.95),
   wallLow: rgb(0.82, 0.93, 1),
@@ -510,8 +533,50 @@ export const WORKSHOP_DAY: RoomLook = {
   fill: rgb(0.9, 0.97, 1.1),
   fillGround: rgb(0.5, 0.42, 0.34),
   fillPower: 0.6,
-  haze: 3,
+  // 7, as the later maps set it for themselves: at 3 the trees round a set, 60 m from the battle's low camera, were mixed an eighth toward the
+  // pale wall, which in the light before the grade is enough to halve their colour (measured on Tribal Hills: saturation 0.73 to 0.42)
+  haze: 7,
 };
+
+/**
+ * The room as the lacquer mirrors it: a small cube of the wall's colours from floor to ceiling with the work lamp as a wide soft box where the
+ * key light stands and a tall window opposite it. Without it a glossy paint had nothing to reflect and read as matt plastic. It lights nothing:
+ * its diffuse part is left empty, so the lamp and the fill still set every colour and only the shine is new.
+ */
+export function studioCube(scene: Scene, look: RoomLook): RawCubeTexture {
+  const N = 64;
+  const sun = scene.getLightByName("dir") as import("@babylonjs/core").DirectionalLight | null;
+  const lamp = (sun ? sun.direction.scale(-1) : new Vector3(0.5, 0.7, 0.5)).normalize();
+  const window = new Vector3(-lamp.x, 0.25, -lamp.z).normalize();
+  // GL cube faces, +x -x +y -y +z -z, each texel's direction from its (s, t)
+  const dirs: ((s: number, t: number) => [number, number, number])[] = [
+    (s, t) => [1, -t, -s], (s, t) => [-1, -t, s], (s, t) => [s, 1, t], (s, t) => [s, -1, -t], (s, t) => [s, -t, 1], (s, t) => [-s, -t, -1],
+  ];
+  const smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const dim = 0.22; // the walls are far dimmer than the lamp: a byte cube has no headroom, so the room is drawn down and the lamp fills the range
+  const faces = dirs.map((dir) => {
+    const data = new Uint8Array(N * N * 4);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const d = dir(((x + 0.5) / N) * 2 - 1, ((y + 0.5) / N) * 2 - 1);
+      const l = Math.hypot(d[0], d[1], d[2]), dx = d[0] / l, dy = d[1] / l, dz = d[2] / l;
+      const wall = Color3.Lerp(look.wallLow, look.wallTop, smooth(0, 0.8, dy));
+      const c = Color3.Lerp(look.fillGround.scale(0.6), wall, smooth(-0.25, 0.05, dy)).scale(dim);
+      const key = smooth(0.86, 0.97, dx * lamp.x + dy * lamp.y + dz * lamp.z) * Math.min(1.6, look.lampPower);
+      const pane = smooth(0.9, 0.96, dx * window.x + dy * window.y + dz * window.z) * 0.45;
+      const o = (y * N + x) * 4;
+      data[o] = Math.min(255, 255 * (c.r + look.lamp.r * key + wall.r * pane));
+      data[o + 1] = Math.min(255, 255 * (c.g + look.lamp.g * key + wall.g * pane));
+      data[o + 2] = Math.min(255, 255 * (c.b + look.lamp.b * key + wall.b * pane));
+      data[o + 3] = 255;
+    }
+    return data;
+  });
+  const cube = new RawCubeTexture(scene, faces, N, 5 /* RGBA */, 0 /* unsigned byte */, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+  cube.name = "studioCube";
+  cube.gammaSpace = true;
+  cube.sphericalPolynomial = new SphericalPolynomial();
+  return cube;
+}
 
 /**
  * Puts the set in the workshop: a soft wall all round in place of the sky (the old sky dome is hidden), fog of the wall's colour, the lamp's
@@ -553,12 +618,16 @@ export function room(shop: SetShop, look: RoomLook): () => void {
   const d = dir ? { i: dir.intensity, d: dir.diffuse.clone() } : null;
   if (hemi) { hemi.intensity = look.fillPower; hemi.diffuse = look.fill.clone(); hemi.groundColor = look.fillGround.clone(); }
   if (dir) { dir.intensity = look.lampPower; dir.diffuse = look.lamp.clone(); }
+  const priorEnv = scene.environmentTexture, priorShine = scene.environmentIntensity;
+  const env = polishOn("reflections") ? studioCube(scene, look) : null;
+  if (env) { scene.environmentTexture = env; scene.environmentIntensity = ROOM_SHINE; }
   // after the game's own haze keying (main.ts sets fogStart/fogEnd each frame from the camera), stretch it: a tabletop is close and clear
   const haze = scene.onBeforeRenderObservable.add(() => {
     scene.fogEnd = scene.fogStart + (scene.fogEnd - scene.fogStart) * look.haze;
   });
   return () => {
     scene.onBeforeRenderObservable.remove(haze);
+    if (env) { scene.environmentTexture = priorEnv; scene.environmentIntensity = priorShine; env.dispose(); }
     sky?.setEnabled(skyOn ?? true);
     scene.clearColor.copyFrom(clear);
     scene.fogColor = fog;
@@ -701,6 +770,9 @@ export function paintBackdrop(scene: Scene, name: string, look: BackdropPainting
   return tex;
 }
 
+/** The backdrop's top moulding, painted along the panel's top edge: .height m of maple with a pale bead on top and a shadow line under it */
+const BACKDROP_MOULDING = { height: 1.5, wood: "#d9a05b", bead: "#f3cf93", dark: "#8a5a2b", shadow: "rgba(40,30,20,0.28)" };
+
 /**
  * A painted backdrop: a curved plywood panel standing round the back of the set (the side the cameras look toward, +z), the painting on its
  * inside, bare plies on its back and top edge. Centred on (cx, cz), `radius` out, from angle a0 to a1 (radians, 0 = +x, PI/2 = +z), from y0 to y1.
@@ -717,6 +789,23 @@ export function backdrop(shop: SetShop, paints: HousePaints, painting: DynamicTe
     uv.push(s / seg, 0, s / seg, 1);
     if (s < seg) { const e = s * 2; i.push(e, e + 1, e + 2, e + 2, e + 1, e + 3); }
   }
+  // A maple moulding along the top: from the battle's low camera the panel's top edge crossed the frame as a bare curve between the painted
+  // sky and the room's wall, a seam in the sky. Framed, it is plainly the edge of a painted panel. Painted on (the panel takes no fog and
+  // lights itself, so the wood keeps its colour at this distance; a part of its own would be one more mesh on every map).
+  try {
+    const M = BACKDROP_MOULDING, ctx = painting.getContext() as CanvasRenderingContext2D;
+    const { width: w, height: h } = painting.getSize();
+    const band = Math.max(4, Math.round((h * M.height) / (y1 - y0)));
+    // as bright as the sky it frames: the panel lights itself, and full maple over a night sky was a glowing orange hoop
+    const sky = ctx.getImageData(Math.floor(w / 2), 1, 1, 1).data;
+    const lit = Math.min(1, 0.3 + ((0.2126 * sky[0] + 0.7152 * sky[1] + 0.0722 * sky[2]) / 255) * 1.3);
+    const tone = (hex: string) => `rgb(${[1, 3, 5].map((k) => Math.round(parseInt(hex.slice(k, k + 2), 16) * lit)).join(",")})`;
+    ctx.fillStyle = tone(M.wood); ctx.fillRect(0, 0, w, band);
+    ctx.fillStyle = tone(M.bead); ctx.fillRect(0, Math.round(band * 0.18), w, Math.max(1, Math.round(band * 0.2)));
+    ctx.fillStyle = tone(M.dark); ctx.fillRect(0, band - Math.max(1, Math.round(band * 0.16)), w, Math.max(1, Math.round(band * 0.16)));
+    ctx.fillStyle = M.shadow; ctx.fillRect(0, band, w, Math.max(2, Math.round(band * 0.5)));
+    painting.update();
+  } catch { /* a canvas that cannot be read back (a headless engine's stand-in): the panel goes unframed */ }
   const front = facing({ p, i }, (x, _y, z) => [cx - x, 0, cz - z]);
   const mesh = new Mesh(`${shop.prefix}_backdrop`, shop.scene);
   const d = new VertexData();
