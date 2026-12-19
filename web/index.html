@@ -408,7 +408,7 @@
     .faction-tab.active { color: #fff; border-color: #fff; background: rgba(255,255,255,0.24); }
     #unitGrid {
       padding: 6px 8px;
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-height: 100px; overflow-y: auto;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; max-height: 136px; overflow-y: auto;
       -webkit-overflow-scrolling: touch;
     }
     #unitSearch {
@@ -425,7 +425,7 @@
     #unitSearch::placeholder { color: rgba(255,255,255,0.55); }
     .unit-btn {
       display: flex; flex-direction: column; align-items: center; gap: 3px;
-      width: 66px; padding: 5px 2px 4px;
+      width: 80px; padding: 5px 2px 4px;
       border: none; border-bottom: 2px solid transparent;
       background: none; color: #fff; cursor: pointer; font-size: 9px; text-shadow: inherit;
       transition: opacity 0.15s; opacity: 0.85;
@@ -435,7 +435,11 @@
       stroke-linecap: round; stroke-linejoin: round;
     }
     .unit-btn svg path.solid { fill: #fff; fill-rule: evenodd; }
-    .unit-btn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* The whole name, on two lines when it needs them (every button keeps the two lines' height, so a row's icons stay level) */
+    .unit-btn span {
+      max-width: 100%; min-height: 2.3em; line-height: 1.15; white-space: normal; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
     .unit-btn:hover { opacity: 1; }
     .unit-btn.selected { opacity: 1; border-bottom-color: #fff; }
     .unit-empty { color: rgba(255,255,255,0.7); font-size: 12px; padding: 8px 4px; }
@@ -621,7 +625,7 @@
         gap: 6px; padding: 8px; max-height: 120px;
       }
       .unit-btn {
-        width: 70px; padding: 6px 2px; font-size: 10px;
+        width: 78px; padding: 6px 2px; font-size: 10px;
         min-height: 40px;
       }
 
@@ -673,6 +677,18 @@
     body.skin-wood .btn-clear, body.skin-wood .btn-corner { background-color: #a66a35; --slant: var(--brass); }
     body.skin-wood .btn-clear:hover, body.skin-wood .btn-corner:hover { background-color: #b87a42; --slant: #fff0c8; }
     body.skin-wood .btn-corner.active { --slant: #ffe27a; }
+    body.skin-wood #unitGrid { scrollbar-width: thin; scrollbar-color: var(--brass) rgba(60,30,8,0.3); }
+    /* Clear is a smaller leaf of the same plank as Start, tucked under its left shoulder: the same wood, rim and rounded hang, not a flat
+       slanted tab of another colour beside it */
+    body.skin-wood .btn-start { position: relative; z-index: 1; }
+    body.skin-wood .btn-clear, body.skin-wood .btn-clear:hover {
+      background: var(--plank); clip-path: none;
+      border: 2px solid var(--brass); border-top: none; border-right: none; border-radius: 0 0 0 30px;
+      padding: 8px 30px 12px 20px; margin-right: -22px; min-width: 0; font-size: 14px;
+      box-shadow: inset 0 -3px 0 rgba(60,30,8,0.35), 0 3px 8px rgba(30,14,2,0.35);
+    }
+    body.skin-wood .btn-clear:hover { filter: brightness(1.08); border-color: #fff0c8; }
+    @media (max-width: 600px) { body.skin-wood .btn-clear, body.skin-wood .btn-clear:hover { padding: 7px 22px 10px 10px; margin-right: -16px; font-size: 11px; border-radius: 0 0 0 22px; } }
     body.skin-wood #mapName:hover { color: #ffe9a8; }
     body.skin-wood .budget-label::before { background: rgba(92,54,24,0.5); border-color: var(--brass); }
     body.skin-wood .budget-label > span { background: var(--plank); border-color: var(--brass); }

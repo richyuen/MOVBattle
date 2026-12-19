@@ -1055,7 +1055,7 @@ export class ProceduralAnimator {
     }
     // The next one is in the hand at the windup
     if (this._thrownProp) {
-      this._thrownProp.setEnabled(true);
+      for (const piece of thrownPieces(this._thrownProp)) piece.setEnabled(true);
       this._thrownProp = null;
     }
   }
@@ -1086,12 +1086,16 @@ export class ProceduralAnimator {
   /** What the throwing hand holds now (its prop, not the mitt), or null when it is empty. */
   heldThrowProp(): TransformNode | null {
     // Not the mitt, and not a state glow riding the fist (a lit fuse's spark is tagged with a visual key): the weapon itself
-    return this._body.rightHand.getChildren().find((n): n is TransformNode => !/HandM$/.test(n.name) && !n.metadata?.visualKey && (n as TransformNode).isEnabled()) as TransformNode | undefined ?? null;
+    // A design's own thrown thing (wood/shop.ts Workshop.thrown) before the old look's prop, which the design has hidden
+    const hand = this._body.rightHand.getChildren();
+    const designed = hand.find((n) => n.metadata?.thrown && (n as TransformNode).isEnabled()) as TransformNode | undefined;
+    if (designed) return designed;
+    return hand.find((n): n is TransformNode => !/HandM$/.test(n.name) && !n.metadata?.visualKey && (n as TransformNode).isEnabled()) as TransformNode | undefined ?? null;
   }
 
   /** The held prop has left the hand: it is not drawn there again until the next windup. */
   letGoOfThrow(prop: TransformNode, rearmIn = 0): void {
-    prop.setEnabled(false);
+    for (const piece of thrownPieces(prop)) piece.setEnabled(false);
     this._thrownProp = prop;
     this._rearmIn = rearmIn;
   }
@@ -1103,7 +1107,7 @@ export class ProceduralAnimator {
     this._rearmIn -= dt;
     if (this._rearmIn > 0) return;
     this._rearmIn = 0;
-    this._thrownProp.setEnabled(true);
+    for (const piece of thrownPieces(this._thrownProp)) piece.setEnabled(true);
     this._thrownProp = null;
   }
 
@@ -7783,4 +7787,10 @@ export class ProceduralAnimator {
     b.torso.rotation.x += fold;
     b.neck.rotation.x -= fold * 0.4;
   }
+}
+
+/** A held prop's pieces: a design's thrown thing is one mesh a material, all on the hand (metadata.thrown); anything else is the one node */
+export function thrownPieces(prop: TransformNode): TransformNode[] {
+  if (!prop.metadata?.thrown || !prop.parent) return [prop];
+  return prop.parent.getChildren().filter((n) => n.metadata?.thrown) as TransformNode[];
 }

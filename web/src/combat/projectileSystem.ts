@@ -13,6 +13,8 @@ import { createTrail } from "./particleFactory";
 import { buildFlyingSword, buildFacetedBoulder } from "../units/propBuilder";
 import { CATAPULT_BOULDER } from "../units/vehicleBuilder";
 import { activeDesign } from "../units/redesign/kit";
+import { thrownPieces } from "../units/proceduralAnimation";
+import { withOwnRandom } from "../physics/random";
 import { buildSnake } from "../units/ancientDress";
 import { MISSILE_RADIUS, MISSILE_RUN_ON, shieldBlockOf, type PartHits } from "../physics/hits";
 import type { PartTag } from "../physics/shapes";
@@ -587,7 +589,13 @@ export class ProjectileSystem {
       }
     }
     const palette = this._getTeamProjectilePalette(attackerTeam);
-    const held = options.heldProp ? this._buildHeldMissile(options.heldProp, shape) : null;
+    // A prop a design has hidden (layerMask 0, redesign/kit.ts) and not replaced with a thrown thing of its own (Workshop.thrown) would fly
+    // unseen: the shape's own missile rides on it, built on a random of its own so the battle's numbers stand as they were
+    const prop = options.heldProp;
+    const unseen = !!prop && !prop.metadata?.thrown
+      && (prop instanceof Mesh ? [prop, ...prop.getChildMeshes(false)] : prop.getChildMeshes(false)).every((m) => m.layerMask === 0);
+    const held = prop ? this._buildHeldMissile(prop, shape) : null;
+    if (held && unseen) withOwnRandom(() => { this._buildProjectileMesh(shape, palette, attackerTeam).parent = held.root; });
     const mesh = held?.root ?? this._buildProjectileMesh(shape, palette, attackerTeam);
     mesh.position = launchOrigin.clone();
     mesh.position.y += options.originLift ?? 1.0;
@@ -2245,6 +2253,26 @@ export class ProjectileSystem {
     const root = new TransformNode("proj", this._scene);
     prop.computeWorldMatrix(true);
     const scale = prop.absoluteScaling.clone();
+    if (prop.metadata?.thrown) {
+      // A design's thrown thing: one mesh a material, each built up +Y and set in the hand the same way (wood/shop.ts Workshop.thrown)
+      let low = Infinity, high = -Infinity;
+      for (const piece of thrownPieces(prop)) {
+        if (!(piece instanceof Mesh)) continue;
+        const part = piece.clone(`${piece.name}_thrown`, root);
+        part.setEnabled(true);
+        part.layerMask = 0x0fffffff; // the held one may stand on the layer of pieces joined into a batch, which no camera draws
+        part.position.setAll(0);
+        part.rotationQuaternion = null;
+        part.rotation.set(Math.PI / 2, 0, 0);
+        part.scaling.copyFrom(scale);
+        part.refreshBoundingInfo();
+        const box = part.getBoundingInfo().boundingBox;
+        low = Math.min(low, box.minimum.y); high = Math.max(high, box.maximum.y);
+      }
+      const half = high > low ? Math.max(high, -low) * scale.y : 0.5;
+      if (shape === "spear") this._addStreak(root, half, 1.4);
+      return { root, half };
+    }
     const copy = prop instanceof Mesh ? prop.clone(`${prop.name}_thrown`, root) : prop.clone(`${prop.name}_thrown`, root);
     let half = 0.5;
     if (copy) {

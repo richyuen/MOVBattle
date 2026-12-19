@@ -1632,7 +1632,8 @@ export class UnitFactory {
     for (const mesh of [...body.allMeshes, ...propMeshes]) {
       // (380) a shield root keeps the hold's holeUp (propBuilder scutum): wiping it seated the scutum on his eyes, a head over him
       const holeUp = (mesh.metadata as { holeUp?: number } | null)?.holeUp;
-      mesh.metadata = holeUp === undefined ? { runtimeUnit: unit } : { runtimeUnit: unit, holeUp };
+      const thrown = mesh.metadata?.thrown ? { thrown: true } : {}; // a design's thrown thing keeps its tag (wood/shop.ts Workshop.thrown)
+      mesh.metadata = holeUp === undefined ? { runtimeUnit: unit, ...thrown } : { runtimeUnit: unit, holeUp, ...thrown };
     }
 
     // Register shadow casters

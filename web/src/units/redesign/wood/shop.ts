@@ -1,4 +1,4 @@
-import { Color3, Matrix, Mesh, Vector3, VertexData, type Material, type TransformNode } from "@babylonjs/core";
+import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData, type Material, type TransformNode } from "@babylonjs/core";
 import type { ArtStyle, DesignContext } from "../kit";
 
 // "Turned wood": a carved battle set. Everything is lathe work on pegs and balls, with enamel dipped over bare timber
@@ -216,7 +216,7 @@ export const held = (y: number, z: number, roll = 0): Matrix => Matrix.RotationY
 // ---- workshop ---------------------------------------------------------------------------------------------------
 
 export interface Stain { mat: Material; grain: number }
-export interface Bucket { joint: TransformNode; mat: Material; p: number[]; n: number[]; i: number[]; c: number[] }
+export interface Bucket { joint: TransformNode; mat: Material; p: number[]; n: number[]; i: number[]; c: number[]; thrown?: Matrix }
 
 /** Collects parts by joint and material and hands each group over as one mesh */
 export class Workshop {
@@ -255,11 +255,24 @@ export class Workshop {
     this.flame = { mat: ctx.mat("wood", c(1, 0.62, 0.16), { roughness: 0.3, emissive: c(1, 0.5, 0.1) }), grain: 0 };
   }
 
+  private _thrown: { hand: TransformNode; grip: Matrix } | null = null;
+  /**
+   * What he throws. The parts `build` puts on `hand` are kept as meshes of their own (tagged metadata.thrown), built up +Y in the thing's own
+   * space and set in the hand by `grip`: at the let-go they are hidden and a copy of them flies as the missile, its +Y along the flight
+   * (ProjectileSystem._buildHeldMissile), and they are back in the fist at the next windup. Without this the missile was a copy of the old
+   * look's prop, which a design hides: nothing flew but the white streak, and the design's spear never left the hand.
+   */
+  thrown(hand: TransformNode, grip: Matrix, build: () => void): void {
+    this._thrown = { hand, grip };
+    try { build(); } finally { this._thrown = null; }
+  }
+
   put(joint: TransformNode, s: Stain, g: Geo, m?: Matrix): void {
     if (s.grain) grained(g, s.grain);
-    const key = `${joint.uniqueId}:${s.mat.uniqueId}`;
+    const thrown = this._thrown && this._thrown.hand === joint ? this._thrown.grip : undefined;
+    const key = `${joint.uniqueId}:${s.mat.uniqueId}${thrown ? ":thrown" : ""}`;
     let b = this.buckets.get(key);
-    if (!b) this.buckets.set(key, (b = { joint, mat: s.mat, p: [], n: [], i: [], c: [] }));
+    if (!b) this.buckets.set(key, (b = { joint, mat: s.mat, p: [], n: [], i: [], c: [], thrown }));
     const base = b.p.length / 3, p: number[] = [], n: number[] = [];
     const v = new Vector3();
     for (let q = 0; q < g.p.length; q += 3) {
@@ -321,6 +334,12 @@ export class Workshop {
       d.positions = b.p; d.normals = b.n; d.indices = b.i; d.colors = b.c;
       d.applyToMesh(mesh);
       this.ctx.add(mesh, b.joint, b.mat);
+      if (b.thrown) {
+        const q = new Quaternion();
+        b.thrown.decompose(mesh.scaling, q, mesh.position);
+        mesh.rotationQuaternion = q;
+        mesh.metadata = { ...(mesh.metadata ?? {}), thrown: true };
+      }
       tris += b.i.length / 3;
     }
   }

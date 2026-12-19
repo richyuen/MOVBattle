@@ -94,7 +94,7 @@ function spearThrower(ctx: DesignContext): void {
 
   // the spear in the throwing hand, gripped a little behind its middle
   const L = 1.7 * u, r = 0.038 * u, lean = Matrix.RotationX(0.3).multiply(Matrix.RotationZ(-sides(ctx)[1].sx * 0.35)), grip = Matrix.Translation(0, -L * 0.24, 0).multiply(lean);
-  spear(b.rightHand, grip, L, r);
+  w.thrown(b.rightHand, grip, () => spear(b.rightHand, Matrix.Identity(), L, r));
   w.put(b.rightHand, w.leather, coat(new Profile([[-0.06 * u, r * 1.25], [0.06 * u, r * 1.25]]), k(-0.06 * u), k(0.06 * u), 0.004 * u, 10, 1), lean);
 
   w.finish();
