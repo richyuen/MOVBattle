@@ -10,6 +10,7 @@ import { UnitMirror } from "./mirror/unitMirror";
 import { SceneMirrorSink, SceneMirrorSource } from "./mirror/sceneMirror";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
+import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 
 import { GameStateMachine, GameState } from "./core/gameState";
 import { BudgetSystem } from "./core/budgetSystem";
@@ -176,7 +177,9 @@ let mirrorApply: (() => void) | null = null;
 const headless = new URLSearchParams(location.search).get("headless") === "1";
 const engine = headless
   ? new NullEngine({ renderWidth: 1280, renderHeight: 720, textureSize: 512, deterministicLockstep: false, lockstepMaxSteps: 4 }) as unknown as Engine
-  : new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+  // Drawn at the screen's own pixels, not the page's: on a display scaled to 125 or 150% the page's pixels stretched over the screen's were a soft
+  // picture. Capped (1.5 unless ?dpr= says otherwise), so a 200% screen does not pay for four times the pixels.
+  : new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, limitDeviceRatio: Math.max(1, Number(new URLSearchParams(location.search).get("dpr")) || 1.5) }, true);
 const BASE_SCALE = engine.getHardwareScalingLevel();
 // Each material keeps the list of its own meshes: a change to one is told to those, not looked for among every mesh in the scene (materialDirty.ts)
 const scene = new Scene(engine, { useMaterialMeshMap: true });
@@ -366,7 +369,11 @@ pipeline.bloomThreshold = 0.65;
 pipeline.bloomWeight = 0.15; // slight: at 0.4 every sunlit white, clouds and snow crests first, carried a wide white rim
 pipeline.bloomKernel = 64;
 pipeline.bloomScale = 0.5;
-pipeline.fxaaEnabled = true;
+// Edges are smoothed by four samples a pixel where the browser can (WebGL 2): FXAA smooths by blurring, and took the crispness off every outline and
+// painted line with it (measured on the Tribal Hills overview: a third less edge contrast)
+const multisample = engine.webGLVersion >= 2;
+pipeline.samples = multisample ? 4 : 1;
+pipeline.fxaaEnabled = !multisample;
 
 // Color grading / tone mapping
 pipeline.imageProcessingEnabled = true;
@@ -375,8 +382,13 @@ pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPP
 pipeline.imageProcessing.vignetteEnabled = true;
 pipeline.imageProcessing.vignetteWeight = 1.6; // at 0.3 the corners were no darker than the middle (tabs_screenshot_05 falls off toward every corner)
 pipeline.imageProcessing.vignetteStretch = 0.5;
-pipeline.imageProcessing.exposure = 1.05;
-pipeline.imageProcessing.contrast = 1.1;
+pipeline.imageProcessing.exposure = 1.12;
+pipeline.imageProcessing.contrast = 1.2;
+// ACES rolls colour off toward grey as it compresses the brights: a saturation lift puts the paint's colour back
+const grade = new ColorCurves();
+grade.globalSaturation = 25;
+pipeline.imageProcessing.colorCurves = grade;
+pipeline.imageProcessing.colorCurvesEnabled = true;
 
 // SSAO — soft contact shadows in crevices
 const ssao = new SSAO2RenderingPipeline("ssao", scene, {
@@ -395,6 +407,19 @@ const glowLayer = new GlowLayer("glow", scene, {
   blurKernelSize: 32,
 });
 glowLayer.intensity = 0.6;
+// Only what is truly self-lit glows. Nearly every material carries a faint glow of its own as fill light (paint 0.02-0.15, skin 0.3), and the layer
+// blurred all of it back over the picture: a pale veil across the whole field that greyed the colours and softened every edge. A glow under
+// GLOW_FLOOR is left out, one over GLOW_FULL blooms as before, eased between.
+const GLOW_FLOOR = 0.2, GLOW_FULL = 0.45;
+glowLayer.customEmissiveColorSelector = (_mesh, _subMesh, material, result) => {
+  const m = material as { emissiveColor?: Color3; emissiveIntensity?: number; emissiveTexture?: { level: number } | null; alpha: number };
+  const e = m.emissiveColor;
+  if (!e) { result.set(0, 0, 0, 0); return; }
+  const level = (m.emissiveIntensity ?? 1) * (m.emissiveTexture?.level ?? 1);
+  const t = Math.min(1, Math.max(0, (Math.max(e.r, e.g, e.b) * level - GLOW_FLOOR) / (GLOW_FULL - GLOW_FLOOR)));
+  const k = level * t * t * (3 - 2 * t);
+  result.set(e.r * k, e.g * k, e.b * k, m.alpha);
+};
 // The bloom is merged after rendering group 0 (not at the camera's end), so a mesh drawn in group 1 sits over the bloom of things beside it while still
 // depth-tested against the scene (group 1 keeps the depth buffer, above): flung bodies, and small flat emblems that a nearby glow would veil (zeus 405)
 glowLayer.renderingGroupId = 0;

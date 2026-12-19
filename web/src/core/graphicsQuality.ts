@@ -16,7 +16,6 @@ export function applyQualityTier(tier: QualityTier, systems: GraphicsSystems): v
   switch (tier) {
     case "low":
       pipeline.bloomEnabled = true;
-      pipeline.fxaaEnabled = true;
       pipeline.imageProcessing.vignetteEnabled = false;
       ssao.totalStrength = 0; // effectively disabled
       glowLayer.intensity = 0;
@@ -24,7 +23,6 @@ export function applyQualityTier(tier: QualityTier, systems: GraphicsSystems): v
 
     case "medium":
       pipeline.bloomEnabled = true;
-      pipeline.fxaaEnabled = true;
       pipeline.imageProcessing.vignetteEnabled = true;
       ssao.totalStrength = 0.8;
       ssao.samples = 16;
@@ -33,7 +31,6 @@ export function applyQualityTier(tier: QualityTier, systems: GraphicsSystems): v
 
     case "high":
       pipeline.bloomEnabled = true;
-      pipeline.fxaaEnabled = true;
       pipeline.imageProcessing.vignetteEnabled = true;
       ssao.totalStrength = 1.0;
       ssao.samples = 24;
