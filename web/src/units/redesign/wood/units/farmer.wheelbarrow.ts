@@ -217,11 +217,24 @@ function build(ctx: DesignContext): void {
   put(w.team, tube([s0, s0.add(V(-0.05, 0.08, -0.2)), s0.add(V(-0.02, 0.0, -0.45)), s0.add(V(-0.08, 0.12, -0.7)), s0.add(V(-0.04, 0.06, -0.92))], (t) => 0.05 - 0.01 * t, 8, 18), Matrix.Scaling(1, 1, 1));
   put(w.ivory, tube([s0.add(V(-0.04, 0.06, -0.92)), s0.add(V(-0.045, 0.07, -0.98))], k(0.042), 8));
 
+  // the apple that gets thrown: built on the game's own apple node, so the missile is a copy of this wooden apple (a grey stone flew without
+  // it). The node is in the hidden Apple Thrower's raised fist, a metre over the heap, where an apple would hang in the air: the held one is
+  // never drawn (thrownOnly, set below), only its copy in flight.
+  const fist = find(root, "crewApple");
+  if (fist) {
+    fist.computeWorldMatrix(true); root.computeWorldMatrix(true);
+    const g = (root.absoluteScaling.y || 1) / (fist.absoluteScaling.y || 1);
+    const G = Matrix.Scaling(g * 1.5, g * 1.5, g * 1.5);
+    w.put(fist, green, turn(apple, 10, 1), Matrix.Translation(0, -0.03, 0).multiply(G));
+    w.put(fist, w.walnut, tube([V(0, 0.04, 0), V(0.01, 0.09, 0.01)], k(0.012), 4), G);
+  }
+
   // the game's impact point goes on the ram's nose
   const impact = find(root, "wheelbarrow_impact_socket");
   if (impact && impact.parent === R) { const n = Vector3.TransformCoordinates(V(0, 0.47, 0), HM); impact.position.set(n.x / S, n.y / S, n.z / S); }
 
   w.finish();
+  if (fist) for (const held of fist.getChildMeshes(true)) if (held.name === "wood") { held.layerMask = 0; held.metadata = { ...(held.metadata ?? {}), thrownOnly: true }; }
 }
 
 const design: UnitDesign = { build };

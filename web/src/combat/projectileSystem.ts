@@ -593,7 +593,7 @@ export class ProjectileSystem {
     // unseen: the shape's own missile rides on it, built on a random of its own so the battle's numbers stand as they were
     const prop = options.heldProp;
     const unseen = !!prop && !prop.metadata?.thrown
-      && (prop instanceof Mesh ? [prop, ...prop.getChildMeshes(false)] : prop.getChildMeshes(false)).every((m) => m.layerMask === 0 || !m.isEnabled());
+      && (prop instanceof Mesh ? [prop, ...prop.getChildMeshes(false)] : prop.getChildMeshes(false)).every((m) => (m.layerMask === 0 && !m.metadata?.thrownOnly) || !m.isEnabled());
     const held = prop ? this._buildHeldMissile(prop, shape) : null;
     if (held && unseen) withOwnRandom(() => { this._buildProjectileMesh(shape, palette, attackerTeam).parent = held.root; });
     const mesh = held?.root ?? this._buildProjectileMesh(shape, palette, attackerTeam);
@@ -2291,7 +2291,8 @@ export class ProjectileSystem {
       for (const m of copy.getChildMeshes(false)) {
         m.setEnabled(true);
         // a design's piece built on the prop's node (the Bomb Thrower's grenade) may stand on the layer of pieces joined into a batch, which no camera draws
-        if (m.layerMask === 0x10000000) m.layerMask = 0x0fffffff;
+        // (and a piece a design keeps undrawn in the hand and shows only in flight: the wheelbarrow's apple)
+        if (m.layerMask === 0x10000000 || m.metadata?.thrownOnly) m.layerMask = 0x0fffffff;
       }
       if (copy instanceof Mesh) {
         copy.refreshBoundingInfo();
