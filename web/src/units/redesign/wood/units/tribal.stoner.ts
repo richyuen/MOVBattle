@@ -70,12 +70,15 @@ function stoner(ctx: DesignContext): void {
 
   // the throwing pebble in his right fist, big and smooth, a band of team twine round it
   const rh = b.rightHand;
-  w.put(rh, sand, ballGeo(0.12 * u, 14), at(0, 0.0, 0.09 * u, 0, 0, 0, 1.1, 0.85, 1));
-  // pale speckles on the stone, so it reads as a river pebble and not a lump
-  for (const [a, y] of [[0.4, 0.02], [-0.6, -0.03], [1.4, 0.04], [2.4, -0.01], [3.4, 0.03], [-1.6, 0.0]]) {
-    const r = 0.13 * u;
-    w.ball(rh, w.ivory, 0.013 * u, Math.sin(a) * r, y * u, 0.09 * u + Math.cos(a) * r * 0.9, 6);
-  }
+  // (his to throw: the pebble itself leaves the fist, Workshop.thrown)
+  w.thrown(rh, Matrix.Translation(0, 0, 0.09 * u), () => {
+    w.put(rh, sand, ballGeo(0.12 * u, 14), at(0, 0, 0, 0, 0, 0, 1.1, 0.85, 1));
+    // pale speckles on the stone, so it reads as a river pebble and not a lump
+    for (const [a, y] of [[0.4, 0.02], [-0.6, -0.03], [1.4, 0.04], [2.4, -0.01], [3.4, 0.03], [-1.6, 0.0]]) {
+      const r = 0.13 * u;
+      w.ball(rh, w.ivory, 0.013 * u, Math.sin(a) * r, y * u, Math.cos(a) * r * 0.9, 6);
+    }
+  });
 
   // head: a round bead, cheeks puffed, eyes squeezed shut, the enamel pot jammed down to his brows
   const hu = u * 1.25;

@@ -118,13 +118,13 @@ function seller(ctx: DesignContext): void {
   const RH = b.rightHand;
   const D = at(0, 0.0, 0.1 * u, 0.35);
   const flask = new Profile([[-0.2, 0.07], [-0.19, 0.095], [-0.16, 0.1], [-0.12, 0.08], [-0.04, 0.035], [0.06, 0.026], [0.09, 0.03], [0.11, 0.042]], u);
-  w.put(RH, glass, turn(flask, 14, 2), D);
-  w.put(RH, green, turn(new Profile([[-0.19, 0.08], [-0.16, 0.088], [-0.12, 0.07], [-0.06, 0.04], [0.0, 0.022], [0.12, 0.024]], u), 12, 2), D);
-  w.put(RH, w.brass, coat(flask, k(-0.2 * u), k(-0.175 * u), 0.008 * u, 14, 1), D);
-  for (let j = 0; j < 3; j++) {
-    const p = Vector3.TransformCoordinates(new Vector3(0, (0.13 + j * 0.032) * u, 0), D);
-    w.ball(RH, green, (0.034 - j * 0.007) * u, p.x, p.y, p.z, 8);
-  }
+  // (his to throw: the flask itself leaves the fist, Workshop.thrown)
+  w.thrown(RH, D, () => {
+    w.put(RH, glass, turn(flask, 14, 2));
+    w.put(RH, green, turn(new Profile([[-0.19, 0.08], [-0.16, 0.088], [-0.12, 0.07], [-0.06, 0.04], [0.0, 0.022], [0.12, 0.024]], u), 12, 2));
+    w.put(RH, w.brass, coat(flask, k(-0.2 * u), k(-0.175 * u), 0.008 * u, 14, 1));
+    for (let j = 0; j < 3; j++) w.ball(RH, green, (0.034 - j * 0.007) * u, 0, (0.13 + j * 0.032) * u, 0, 8);
+  });
   w.finish();
 }
 

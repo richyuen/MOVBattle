@@ -88,7 +88,8 @@ function dynamiteThrower(ctx: DesignContext): void {
     w.clog(s.kn, 0.065 * u, 0.14 * u, 0.065 * u, w.leather, w.walnut);
   }
   // the lit stick, held up in the right hand on the game's dynamite node
-  stick(w, lr[1].ha, Matrix.Translation(0, 0.1 * u, 0).multiply(at(0, 0, 0.05 * u, 0.7, 0, -lr[1].sx * 0.5)), 0.052 * u, 0.46 * u, true, true);
+  // (hers to throw: the stick itself leaves the fist, Workshop.thrown)
+  w.thrown(lr[1].ha, Matrix.Translation(0, 0.1 * u, 0).multiply(at(0, 0, 0.05 * u, 0.7, 0, -lr[1].sx * 0.5)), () => stick(w, lr[1].ha, Matrix.Identity(), 0.052 * u, 0.46 * u, true, true));
 
   // ---- head: a maple bead with lashed ink eyes, rouge cheeks and a grin, a soot smudge, auburn hair drawn back into a long braid
   const hu = u * 1.14, N = b.neck;

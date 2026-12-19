@@ -396,7 +396,9 @@ const DEATH_BOMB = { id: "pirate.bomb_thrower", fuse: 1, radius: 3, damage: 1.5,
 /** [S] 542 The Sensei's star in the fist that throws shot i (right, left, right...): the "shuriken" prop under that hand, or null. */
 function senseiStar(unit: RuntimeUnit, i: number): TransformNode | null {
   const hand = i % 2 === 0 ? unit.body.rightHand : unit.body.leftHand;
-  return hand.getChildMeshes(false).find((m) => m.name === "shuriken" && m.isEnabled()) ?? null;
+  // a design's own star (wood/shop.ts Workshop.thrown) before the old look's, which the design has hidden
+  return (hand.getChildren().find((n) => n.metadata?.thrown && (n as TransformNode).isEnabled()) as TransformNode | undefined)
+    ?? hand.getChildMeshes(false).find((m) => m.name === "shuriken" && m.isEnabled()) ?? null;
 }
 
 function handLaunchPoint(unit: RuntimeUnit): Vector3 | null {

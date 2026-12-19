@@ -119,7 +119,8 @@ function hunter(ctx: DesignContext): void {
   w.put(b.neck, frost, tube(rimPts, k(0.022 * hu), 6));
 
   // ---- the volley: one hatchet in the right fist, two fanned in the left
-  hatchet(b.rightHand, held(0, 0, 90 * DEG).multiply(Matrix.RotationX(-0.3)), 1.2);
+  // (his to throw: the hatchet itself leaves the fist, Workshop.thrown)
+  w.thrown(b.rightHand, held(0, 0, 90 * DEG).multiply(Matrix.RotationX(-0.3)), () => hatchet(b.rightHand, Matrix.Identity(), 1.2));
   for (const r of [-0.3, 0.3]) hatchet(b.leftHand, held(0, 0, 90 * DEG).multiply(Matrix.RotationX(-0.2)).multiply(Matrix.RotationY(r)), 1.1);
   w.finish();
 }

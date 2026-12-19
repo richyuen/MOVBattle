@@ -593,7 +593,7 @@ export class ProjectileSystem {
     // unseen: the shape's own missile rides on it, built on a random of its own so the battle's numbers stand as they were
     const prop = options.heldProp;
     const unseen = !!prop && !prop.metadata?.thrown
-      && (prop instanceof Mesh ? [prop, ...prop.getChildMeshes(false)] : prop.getChildMeshes(false)).every((m) => m.layerMask === 0);
+      && (prop instanceof Mesh ? [prop, ...prop.getChildMeshes(false)] : prop.getChildMeshes(false)).every((m) => m.layerMask === 0 || !m.isEnabled());
     const held = prop ? this._buildHeldMissile(prop, shape) : null;
     if (held && unseen) withOwnRandom(() => { this._buildProjectileMesh(shape, palette, attackerTeam).parent = held.root; });
     const mesh = held?.root ?? this._buildProjectileMesh(shape, palette, attackerTeam);
@@ -2255,16 +2255,23 @@ export class ProjectileSystem {
     const scale = prop.absoluteScaling.clone();
     if (prop.metadata?.thrown) {
       // A design's thrown thing: one mesh a material, each built up +Y and set in the hand the same way (wood/shop.ts Workshop.thrown)
+      // on one node, so a tumble or a spin (found by the _thrown name) turns the whole thing
+      const whole = new TransformNode("design_thrown", this._scene);
+      whole.parent = root;
+      whole.scaling.copyFrom(scale);
+      // a star is built face-on to +z and flies as the old one does: flat-on to the side, its face tipped SENSEI_STAR.tilt off level
+      const star = shape === "shuriken";
+      whole.rotation.set(star ? 0 : Math.PI / 2, 0, star ? SENSEI_STAR.tilt : 0);
       let low = Infinity, high = -Infinity;
       for (const piece of thrownPieces(prop)) {
         if (!(piece instanceof Mesh)) continue;
-        const part = piece.clone(`${piece.name}_thrown`, root);
+        const part = piece.clone(`${piece.name}_piece`, whole);
         part.setEnabled(true);
         part.layerMask = 0x0fffffff; // the held one may stand on the layer of pieces joined into a batch, which no camera draws
         part.position.setAll(0);
         part.rotationQuaternion = null;
-        part.rotation.set(Math.PI / 2, 0, 0);
-        part.scaling.copyFrom(scale);
+        part.rotation.set(star ? Math.PI / 2 : 0, 0, 0);
+        part.scaling.setAll(1);
         part.refreshBoundingInfo();
         const box = part.getBoundingInfo().boundingBox;
         low = Math.min(low, box.minimum.y); high = Math.max(high, box.maximum.y);
@@ -2281,7 +2288,11 @@ export class ProjectileSystem {
       copy.rotationQuaternion = null;
       copy.rotation.set(Math.PI / 2, 0, 0);
       copy.scaling.copyFrom(scale);
-      for (const m of copy.getChildMeshes(false)) m.setEnabled(true);
+      for (const m of copy.getChildMeshes(false)) {
+        m.setEnabled(true);
+        // a design's piece built on the prop's node (the Bomb Thrower's grenade) may stand on the layer of pieces joined into a batch, which no camera draws
+        if (m.layerMask === 0x10000000) m.layerMask = 0x0fffffff;
+      }
       if (copy instanceof Mesh) {
         copy.refreshBoundingInfo();
         half = copy.getBoundingInfo().boundingBox.extendSize.y * scale.y;

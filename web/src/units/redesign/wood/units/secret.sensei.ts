@@ -74,7 +74,8 @@ function sensei(ctx: DesignContext): void {
     w.put(s.el, w.ivory, coat(sl, k(-m.foreArm * 0.62), k(-m.foreArm * 0.56), 0.006 * u, 16, 1));
     w.fist(s.ha, 0.046 * u, s.sx, w.maple);
     // a star pinched between finger and thumb, held up ready
-    shuriken(s.ha, at(0, 0.0, 0.1 * u, Math.PI / 2 - 0.3, 0, 0.3), 0.13 * u);
+    // (his to throw: copies of the star fly from each fist in turn, Workshop.thrown)
+    w.thrown(s.ha, at(0, 0.0, 0.1 * u, Math.PI / 2 - 0.3, 0, 0.3), () => shuriken(s.ha, Matrix.Identity(), 0.13 * u));
     // baggy walnut trousers over thin shanks, tied at the shin with enamel
     w.peg(s.hp, w.walnut, 0.06 * u);
     const bag = new Profile([[-m.thigh - 0.09 * u, 0.07 * u], [-m.thigh - 0.07 * u, 0.11 * u], [-m.thigh * 0.6, 0.12 * u], [-m.thigh * 0.2, 0.1 * u], [0.02 * u, 0.06 * u]]);
