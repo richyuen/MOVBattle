@@ -2286,7 +2286,8 @@ export class ProjectileSystem {
       copy.setEnabled(true);
       copy.position.setAll(0);
       copy.rotationQuaternion = null;
-      copy.rotation.set(Math.PI / 2, 0, 0);
+      // (a design's spear built blade down the node's -y, state "pointsOut", is laid the other way round: blade first)
+      copy.rotation.set(prop.state === "pointsOut" ? -Math.PI / 2 : Math.PI / 2, 0, 0);
       copy.scaling.copyFrom(scale);
       for (const m of copy.getChildMeshes(false)) {
         m.setEnabled(true);

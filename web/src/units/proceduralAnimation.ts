@@ -7053,6 +7053,8 @@ export class ProceduralAnimator {
   private _javelinStand = 0;
   /** The javelin turned `k` of pi about the fist (the hand's x axis through the wrist), its seat carried round with it, so at 1 it runs out past the fingers. */
   private _standJavelin(jav: { shaft: TransformNode; rest: Quaternion; grip: Vector3 }, k: number): void {
+    // A design's spear built the other way round on the node, blade out past the fingers (wood tribal.spear_thrower), stands up by the arm alone
+    if (jav.shaft.state === "pointsOut") return;
     this._javelinStand = k;
     const turn = Quaternion.RotationAxis(Vector3.Right(), Math.PI * k);
     jav.shaft.rotationQuaternion = jav.rest.multiply(turn);

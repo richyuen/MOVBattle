@@ -1,4 +1,4 @@
-import { Matrix, Vector3, type TransformNode } from "@babylonjs/core";
+import { Matrix, Quaternion, Vector3, type Mesh, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, Profile, turn, coat, tube, plate, stroke, blob, at, held, Workshop, k, leaf, sides } from "../shop";
 
@@ -92,10 +92,24 @@ function spearThrower(ctx: DesignContext): void {
   w.put(b.neck, w.ink, stroke(head, F([[-0.035, 0.068], [0.0, 0.062], [0.035, 0.07]]), leaf(0.012 * hu), e, rx, 8));
   w.put(b.neck, w.rouge, blob(head, -ls * 0.03 * hu, 0.055 * hu, 0.012 * hu, 0.014 * hu, e * 1.6, rx));
 
-  // the spear in the throwing hand, gripped a little behind its middle
-  const L = 1.7 * u, r = 0.038 * u, lean = Matrix.RotationX(0.3).multiply(Matrix.RotationZ(-sides(ctx)[1].sx * 0.35)), grip = Matrix.Translation(0, -L * 0.24, 0).multiply(lean);
-  w.thrown(b.rightHand, grip, () => spear(b.rightHand, Matrix.Identity(), L, r));
-  w.put(b.rightHand, w.leather, coat(new Profile([[-0.06 * u, r * 1.25], [0.06 * u, r * 1.25]]), k(-0.06 * u), k(0.06 * u), 0.004 * u, 10, 1), lean);
+  // the spear in the throwing hand, built on the game's own javelin (the "shaft" node in that hand), so the missile is a copy of the node with
+  // everything on it. The game's javelin is strapped on blade up the forearm, away from the enemy, and turned about in the fist for the cock;
+  // this one is the other way round for good (state "pointsOut": no turn in the fist, and the missile is laid blade-first): the blade runs
+  // out past the fingers, at the enemy as he stands and up over his head as the arm goes up. It is held a quarter of the way up from the butt.
+  const L = 1.7 * u, r = 0.038 * u;
+  const shaft = b.rightHand.getChildren().find((n) => n.name === "shaft") as Mesh | undefined;
+  if (shaft) {
+    const g = 1 / (shaft.scaling.y || 1), G = Matrix.Scaling(g, g, g);
+    const seat = Matrix.Compose(shaft.scaling, Quaternion.FromEulerAngles(shaft.rotation.x, shaft.rotation.y, shaft.rotation.z), shaft.position).invert();
+    const fist = Vector3.TransformCoordinates(Vector3.Zero(), seat).y;
+    shaft.state = "pointsOut";
+    spear(shaft, G.multiply(Matrix.RotationX(Math.PI)).multiply(Matrix.Translation(0, fist + 0.26 * L * g, 0)), L, r);
+    // the leather wrap where the fist holds it
+    w.put(shaft, w.leather, coat(new Profile([[-0.06 * u, r * 1.25], [0.06 * u, r * 1.25]]), k(-0.06 * u), k(0.06 * u), 0.004 * u, 10, 1), G.multiply(Matrix.Translation(0, fist, 0)));
+  } else {
+    const lean = Matrix.RotationX(0.3).multiply(Matrix.RotationZ(-sides(ctx)[1].sx * 0.35)), grip = Matrix.Translation(0, -L * 0.24, 0).multiply(lean);
+    w.thrown(b.rightHand, grip, () => spear(b.rightHand, Matrix.Identity(), L, r));
+  }
 
   w.finish();
 }
