@@ -677,6 +677,17 @@
     body.skin-wood .btn-clear, body.skin-wood .btn-corner { background-color: #a66a35; --slant: var(--brass); }
     body.skin-wood .btn-clear:hover, body.skin-wood .btn-corner:hover { background-color: #b87a42; --slant: #fff0c8; }
     body.skin-wood .btn-corner.active { --slant: #ffe27a; }
+    /* The corner tabs are the same plank as Start and Clear, the end toward the middle of the bar rounded like Clear's instead of cut on a
+       slant: the slant's drawn line never quite met the bottom rim, a break at the lower corner */
+    body.skin-wood .btn-corner, body.skin-wood .btn-corner:hover,
+    body.skin-wood #btnCampaign, body.skin-wood #btnCampaign:hover, body.skin-wood #btnUnlimited, body.skin-wood #btnUnlimited:hover {
+      background: var(--plank); clip-path: none; border-top: none;
+      box-shadow: inset 0 -3px 0 rgba(60,30,8,0.35), 0 3px 8px rgba(30,14,2,0.35);
+    }
+    body.skin-wood .btn-corner:hover { filter: brightness(1.08); }
+    body.skin-wood .hud-side.right .btn-corner:first-child { border-left: 2px solid var(--brass); border-radius: 0 0 0 26px; padding-left: 22px; }
+    body.skin-wood .hud-side.left .btn-corner:last-child { border-right: 2px solid var(--brass); border-radius: 0 0 26px 0; padding-right: 22px; }
+    body.skin-wood .hud-side.right .btn-corner:first-child:hover, body.skin-wood .hud-side.left .btn-corner:last-child:hover { border-color: #fff0c8; }
     body.skin-wood #unitGrid { scrollbar-width: thin; scrollbar-color: var(--brass) rgba(60,30,8,0.3); }
     /* Clear is a smaller leaf of the same plank as Start, tucked under its left shoulder: the same wood, rim and rounded hang, not a flat
        slanted tab of another colour beside it */
