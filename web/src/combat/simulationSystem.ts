@@ -372,9 +372,10 @@ const FAN_BLOW = { reach: 10, half: 0.32, push: 10 };
  * The Gatling Gun's spin-up (kit audit, December 2026; card: first shot 2.75 s from the start, full rate 10 s in, no reload). Its first pull
  * spins the barrels for .first s; then one bullet a pull, the gap between pulls closing from .slowGap s to .fastGap s over .full s of firing.
  * A pause of more than .spinDown s with nothing to shoot lets the barrels run down. At full rate it does what its old bursts did over the same
- * time (a bullet's harm is the burst's share at .fastGap).
+ * time (a bullet's harm is the burst's share at .fastGap). A pull comes only when his decision runs (every 0.18 s or so), so each pull fires
+ * the bullets the gap owes since the last one (up to .most: a stagger banks no volley), or full rate could never be reached.
  */
-const GATLING_SPIN = { first: 2.75, slowGap: 1.0, fastGap: 0.12, full: 10, spinDown: 2.5 };
+const GATLING_SPIN = { first: 2.75, slowGap: 1.0, fastGap: 0.12, full: 10, spinDown: 2.5, most: 3 };
 const DAVINCI_RING = { cannons: 16, turn: 0.5, reach: 11, out: 1.1, splash: 0.45, stagger: 0.03 };
 const BOMB_SMACK = { radius: 3.5, scale: 0.7, push: 1.6, chest: 1 };
 /**
@@ -4985,16 +4986,19 @@ export class SimulationSystem {
       const base = attackProfile.cooldown * cooldownMultiplier;
       let spin = this._gatlingSpin.get(attacker);
       if (!spin || now - spin.last > G.spinDown) {
-        spin = { from: now + G.first, last: now + G.first };
+        spin = { from: now + G.first, last: now + G.first, owed: 1 };
         this._gatlingSpin.set(attacker, spin);
         attacker.setAttackCooldown(now, G.first);
         this._logAbility(attacker, "spin_up", now);
         return;
       }
-      spin.last = now;
       const t = Math.min(1, Math.max(0, now - spin.from) / G.full);
       const gap = G.slowGap + (G.fastGap - G.slowGap) * t;
-      this._fireBurst(attacker, target, damage * G.fastGap / base, knockback, splashRadius, 1);
+      spin.owed = Math.min(G.most, spin.owed + Math.max(0, now - spin.last) / gap);
+      spin.last = now;
+      const shots = Math.max(1, Math.floor(spin.owed + 1e-6));
+      spin.owed = Math.max(0, spin.owed - shots);
+      this._fireBurst(attacker, target, damage * G.fastGap / base * shots, knockback, splashRadius, shots);
       attacker.setAttackCooldown(now, gap);
       return;
     }
@@ -6726,7 +6730,7 @@ export class SimulationSystem {
    * volley. A ball flies at the nearest foe within .reach m in its cannon's sector, else loose to the ground .reach m out along it.
    */
   private _davinciTurn = new Map<RuntimeUnit, number>();
-  private _gatlingSpin = new Map<RuntimeUnit, { from: number; last: number }>();
+  private _gatlingSpin = new Map<RuntimeUnit, { from: number; last: number; owed: number }>();
   private _chill = new Map<RuntimeUnit, { level: number; at: number }>();
   private _thorHammers = new Map<RuntimeUnit, { pos: Vector3; to: Vector3; back: boolean; hit: Set<RuntimeUnit>; damage: number; prop: TransformNode | null }>();
   private _hammerReadyAt = new Map<RuntimeUnit, number>();

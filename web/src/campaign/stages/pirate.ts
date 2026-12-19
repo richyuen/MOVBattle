@@ -115,7 +115,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Arrows and Arrow",
     tabsLevel: 20,
     mapId: "map.viking_sandbox",
-    budget: 4500,
+    budget: 4950, // was 4500: 10% over the best army found to win (stage-budget.mjs, Dec 2026 refit)
     playerUnits: { factions: ["pirate"] },
     enemy: [
       // Mid-bowl: open ice separates the whole army from the rear cliff.

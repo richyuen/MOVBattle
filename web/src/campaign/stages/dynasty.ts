@@ -63,7 +63,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Area of Effect",
     tabsLevel: 13,
     mapId: "map.tribal_2",
-    budget: 4700,
+    budget: 5450, // was 4700: 10% over the best army found to win (stage-budget.mjs, Dec 2026 refit)
     playerUnits: { factions: ["dynasty"] },
     enemy: [
       ["tribal.protector", 16.5, -3.9],
@@ -136,7 +136,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Viking Army",
     tabsLevel: 32,
     mapId: "map.viking",
-    budget: 6600, // was 6000: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
+    budget: 7300, // was 6000: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
     playerUnits: { factions: ["dynasty"] },
     enemy: [
       ["viking.berserker", 23.4, 8.1],

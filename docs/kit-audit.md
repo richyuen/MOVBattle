@@ -259,7 +259,16 @@ Built, each checked in a short test battle (the ability fires and does what its 
 - **Reaper:** the scythe reaches 3 m (no more force push from 10 m) and its shockwave throws men out; the Reaper Explosion (`REAPER_DEATH`) where he falls hurts everyone within 3 m for a sixth of a blow and throws them out, then 0.7 s later everyone within 6 m for two thirds of a blow, hauled in to land near the middle.
 - **Swing speeds** (`BODY_REF`) measured for the reworked Pharaoh and Wizard, the Reaper and the riders on foot.
 
-Not built yet:
+- **Gatling Gun fire rate** (found in the refit): it only fires when its decision runs, about every 0.18 s, so at full spin (a bullet every 0.12 s) it never reached its rate. Each pull now fires the bullets owed since the last one, at most three (`GATLING_SPIN.most`).
 
-- **Refit:** prices and stages for every changed unit, every blast unit included (S10), come last.
+## Refit (2026-12-19)
+
+Every unit off its target by more than 0.15 after the kit work whose kit or rules changed (the reworks, the riders, every blast unit after S10) was fitted with `fit.mjs` on one frozen build (`output/balance/kit38-fit`), melee units on the solo score, ranged ones with the hoplite escort, heroes to +0.2, and the 26 fits written by `apply.mjs`. Rescored on a fresh build, every one is within 0.15 of its target.
+
+- **Weaker** (health and damage scaled by f): Chariot 0.43, Teacher 0.64, Harvester 0.81, Wheelbarrow Dragon 0.39, Ballooner 0.31, Jouster 0.36, Lasso 0.70, Mammoth 0.82, Tank 0.30, Tempest Lich 0.33, Cannon 0.64, Stoner 0.75, Blowdarter 0.41, Dragon 0.45, Necromancer (health only, his summons do his work) 0.11.
+- **Stronger:** Pharaoh 2.39 (his damage was still a caster's), Reaper 1.53, Lady Red Jade 1.29, Super Boxer 1.36, Catapult 1.74, Pumpkin Catapult 1.95, Bone Mage 1.22, Bomb Thrower 1.70, Dynamite Thrower 1.32, Gatling Gun 1.67, Banshee 2.37.
+- **By price**, as stats could not move them: the Raptor Rider 450 to 850 (at a tenth of its stats it still won: the rider who steps off carries it), the Barrel Roller 350 to 200 (its score barely moves with its stats).
+- **Stages:** the 26 stages the refit could make harder (an enemy that got stronger, or a best army built on a unit that got weaker) were searched again with `stage-budget.mjs` (`output/balance/fit39-stages`, and `fit40-stages` for the four whose best army used the Raptor Rider, searched again at its new price). 19 win as they are; 7 were raised: `dynasty.area_of_effect` 4700→5450, `dynasty.viking_army` 6600→7300, `pirate.arrows_and_arrow` 4500→4950, `wild_west.spooky_army` 10900→12000 (its Reaper is stronger), `fantasy_evil.encircling_tribe` 2800→3100, `fantasy_evil.storm_the_fortress` 6400→7400, `fantasy_good.royal_archers` 4500→7450 (it was won by cheap Raptor Riders; the best army now needs half as much again). The regression suite passes, 112 of 112.
+
+Left alone, for a later decision: units off target since before the kit work whose kit did not change (Wheelbarrow, Chieftain, Raptor, Executioner and about thirty more), and the units whose worth is not their own fighting (Ice Archer, Flag, Banner and Fan Bearer, Shouter; Cheerleader and Healer are supports).
 

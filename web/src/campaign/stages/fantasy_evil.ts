@@ -8,7 +8,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Encircling Tribe",
     tabsLevel: 11,
     mapId: "map.tribal_1",
-    budget: 2800,
+    budget: 3100, // was 2800: 10% over the best army found to win (stage-budget.mjs, Dec 2026 refit)
     playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // The player stands in a circle round (-6, 0). To either side of it a ring of Protectors guards two Bone Mages:
@@ -103,7 +103,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Storm the Fortress",
     tabsLevel: 16,
     mapId: "map.medieval_2",
-    budget: 6400,
+    budget: 7400, // was 6400: 10% over the best army found to win (stage-budget.mjs, Dec 2026 refit)
     playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // The army holds the open ground before the castle gate (-10, 25), the gate and curtain wall straight behind it

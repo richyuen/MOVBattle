@@ -37,7 +37,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Royal Archers",
     tabsLevel: 15,
     mapId: "map.medieval_1",
-    budget: 4500,
+    budget: 7450, // was 4500: 10% over the best army found to win (stage-budget.mjs, Dec 2026 refit)
     playerUnits: { factions: ["good", "secret"] },
     enemy: [
       // Four Kings in a rectangle, two by two (card Survey).
