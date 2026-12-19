@@ -274,7 +274,7 @@ function buildDefinition(entry: RosterManifestEntry): UnitDefinition {
     mass: Number((base.mass * sizeMultiplier.mass).toFixed(2)),
     moveSpeed,
     engageRange,
-    collisionRadius: Number((base.collisionRadius * sizeMultiplier.radius * giant).toFixed(2)),
+    collisionRadius: Number((base.collisionRadius * sizeMultiplier.radius * giant * (entry.collisionScale ?? 1)).toFixed(2)),
     attackProfileId,
     aiProfileId,
     ragdollProfileId: prefersRagdoll(entry),

@@ -193,6 +193,8 @@ export interface RosterManifestEntry {
   engageRangeOverride?: number;
   /** A giant drawn bigger than its size class: the whole rig, its collision footprint and its reach are scaled together by this much (see unitDefinitions). */
   giantScale?: number;
+  /** A body drawn longer and wider than its class's crowd circle (the Tank's hull): the circle alone is this much bigger, reach and health as they were */
+  collisionScale?: number;
   healthMultiplier?: number;
   /** Scales the attack profile's damage for this unit (loop v2 stats: the wiki's weapon damage normalised to the clubber's). */
   damageMultiplier?: number;
@@ -349,7 +351,7 @@ const legacy = makeFaction(FactionId.Legacy, "legacy", [
   ["thor", "Thor", 4000, "special_magic", { abilities: ["lightning_strike"], weaponHint: "lightning_bolt", visualPreset: "iconic_thor", behaviorPreset: "iconic_thor", controlStrength: 1.35, cooldownMultiplier: 0.56, healthMultiplier: 0.239, damageMultiplier: 1.04 }],
   // kit audit (user 2026-12-18): TABS's Tank drives in, rams through and bashes with its barrel, no shelling from afar (simulationSystem TANK_RAM,
   // TANK_BASH); a toy battle tank in its wood design; refitted at its price
-  ["tank", "Tank", 10000, "giant_melee", { specialHint: "tank", size: "colossal", visualPreset: "iconic_legacy_tank", behaviorPreset: "iconic_legacy_tank", healthMultiplier: 0.146, compositionParts: [{ relation: "crew", label: "driver" }, { relation: "crew", label: "gunner" }], damageMultiplier: 0.455 }],
+  ["tank", "Tank", 10000, "giant_melee", { specialHint: "tank", size: "colossal", collisionScale: 1.9, visualPreset: "iconic_legacy_tank", behaviorPreset: "iconic_legacy_tank", healthMultiplier: 0.146, compositionParts: [{ relation: "crew", label: "driver" }, { relation: "crew", label: "gunner" }], damageMultiplier: 0.455 }],
   ["super_boxer", "Super Boxer", 7000, "boss_melee", { moveSpeedOverride: 5.2, size: "large", healthMultiplier: 0.651, damageMultiplier: 1.31, cooldownMultiplier: 0.05 }],
   // [S] our own kit since 2026-12-11 (combat/darkPeasant.ts DARK_KIT, after the TABS wiki's description): two magic hands that grab, throw, slam and fling,
   // guard him from missiles and blast away whoever closes; his bolts burst. Numbers reset to a starting point for loop/scripts/balance to fit

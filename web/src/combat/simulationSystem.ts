@@ -778,6 +778,8 @@ const CHARIOT_RUN = { id: "legacy.chariot", from: -10, reach: 18, speed: 1.5, se
  * over .seconds s. Logged "trample" and .kind.
  */
 const TANK_RAM = { from: 0.6, reach: 20, speed: 1.6, seconds: 3, overrun: 5, contact: 0.6, damage: 60, fling: 7, lift: 4, cooldown: 3, through: true, log: true, scaled: true };
+/** A through-run (the wheelbarrow, the Chariot, the Tank) is stopped by a body at least this share of its own collision radius */
+const RAM_STOPPED_BY = 0.8;
 const TANK_BASH = { reach: 2.8, arc: 1.3, fling: 7, lift: 4, swing: 1.1, seconds: 0.6, kind: "barrel_bash" };
 const KNIGHT_CHARGE = { from: 0.4, reach: 2.5, speed: 2.6, seconds: 1.0, overrun: 0.5, contact: 0.3, damage: 5, fling: 6, lift: 3.5, cooldown: 5, through: false, log: true };
 /*
@@ -1299,6 +1301,8 @@ export class SimulationSystem {
 
   readonly minimumDecisionInterval = 0.08;
   readonly attackRangePadding = 0.2;
+  /** Bodies whose crowd circles are within this of touching are in reach of each other, whatever their weapons' reach */
+  readonly touchReach = 0.15;
   /** Short-reach melee (reach under this) keeps closing after it can swing, until bodies touch. */
   readonly meleePressMaxReach = 2.3;
   readonly meleePressGap = 0.1;
@@ -3049,7 +3053,11 @@ export class SimulationSystem {
     // Reach is to the target's hide, not its middle: a giant's body keeps a man farther from its centre than his weapon is long, and he never swung.
     // ...and a giant is struck from the second rank too: it stands over the men at its hide, and those a rank's depth behind them reach it past their shoulders.
     const overRank = enemy.collisionBodyRadius > unit.collisionBodyRadius * 2 ? 1 : 0;
-    const engageDistance = unit.definition.engageRange + this.attackRangePadding + Math.max(0, enemy.collisionBodyRadius - unit.collisionBodyRadius) + overRank;
+    // ...and two bodies that touch can always strike each other: two Tanks hull to hull stood farther apart than a Tank's reach and never fought
+    const engageDistance = Math.max(
+      unit.definition.engageRange + this.attackRangePadding + Math.max(0, enemy.collisionBodyRadius - unit.collisionBodyRadius) + overRank,
+      unit.collisionBodyRadius + enemy.collisionBodyRadius + this.touchReach,
+    );
     const distance = Vector3.Distance(unit.position, enemy.position);
     // Orb Casting Spell: throw from a casting hand rather than contact melee.
     if (unit.definition.id === "good.celestial_aegis") {
@@ -3932,6 +3940,7 @@ export class SimulationSystem {
         unit.animator.setCharging(true, run.spec === MINOTAUR_CHARGE);
         this._chargePosed.add(unit);
       }
+      let blocked = false;
       for (const other of this._units) {
         if (other.isDead || other.team === unit.team || !other.isTargetable || run.trampled.has(other)) continue;
         const off = other.position.subtract(unit.position);
@@ -3940,6 +3949,8 @@ export class SimulationSystem {
         if (off.length() > unit.collisionBodyRadius + other.collisionBodyRadius + C.contact) continue;
         if (Vector3.Dot(off, run.dir) < 0) continue;
         run.trampled.add(other);
+        // A run that drives through men does not drive through a hull its own size (two tanks met and passed through each other): it rams it and stops there
+        if (C.through && other.collisionBodyRadius >= unit.collisionBodyRadius * RAM_STOPPED_BY) blocked = true;
         if (C === DEATH_CHARGE) { this._chargeCut(unit, other, run.dir, now); continue; }
         // Aside off the charge's line, to whichever side of it he stood, and on ahead of it
         const across = new Vector3(run.dir.z, 0, -run.dir.x);
@@ -3957,8 +3968,8 @@ export class SimulationSystem {
         // [S] 364 ...and the ground he is trampled into throws its dust ring and earth (TRAMPLE_RING)
         if (this.visualEffects && C === MAMMOTH_CHARGE) this.visualEffects.spawnTrampleRing(new Vector3(other.position.x, unit.position.y, other.position.z), 2);
       }
-      if (run.trampled.has(run.target)) {
-        if (run.spec.through) {
+      if (blocked || run.trampled.has(run.target)) {
+        if (run.spec.through && !blocked) {
           // the cart drives on through: fix the run's end past where its man stood
           if (!run.end) run.end = unit.position.add(run.dir.scale(Vector3.Distance(unit.position, run.target.position) + run.spec.overrun));
         } else {
@@ -6173,7 +6184,10 @@ export class SimulationSystem {
       const { attacker, target } = b;
       if (b.track) { b.track.clock = "dropped"; b.track.state = target.isDead ? "dead" : target.physicsState; }
       if (attacker.isDead || attacker.isToppled || attacker.isDowned || target.isDead || !this._units.includes(attacker) || !this._units.includes(target)) continue;
-      const reach = attacker.definition.engageRange + this.attackRangePadding + Math.max(0, target.collisionBodyRadius - attacker.collisionBodyRadius) + this.blowStrikeReach;
+      const reach = Math.max(
+        attacker.definition.engageRange + this.attackRangePadding + Math.max(0, target.collisionBodyRadius - attacker.collisionBodyRadius),
+        attacker.collisionBodyRadius + target.collisionBodyRadius + this.touchReach,
+      ) + this.blowStrikeReach;
       if (Vector3.Distance(attacker.position, target.position) > reach) continue;
       if (b.track) b.track.clock = "landed";
       this._strokePart = swings.mode === "on" ? b.track?.strokePart ?? null : null;
