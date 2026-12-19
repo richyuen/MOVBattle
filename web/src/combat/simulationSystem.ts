@@ -780,6 +780,7 @@ const CHARIOT_RUN = { id: "legacy.chariot", from: -10, reach: 18, speed: 1.5, se
 const TANK_RAM = { from: 0.6, reach: 20, speed: 1.6, seconds: 3, overrun: 5, contact: 0.6, damage: 60, fling: 7, lift: 4, cooldown: 3, through: true, log: true, scaled: true };
 /** A through-run (the wheelbarrow, the Chariot, the Tank) is stopped by a body at least this share of its own collision radius */
 const RAM_STOPPED_BY = 0.8;
+const TANK_ASIDE = { barrel: 2.6, clear: 0.6, yaw: 0.6, rate: 1.2 };
 const TANK_BASH = { reach: 2.8, arc: 1.3, fling: 7, lift: 4, swing: 1.1, seconds: 0.6, kind: "barrel_bash" };
 const KNIGHT_CHARGE = { from: 0.4, reach: 2.5, speed: 2.6, seconds: 1.0, overrun: 0.5, contact: 0.3, damage: 5, fling: 6, lift: 3.5, cooldown: 5, through: false, log: true };
 /*
@@ -1473,6 +1474,8 @@ export class SimulationSystem {
     this._dismounted.clear();
     for (const turret of this._tankSwings.keys()) turret.rotation.y = 0;
     this._tankSwings.clear();
+    for (const t of this._tankTurrets.values()) if (t && !t.node.isDisposed()) t.node.rotation.y = 0;
+    this._tankTurrets.clear();
     for (const f of this._thorHammers.values()) f.prop?.setEnabled(true);
     this._thorHammers.clear();
     this._hammerReadyAt.clear();
@@ -1614,6 +1617,7 @@ export class SimulationSystem {
     this._stepSmallKit(now);
     this._stepRiderSplits(now);
     this._stepUnhorse(now);
+    this._stepTankAside(now);
     if (this._tankSwings.size > 0) this._stepTankSwings(now);
     if (this._units.some((u) => u.definition.id === THOR_HAMMER.id) || this._thorHammers.size > 0) this._stepThorHammers(now, dt);
     if (this._wizardCasts.size > 0) this._landWizardCasts(now);
@@ -7206,12 +7210,46 @@ export class SimulationSystem {
     this._logAbility(attacker, B.kind, now, target.position);
   }
   private _tankSwings = new Map<TransformNode, { at: number; side: number }>();
+  /** Each Tank's turret (null where its look has none) and how far it is turned aside */
+  private _tankTurrets = new Map<RuntimeUnit, { node: TransformNode; aside: number; at: number } | null>();
+  private _asideOf(turret: TransformNode): number {
+    for (const t of this._tankTurrets.values()) if (t && t.node === turret) return t.aside;
+    return 0;
+  }
+  /**
+   * A Tank's barrel stands out TANK_ASIDE.barrel m past its hull: nose to nose with a hull its own size (another Tank) the barrel ran through
+   * the other's turret. With such a body ahead within the barrel's length the turret turns .yaw rad to its right, .rate rad/s, so two Tanks'
+   * barrels pass each other's turrets on opposite sides, and it turns back when the way ahead is clear. Drawn only; the bash swings from there.
+   */
+  private _stepTankAside(now: number): void {
+    for (const unit of this._units) {
+      if (unit.isDead || getBehaviorPreset(unit) !== "iconic_legacy_tank") continue;
+      let t = this._tankTurrets.get(unit);
+      if (t === undefined) {
+        const node = unit.body.root.getDescendants(false, (n) => n.name === "mbtTurret")[0] as TransformNode | undefined;
+        this._tankTurrets.set(unit, (t = node ? { node, aside: 0, at: now } : null));
+      }
+      if (!t || t.node.isDisposed()) continue;
+      const yaw = unit.body.root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      let blocked = false;
+      for (const other of this._units) {
+        if (other === unit || other.isDead || other.linkedParent || other.collisionBodyRadius < unit.collisionBodyRadius * RAM_STOPPED_BY) continue;
+        const dx = other.position.x - unit.position.x, dz = other.position.z - unit.position.z;
+        const ahead = dx * fx + dz * fz, across = Math.abs(dx * fz - dz * fx);
+        if (ahead > 0 && ahead < unit.collisionBodyRadius + other.collisionBodyRadius + TANK_ASIDE.barrel && across < other.collisionBodyRadius + TANK_ASIDE.clear) { blocked = true; break; }
+      }
+      const want = blocked ? TANK_ASIDE.yaw : 0, step = TANK_ASIDE.rate * Math.max(0, now - t.at);
+      t.at = now;
+      t.aside += Math.max(-step, Math.min(step, want - t.aside));
+      if (!this._tankSwings.has(t.node)) t.node.rotation.y = t.aside;
+    }
+  }
   /** Swings each bashing Tank's turret out and back (TANK_BASH.swing): drawn only, the blow is already struck */
   private _stepTankSwings(now: number): void {
     for (const [turret, sw] of this._tankSwings) {
       const t = (now - sw.at) / TANK_BASH.seconds;
-      if (t >= 1 || turret.isDisposed()) { turret.rotation.y = 0; this._tankSwings.delete(turret); continue; }
-      turret.rotation.y = sw.side * TANK_BASH.swing * Math.sin(Math.PI * t);
+      if (t >= 1 || turret.isDisposed()) { turret.rotation.y = this._asideOf(turret); this._tankSwings.delete(turret); continue; }
+      turret.rotation.y = this._asideOf(turret) + sw.side * TANK_BASH.swing * Math.sin(Math.PI * t);
     }
   }
 
