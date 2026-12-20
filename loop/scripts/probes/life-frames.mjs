@@ -1,6 +1,6 @@
 // Close frames of a small battle, for looking at a unit's motion over an action (render/unitLife.ts and the like).
 //   node loop/scripts/probes/life-frames.mjs <name> <red ids,> <blue ids,> [stepMs=150] [count=10] [warmMs=300] [apart=6] [radius=6] [query]
-//   SNAP=1 builds the working tree. GAP=3 sets the units 3 m apart across the line; EACH=1 turns the camera on red's units one by one. -> loop/out/life-frames/<name>.png: the frames in rows of five, the camera on red's first unit.
+//   SNAP=1 builds the working tree. ALPHA=, BETA= and Y= set the camera angles and the height it looks at. GAP=3 sets the units 3 m apart across the line; EACH=1 turns the camera on red's units one by one. -> loop/out/life-frames/<name>.png: the frames in rows of five, the camera on red's first unit.
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
 import { gameServer } from "../physics-soft/server.mjs";
 const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -23,7 +23,7 @@ await page.evaluate(([r, b, d, w, gap]) => {
 }, [red, blue, +apart, +warm, +(process.env.GAP ?? 1.6)]);
 const cells = [];
 for (let k = 0; k < +count; k++) {
-  await page.evaluate(([s, rad, k, each, alpha]) => { window.advanceTime(s); const g = window.game, reds = g.listLiveUnits().filter((x) => x.team === 0 && !x.linkedParent), me = (each ? reds[k % Math.max(1, reds.length)] : reds[0]) ?? g.listLiveUnits()[0]; if (me) g.frameCamera({ x: me.position.x, y: 1.0, z: me.position.z }, rad, alpha, 1.3); }, [+step, +radius, k, process.env.EACH === "1", +(process.env.ALPHA ?? -Math.PI / 2 + 0.25)]);
+  await page.evaluate(([s, rad, k, each, alpha, y, beta]) => { window.advanceTime(s); const g = window.game, reds = g.listLiveUnits().filter((x) => x.team === 0 && !x.linkedParent), me = (each ? reds[k % Math.max(1, reds.length)] : reds[0]) ?? g.listLiveUnits()[0]; if (me) g.frameCamera({ x: me.position.x, y, z: me.position.z }, rad, alpha, beta); }, [+step, +radius, k, process.env.EACH === "1", +(process.env.ALPHA ?? -Math.PI / 2 + 0.25), +(process.env.Y ?? 1.0), +(process.env.BETA ?? 1.3)]);
   await page.evaluate(() => window.game.renderWhenReady());
   const f = `_${name}_${k}.png`; await page.screenshot({ path: path.join(out, f) }); cells.push(f);
 }

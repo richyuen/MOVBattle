@@ -560,7 +560,7 @@ let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_M
 installTerrainLift(scene);
 // The drawn-only motions of the men and machines (render/unitLife.ts): written after the ragdolls' poses and the lift, over both, and put
 // back before either
-const lifeOptions = { wheels: polishOn("wheels"), sway: polishOn("sway"), cheer: polishOn("cheer"), nock: polishOn("nock"), gear: polishOn("gear"), wear: polishOn("wear"), faces: polishOn("faces") };
+const lifeOptions = { wheels: polishOn("wheels"), sway: polishOn("sway"), cheer: polishOn("cheer"), nock: polishOn("nock"), gear: polishOn("gear"), wear: polishOn("wear"), faces: polishOn("faces"), carry: polishOn("carry"), heads: polishOn("heads") };
 const unitLife = Object.values(lifeOptions).some(Boolean) ? new UnitLife(scene, lifeOptions) : null;
 setActiveHeightField(activeMapInstance.height ?? null);
 RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
