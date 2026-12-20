@@ -91,7 +91,8 @@ function hauler(ctx: DesignContext): void {
 
   // ---- the boathook: a long walnut pole, a short brass point and a great hook hanging off its head
   const RH = b.rightHand, sx = -lr[1].sx;
-  const D = new Vector3(sx * 0.08, 1, 0.1).normalize();
+  // (leant well forward in the fist: held straight up it the hook stood behind his shoulder at the guard, its butt at the enemy)
+  const D = new Vector3(sx * 0.08, 1, 1.3).normalize();
   const align = Matrix.RotationAxis(Vector3.Cross(Vector3.Up(), D).normalize(), Math.acos(D.y));
   const pM = align.multiply(Matrix.Translation(0, 0, 0.11 * u));
   const L = 2.55;

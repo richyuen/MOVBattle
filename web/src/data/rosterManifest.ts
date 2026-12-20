@@ -237,7 +237,7 @@ const tribal = makeFaction(FactionId.Tribal, "tribal", [
   ["bone_mage", "Bone Mage", 300, "special_magic", { weaponHint: "bone_staff", projectileHint: "leaves", healthMultiplier: 0.715, damageMultiplier: 1.5, cooldownMultiplier: 2.5 }],
   ["chieftain", "Chieftain", 400, "boss_melee", { weaponHint: "club", healthMultiplier: 0.4, damageMultiplier: 0.48, cooldownMultiplier: 0.13 }],
   // tabs_screenshot_01: a mammoth's back stands about three and a half men above the grass; at the colossal class's own size it stood two and three quarters
-  ["mammoth", "Mammoth", 2200, "giant_melee", { size: "colossal", abilities: ["giant_slam", "charge_impact"], specialHint: "mammoth", visualPreset: "iconic_mammoth", behaviorPreset: "iconic_mammoth", controlStrength: 1.6, cooldownMultiplier: 1.6, giantScale: 1.25, healthMultiplier: 0.116, damageMultiplier: 0.504 }],
+  ["mammoth", "Mammoth", 2200, "giant_melee", { size: "colossal", abilities: ["giant_slam", "charge_impact"], specialHint: "mammoth", visualPreset: "iconic_mammoth", collisionScale: 1.85, behaviorPreset: "iconic_mammoth", controlStrength: 1.6, cooldownMultiplier: 1.6, giantScale: 1.25, healthMultiplier: 0.116, damageMultiplier: 0.504 }],
 ]);
 
 const farmer = makeFaction(FactionId.Farmer, "farmer", [
@@ -246,7 +246,7 @@ const farmer = makeFaction(FactionId.Farmer, "farmer", [
   ["hay_baler", "Hay Baler", 140, "shield_melee", { weaponHint: "hay_bale", hatHint: "straw_hat", size: "large", healthMultiplier: 0.34, damageMultiplier: 0.37, cooldownMultiplier: 0.29 }],
   ["potion_seller", "Potion Seller", 340, "thrower", { weaponHint: "potion", projectileHint: "bomb", healthMultiplier: 0.25, damageMultiplier: 0.04, cooldownMultiplier: 1.59 }],
   ["harvester", "Harvester", 500, "heavy_melee", { weaponHint: "scythe", healthMultiplier: 0.79, damageMultiplier: 0.403 }],
-  ["wheelbarrow", "Wheelbarrow", 1000, "charge_melee", { specialHint: "cart", size: "large", abilities: ["charge_impact"], healthMultiplier: 1.06 }],
+  ["wheelbarrow", "Wheelbarrow", 1000, "charge_melee", { specialHint: "cart", size: "large", abilities: ["charge_impact"], healthMultiplier: 1.06, collisionScale: 2 }],
   ["scarecrow", "Scarecrow", 280, "summoner", { abilities: ["volley_fire"], projectileHint: "crow", specialHint: "scarecrow", visualPreset: "iconic_scarecrow", behaviorPreset: "iconic_scarecrow", volleyCount: 8, healthMultiplier: 0.403, damageMultiplier: 2.72, cooldownMultiplier: 5 }],
 ]);
 
@@ -326,7 +326,7 @@ const wildWest = makeFaction(FactionId.WildWest, "wild_west", [
   ["miner", "Miner", 200, "heavy_melee", { healthMultiplier: 0.8, damageMultiplier: 0.43, cooldownMultiplier: 1.94, weaponHint: "hammer", hatHint: "hood" }],
   ["cactus", "Cactus", 400, "heavy_melee", { healthMultiplier: 0.64, damageMultiplier: 0.1, cooldownMultiplier: 0.69, specialHint: "cactus", size: "large" }],
   ["gunslinger", "Gunslinger", 650, "rapid_ranged", { healthMultiplier: 0.14, damageMultiplier: 0.71, cooldownMultiplier: 5.45, abilities: ["rapid_fire"], weaponHint: "flintlock", hatHint: "bandana" }],
-  ["lasso", "Lasso", 740, "charge_melee", { healthMultiplier: 0.48, abilities: ["pull_hook", "charge_impact"], specialHint: "horse", weaponHint: "spear", damageMultiplier: 0.696 }],
+  ["lasso", "Lasso", 740, "charge_melee", { healthMultiplier: 0.48, abilities: ["pull_hook", "charge_impact"], collisionScale: 2.2, specialHint: "horse", weaponHint: "spear", damageMultiplier: 0.696 }],
   ["deadeye", "Deadeye", 900, "gunner", { healthMultiplier: 0.14, damageMultiplier: 3.53, cooldownMultiplier: 1.39, weaponHint: "musket", hatHint: "bandana", engageRangeOverride: 16 }],
   ["quick_draw", "Quick Draw", 1200, "rapid_ranged", { abilities: ["rapid_fire"], weaponHint: "flintlock", hatHint: "captain_hat", visualPreset: "iconic_quick_draw", behaviorPreset: "iconic_quick_draw", burstCount: 6, healthMultiplier: 0.261, damageMultiplier: 2.35, cooldownMultiplier: 0.09 }],
 ]);
@@ -347,7 +347,7 @@ const legacy = makeFaction(FactionId.Legacy, "legacy", [
   // enemy out of its reach, or sends TABS's spinning burst at a man alone (simulationSystem WIZARD_BLAST, WIZARD_CLEAVE). Kept at 1,200, his
   // health and damage fitted at it (loop/scripts/balance/fit.mjs)
   ["wizard", "Wizard", 1200, "heavy_melee", { weaponHint: "sword", hatHint: "wizard_hat", healthMultiplier: 0.45, damageMultiplier: 0.45 }],
-  ["chariot", "Chariot", 1800, "charge_melee", { abilities: ["charge_impact"], specialHint: "horse", size: "large", healthMultiplier: 0.262, damageMultiplier: 0.844 }],
+  ["chariot", "Chariot", 1800, "charge_melee", { abilities: ["charge_impact"], specialHint: "horse", size: "large", healthMultiplier: 0.262, collisionScale: 3.1, damageMultiplier: 0.844 }],
   ["thor", "Thor", 4000, "special_magic", { abilities: ["lightning_strike"], weaponHint: "lightning_bolt", visualPreset: "iconic_thor", behaviorPreset: "iconic_thor", controlStrength: 1.35, cooldownMultiplier: 0.56, healthMultiplier: 0.239, damageMultiplier: 1.04 }],
   // kit audit (user 2026-12-18): TABS's Tank drives in, rams through and bashes with its barrel, no shelling from afar (simulationSystem TANK_RAM,
   // TANK_BASH); a toy battle tank in its wood design; refitted at its price
@@ -365,7 +365,7 @@ const good = makeFaction(FactionId.Good, "good", [
   ["radiant_glaive", "Radiant Glaive", 500, "polearm_melee", { weaponHint: "halberd", healthMultiplier: 0.38, damageMultiplier: 0.59, cooldownMultiplier: 0.48 }],
   ["righteous_paladin", "Righteous Paladin", 800, "heavy_melee", { weaponHint: "greatsword", shieldHint: "kite", healthMultiplier: 0.74, damageMultiplier: 0.43, cooldownMultiplier: 0.56 }],
   ["divine_arbiter", "Divine Arbiter", 1000, "special_magic", { abilities: ["lightning_strike"], weaponHint: "lightning_bolt", healthMultiplier: 0.05, cooldownMultiplier: 1.53 }],
-  ["sacred_elephant", "Sacred Elephant", 2000, "giant_melee", { size: "colossal", abilities: ["giant_slam"], specialHint: "mammoth", healthMultiplier: 0.0858, damageMultiplier: 0.536 }],
+  ["sacred_elephant", "Sacred Elephant", 2000, "giant_melee", { size: "colossal", abilities: ["giant_slam"], specialHint: "mammoth", healthMultiplier: 0.0858, collisionScale: 1.8, damageMultiplier: 0.536 }],
   ["chronomancer", "Chronomancer", 3000, "special_magic", { abilities: ["push_force", "freeze"], weaponHint: "staff", visualPreset: "iconic_chronomancer", behaviorPreset: "iconic_chronomancer", controlStrength: 1.45, statusDurationSeconds: 3.8, cooldownMultiplier: 0.27, healthMultiplier: 0.4, damageMultiplier: 0.39 }],
 ]);
 
