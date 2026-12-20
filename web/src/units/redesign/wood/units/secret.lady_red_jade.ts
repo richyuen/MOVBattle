@@ -77,7 +77,7 @@ function duelist(ctx: DesignContext): void {
   w.put(b.neck, w.walnut, coat(head, (a) => (Math.cos(a) > 0.3 ? 0.22 + 0.06 * Math.cos(a) - 0.04 * Math.abs(Math.sin(a * 0.5)) : 0.06) * hu, k(0.35 * hu), e, 32, 5));
   for (const x of [-1, 1]) {
     // closed lashed eyes, flicked up at the corners; fine arched brows
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.022, 0.15], [x * 0.055, 0.142], [x * 0.09, 0.152], [x * 0.1, 0.165]]), leaf(0.013 * hu), e, rx, 10));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1522 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.022, 0.15], [x * 0.055, 0.142], [x * 0.09, 0.152], [x * 0.1, 0.165]]), leaf(0.013 * hu), e, rx, 10)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.185], [x * 0.06, 0.195], [x * 0.095, 0.188]]), leaf(0.008 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.09 * hu, 0.105 * hu, 0.02 * hu, 0.014 * hu, e * 0.7, rx));
   }

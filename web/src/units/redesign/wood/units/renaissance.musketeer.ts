@@ -91,7 +91,7 @@ function musketeer(ctx: DesignContext): void {
   // a fierce moustache, a red nose, slit eyes under heavy brows, rouge cheeks
   for (const x of [-1, 1]) {
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.005, 0.11], [x * 0.05, 0.1], [x * 0.1, 0.112], [x * 0.125, 0.135]]), tail(0.04 * hu), e * 2.6, rx, 14));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.165], [x * 0.06, 0.162], [x * 0.09, 0.168]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.165 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.165], [x * 0.06, 0.162], [x * 0.09, 0.168]]), leaf(0.018 * hu), e, rx, 8)));
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.022, 0.19], [x * 0.06, 0.196], [x * 0.105, 0.21]]), leaf(0.03 * hu), e * 1.2, rx, 10));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.135 * hu, 0.024 * hu, 0.02 * hu, e * 0.7, rx));
   }

@@ -164,12 +164,15 @@ function cart(ctx: DesignContext, R: TransformNode): void {
   // ---- the wheel, its forks, the rest legs and the handles --------------------------------------------------------
   const WZ = 1.48, WY = 0.34, WR = 0.34;
   const circle = (r: number, n = 26) => Array.from({ length: n + 1 }, (_, j) => { const a = (j / n) * Math.PI * 2; return V(0, WY + Math.cos(a) * r, WZ + Math.sin(a) * r); });
+  // (a part of its own, turned as the barrow rolls: render/unitLife.ts)
+  w.part(R, "wheel", new Vector3(0, WY, WZ), {}, () => {
   put(w.walnut, tube(circle(WR - 0.04, 24), k(0.05), 7));
   put(w.team, tube(circle(WR - 0.1, 20), k(0.025), 6));
   const spoke = new Profile([[0.06, 0.026], [0.14, 0.032], [WR - 0.06, 0.022]]);
   for (let j = 0; j < 6; j++) put(w.maple, turn(spoke, 6, 1), at(0, WY, WZ, (j / 6) * Math.PI * 2 + 0.3));
   const hub = new Profile([[-0.15, 0.04], [-0.1, 0.07], [0, 0.085], [0.1, 0.07], [0.15, 0.04]]);
   put(w.oak, turn(hub, 10, 2), at(0, WY, WZ, 0, 0, Math.PI / 2));
+  });
   for (const s of [-1, 1]) {
     rod(w.walnut, V(s * BX, CY - 0.18, WZ - 0.06), V(s * 0.14, WY, WZ), 0.035, 0.03);
     ball(w.brass, 0.035, V(s * 0.15, WY, WZ), 6);

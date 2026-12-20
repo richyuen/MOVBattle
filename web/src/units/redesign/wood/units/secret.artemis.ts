@@ -85,7 +85,7 @@ function artemis(ctx: DesignContext): void {
   const rx = 0.14 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(N, w.ink, stroke(head, F([[x * 0.022, 0.15], [x * 0.055, 0.155], [x * 0.09, 0.168]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(N, "eyes", new Vector3(0, 0.1577 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.022, 0.15], [x * 0.055, 0.155], [x * 0.09, 0.168]]), leaf(0.018 * hu), e, rx, 8)));
     w.put(N, w.ink, stroke(head, F([[x * 0.016, 0.182], [x * 0.06, 0.19], [x * 0.1, 0.2]]), tail(0.016 * hu), e, rx, 8));
     w.put(N, w.rouge, blob(head, x * 0.085 * hu, 0.1 * hu, 0.022 * hu, 0.016 * hu, e * 0.7, rx));
   }

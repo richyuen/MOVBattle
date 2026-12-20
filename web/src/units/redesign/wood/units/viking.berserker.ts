@@ -57,7 +57,7 @@ function berserker(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.015, 0.15], [x * 0.06, 0.17], [x * 0.1, 0.19]]), leaf(0.026 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.135], [x * 0.065, 0.145], [x * 0.09, 0.155]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.145 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.135], [x * 0.065, 0.145], [x * 0.09, 0.155]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(b.neck, w.team, stroke(head, F([[x * 0.05, 0.12], [x * 0.07, 0.08], [x * 0.09, 0.04]]), leaf(0.02 * hu), e * 1.2, rx, 6));
   }
   w.put(b.neck, w.ink, blob(head, 0, 0.065 * hu, 0.035 * hu, 0.035 * hu, e, rx));

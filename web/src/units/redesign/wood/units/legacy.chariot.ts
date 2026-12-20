@@ -195,6 +195,8 @@ function build(ctx: DesignContext): void {
   const spokes = named("chariotSpoke");
   for (const sx of [-1, 1]) {
     const sp = spokes.find((s) => Math.sign(s.position.x) === sx && Math.abs(s.rotation.x) < 0.01) ?? named("chariotWheel").find((s) => Math.sign(s.position.x) === sx);
+    // (the game's own spoke, at the axle: turned as the engine rolls, render/unitLife.ts)
+    if (sp) sp.metadata = { ...(sp.metadata ?? {}), life: "wheel" };
     const WM = at(sx * 0.68, 0.46, CZ, 0, 0, -sx * Math.PI / 2);
     const disk = new Profile([[-0.08, 0.14], [-0.075, 0.38], [-0.06, 0.45], [0, 0.47], [0.06, 0.45], [0.075, 0.38], [0.08, 0.14]]);
     P(sp, w.maple, turn(disk, 20, 1), WM);

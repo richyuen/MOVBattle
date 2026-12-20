@@ -1,4 +1,4 @@
-import { Matrix } from "@babylonjs/core";
+import { Matrix, Vector3 } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, Profile, turn, coat, plate, stroke, blob, at, Workshop, k, leaf, roundRect, sides } from "../shop";
 
@@ -41,7 +41,7 @@ function shieldBearer(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // squeezed-shut eyes: two chevrons pointing in
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.16], [x * 0.065, 0.148], [x * 0.095, 0.16]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.156 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.16], [x * 0.065, 0.148], [x * 0.095, 0.16]]), leaf(0.018 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.188], [x * 0.06, 0.176], [x * 0.1, 0.182]]), leaf(0.016 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.105 * hu, 0.105 * hu, 0.032 * hu, 0.026 * hu, e * 0.7, rx));
   }

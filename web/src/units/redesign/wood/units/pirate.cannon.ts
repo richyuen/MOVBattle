@@ -28,6 +28,8 @@ function build(ctx: DesignContext): void {
   const WY = 0.375, WX = 0.5, RR = 0.29, RT = 0.085;
   for (const sx of [-1, 1]) {
     const x = sx * WX;
+    // (a part of its own, turned as the gun rolls: render/unitLife.ts)
+    w.part(R, "wheel", new Vector3(x, WY, 0), {}, () => {
     for (let q = 0; q < 4; q++) {
       const arc: Vector3[] = Array.from({ length: 7 }, (_, j) => { const a = ((q + j / 6) / 4) * Math.PI * 2 + Math.PI / 4; return new Vector3(x, WY + Math.sin(a) * RR, Math.cos(a) * RR); });
       w.put(R, q % 2 ? w.ivory : w.team, tube(arc, k(RT), 10));
@@ -41,6 +43,7 @@ function build(ctx: DesignContext): void {
     w.put(R, w.walnut, turn(disc, 22, 1), at(x, WY, 0, 0, 0, Math.PI / 2));
     const hub = new Profile([[0, 0.08], [0.04, 0.09], [0.08, 0.06], [0.1, 0]]);
     w.put(R, w.brass, turn(hub, 14, 2), at(x + sx * 0.03, WY, 0, 0, 0, -sx * Math.PI / 2));
+    });
   }
   w.put(R, w.walnut, turn(new Profile([[-0.5, 0.045], [0.5, 0.045]]), 10, 1), at(0, WY, 0, 0, 0, Math.PI / 2));
 

@@ -1021,6 +1021,15 @@ export class ProceduralAnimator {
   }
 
   get state(): AnimState { return this._state; }
+  /**
+   * For the drawn-only nocked arrow (render/unitLife.ts): how far the bowstring is drawn now, 0 to 1, and 0 off a draw. 0 too for a bow
+   * that shows a nocked arrow of its own (the ice bow and Artemis's under ?art=none).
+   */
+  get bowDraw(): number {
+    if (this._state !== AnimState.Attacking || this._attackMotion !== "bow_draw_release") return 0;
+    const own = this._iceNock?.arrow;
+    return own && own.layerMask !== 0 ? 0 : this._bowStringDraw;
+  }
 
   setState(state: AnimState): void {
     if (this._state === state) return;
@@ -1090,7 +1099,8 @@ export class ProceduralAnimator {
     const hand = this._body.rightHand.getChildren();
     const designed = hand.find((n) => n.metadata?.thrown && (n as TransformNode).isEnabled()) as TransformNode | undefined;
     if (designed) return designed;
-    return hand.find((n): n is TransformNode => !/HandM$/.test(n.name) && !n.metadata?.visualKey && (n as TransformNode).isEnabled()) as TransformNode | undefined ?? null;
+    // (nor the node a design's held things ride, wood/shop.ts gearOf: it stands before the design's pieces among the hand's children)
+    return hand.find((n): n is TransformNode => !/HandM$/.test(n.name) && !n.metadata?.visualKey && !n.metadata?.life && (n as TransformNode).isEnabled()) as TransformNode | undefined ?? null;
   }
 
   /** The held prop has left the hand: it is not drawn there again until the next windup. */
@@ -1177,7 +1187,12 @@ export class ProceduralAnimator {
   private _drawnWeapon: { pieces: TransformNode[]; tip: Vector3; reach: number } | null | undefined = undefined;
   private _drawnW = 0;
   private _measureDrawnWeapon(): { pieces: TransformNode[]; tip: Vector3; reach: number } | null {
-    const pieces = this._body.rightHand.getChildren().filter((n): n is Mesh => n instanceof Mesh && n.name === "wood");
+    // (what the hand holds is on a node of its own, wood/shop.ts gearOf; taken with the fist in the order the pieces were first put on the
+    // hand, as when they were one piece, so the tip is the same tip to the bit)
+    const kids = this._body.rightHand.getChildren();
+    const wood = (n: Node): n is Mesh => n instanceof Mesh && n.name === "wood";
+    const pieces = [...kids.filter(wood), ...kids.filter((n) => n.name === "life_gear").flatMap((n) => n.getChildren().filter(wood))]
+      .sort((a, b) => (a.metadata?.handOrder ?? 0) - (b.metadata?.handOrder ?? 0));
     let far = 0;
     const each = (f: (x: number, y: number, z: number) => void) => {
       for (const m of pieces) {

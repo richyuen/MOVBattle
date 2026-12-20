@@ -64,9 +64,9 @@ function painter(ctx: DesignContext): void {
   // walnut tufts sticking out over the ears
   for (const x of [-1, 1]) w.put(b.neck, w.walnut, turn(new Profile([[0, 0.045], [0.04, 0.04], [0.08, 0.016], [0.1, 0]], hu), 8, 2), at(x * 0.16 * hu, 0.17 * hu, -0.03 * hu, 0, 0, -x * 1.85));
   // the open eye, wide and round-browed; the other screwed shut
-  w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.038, 0.15], [-ls * 0.064, 0.158], [-ls * 0.09, 0.15]]), leaf(0.02 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1527 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.038, 0.15], [-ls * 0.064, 0.158], [-ls * 0.09, 0.15]]), leaf(0.02 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.188], [-ls * 0.064, 0.206], [-ls * 0.1, 0.194]]), leaf(0.014 * hu), e, rx, 8));
-  w.put(b.neck, w.ink, stroke(head, F([[ls * 0.095, 0.162], [ls * 0.064, 0.148], [ls * 0.035, 0.156]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1553 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[ls * 0.095, 0.162], [ls * 0.064, 0.148], [ls * 0.035, 0.156]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.17], [ls * 0.064, 0.178], [ls * 0.1, 0.168]]), leaf(0.016 * hu), e, rx, 8));
   w.put(b.neck, w.rouge, blob(head, 0, 0.11 * hu, 0.03 * hu, 0.026 * hu, e * 2, rx));
   // tongue poked out of the corner of the mouth

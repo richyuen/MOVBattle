@@ -71,7 +71,7 @@ function miner(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // squinting slits under thick ivory brows
-    w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.155], [x * 0.09, 0.148]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(N, "eyes", new Vector3(0, 0.151 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.155], [x * 0.09, 0.148]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(N, w.ivory, stroke(head, F([[x * 0.02, 0.175], [x * 0.06, 0.19], [x * 0.11, 0.182]]), leaf(0.04 * hu), e * 1.6, rx, 10));
     w.put(N, w.rouge, blob(head, x * 0.1 * hu, 0.115 * hu, 0.03 * hu, 0.022 * hu, e * 0.7, rx));
   }

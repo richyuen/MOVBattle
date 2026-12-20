@@ -88,7 +88,7 @@ function harpooner(ctx: DesignContext): void {
   w.put(b.neck, w.walnut, coat(head, k(-0.035 * hu), (a) => (0.03 + 0.045 * Math.max(0, Math.cos(a)) ** 0.6) * hu, 0.006 * hu, 16, 3));
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.175], [x * 0.065, 0.185], [x * 0.11, 0.17]]), leaf(0.034 * hu), e, rx, 8));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.145], [x * 0.062, 0.148], [x * 0.09, 0.143]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1453 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.145], [x * 0.062, 0.148], [x * 0.09, 0.143]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.11 * hu, 0.1 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }
   // a broken nose, a grim mouth and a scar

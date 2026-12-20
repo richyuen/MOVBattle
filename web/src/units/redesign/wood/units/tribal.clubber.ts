@@ -61,7 +61,7 @@ function clubber(ctx: DesignContext): void {
   for (const x of [-1, 1]) {
     // a heavy brow slanting down to the nose, slit eyes under it
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.16], [x * 0.06, 0.175], [x * 0.11, 0.19]]), leaf(0.034 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.14], [x * 0.06, 0.145], [x * 0.088, 0.142]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1423 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.14], [x * 0.06, 0.145], [x * 0.088, 0.142]]), leaf(0.016 * hu), e, rx, 8)));
     // war stripes on the cheeks
     for (const dy of [0, 0.03]) w.put(b.neck, w.team, stroke(head, F([[x * 0.085, 0.11 - dy], [x * 0.13, 0.108 - dy]]), leaf(0.018 * hu), e * 1.2, rx, 6));
   }

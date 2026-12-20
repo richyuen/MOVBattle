@@ -80,7 +80,7 @@ function pike(ctx: DesignContext): void {
     if (x < 0) w.put(b.neck, w.ink, stroke(head, F([[x * 0.015, 0.13], [x * 0.04, 0.124], [x * 0.065, 0.13]]), leaf(0.012 * hu), e, rx, 8));
     else w.put(b.neck, w.ink, stroke(head, F([[x * 0.015, 0.128], [x * 0.04, 0.136], [x * 0.065, 0.128]]), leaf(0.014 * hu), e, rx, 8));
     // brows pushed up in the middle: he would rather not be here
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.165], [x * 0.04, 0.162], [x * 0.07, 0.15]]), leaf(0.01 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.159 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.165], [x * 0.04, 0.162], [x * 0.07, 0.15]]), leaf(0.01 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.06 * hu, 0.09 * hu, 0.016 * hu, 0.012 * hu, e * 0.7, rx));
     // mandibles
     w.put(b.neck, w.walnut, tube([V(x * 0.03 * hu, 0.05 * hu, 0.08 * hu), V(x * 0.035 * hu, 0.02 * hu, 0.1 * hu), V(x * 0.012 * hu, 0.0, 0.105 * hu)], (t) => (0.012 - 0.008 * t) * hu, 5, 8));

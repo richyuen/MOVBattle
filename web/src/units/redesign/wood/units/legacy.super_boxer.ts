@@ -57,8 +57,11 @@ function superBoxer(ctx: DesignContext): void {
   w.put(b.torso, w.team, tube(knot, k(0.045 * u), 8));
   const sc: Vector3[] = [];
   for (let j = 0; j <= 8; j++) { const t = j / 8; sc.push(V((0.1 + t * 0.62) * u, ny0 + (0.0 - t * 0.04) * u + Math.sin(t * 9) * 0.06 * u, -0.08 * u - t * 0.55 * u)); }
-  w.put(b.torso, w.team, tube(sc, (t) => (0.065 - t * 0.015) * u, 8, 18));
-  w.put(b.torso, w.ivory, tube([sc[8], sc[8].add(V(0.02 * u, -0.02 * u, -0.06 * u))], k(0.045 * u), 8));
+  // (a part of its own, lifted by his speed and sprung: render/unitLife.ts)
+  w.part(b.torso, "sway", sc[0], { droop: 0.25 }, () => {
+    w.put(b.torso, w.team, tube(sc, (t) => (0.065 - t * 0.015) * u, 8, 18));
+    w.put(b.torso, w.ivory, tube([sc[8], sc[8].add(V(0.02 * u, -0.02 * u, -0.06 * u))], k(0.045 * u), 8));
+  });
 
   // ---- limbs: long and lean; spring forearms; gloves
   for (const s of sides(ctx)) {
@@ -98,7 +101,7 @@ function superBoxer(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.165], [x * 0.055, 0.17], [x * 0.095, 0.18]]), tail(0.03 * hu), e * 1.4, rx, 8));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.148], [x * 0.058, 0.15], [x * 0.088, 0.156]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1513 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.148], [x * 0.058, 0.15], [x * 0.088, 0.156]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.024 * hu, 0.018 * hu, e * 0.7, rx));
   }
   // the grin: an ink slot with an ivory row of teeth in it

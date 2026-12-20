@@ -70,7 +70,7 @@ function blunderbuss(ctx: DesignContext): void {
   w.put(b.neck, w.walnut, coat(head, k(-0.04 * hu), (a) => (0.03 + 0.1 * Math.max(0, Math.cos(a)) ** 0.7) * hu, 0.022 * hu, 24, 4));
   w.put(b.neck, w.walnut, blob(head, 0, 0.09 * hu, 0.11 * hu, 0.06 * hu, 0.03 * hu, rx, 0.2, 2));
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.165], [x * 0.06, 0.158], [x * 0.09, 0.165]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1627 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.165], [x * 0.06, 0.158], [x * 0.09, 0.165]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.025, 0.19], [x * 0.06, 0.185], [x * 0.1, 0.19]]), leaf(0.03 * hu), e * 1.2, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.095 * hu, 0.135 * hu, 0.028 * hu, 0.022 * hu, e * 0.7, rx));
   }

@@ -49,7 +49,7 @@ function archer(ctx: DesignContext): void {
     w.put(s.sh, w.team, turn(new Profile([[-0.07, 0.07], [-0.03, 0.085], [0.02, 0.075], [0.05, 0.04], [0.06, 0]], u), 16, 2), at(s.sx * 0.01 * u, 0, 0, 0, 0, -s.sx * 0.25));
     const fa = w.limb(s.el, m.foreArm, 0.038 * u, 0.032 * u, w.maple, w.walnut, 0.04 * u);
     // the bow arm wears a long leather bracer
-    if (s.sx === ls) w.put(s.el, w.leather, coat(fa, k(-m.foreArm * 0.85), k(-m.foreArm * 0.3), 0.012 * u, 14, 3));
+    if (s.sx !== ls) w.put(s.el, w.leather, coat(fa, k(-m.foreArm * 0.85), k(-m.foreArm * 0.3), 0.012 * u, 14, 3));
     w.fist(s.ha, 0.05 * u, s.sx, w.maple);
     w.limb(s.hp, m.thigh, 0.05 * u, 0.04 * u, w.maple, w.walnut, 0.056 * u);
     const sh = w.limb(s.kn, m.shin - 0.04 * u, 0.042 * u, 0.036 * u, w.maple, w.walnut, 0.046 * u);
@@ -77,17 +77,19 @@ function archer(ctx: DesignContext): void {
   const rx = 0.158 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   // aiming eye: a narrow slit under a lifted brow; the other screwed shut
-  w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.16], [ls * 0.06, 0.163], [ls * 0.09, 0.158]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1603 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.16], [ls * 0.06, 0.163], [ls * 0.09, 0.158]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[ls * 0.025, 0.195], [ls * 0.06, 0.21], [ls * 0.1, 0.205]]), leaf(0.014 * hu), e, rx, 8));
-  w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.17], [-ls * 0.06, 0.155], [-ls * 0.09, 0.165]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1633 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.17], [-ls * 0.06, 0.155], [-ls * 0.09, 0.165]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.025, 0.18], [-ls * 0.06, 0.19], [-ls * 0.1, 0.18]]), leaf(0.012 * hu), e, rx, 8));
   for (const x of [-1, 1]) w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.024 * hu, 0.018 * hu, e * 0.7, rx));
   // tongue poked out of the corner of the mouth in concentration
   w.put(b.neck, w.ink, stroke(head, F([[-0.035, 0.07], [0.0, 0.066], [0.035, 0.072]]), leaf(0.012 * hu), e, rx, 8));
   w.put(b.neck, w.rouge, blob(head, ls * 0.03 * hu, 0.058 * hu, 0.012 * hu, 0.014 * hu, e * 1.6, rx));
 
-  // the bow in the off hand: a recurve, limbs swept back, tips curled forward into fiddle scrolls
-  const bh = sides(ctx)[0].ha;
+  // the bow in the right fist: a recurve, limbs swept back, tips curled forward into fiddle scrolls
+  // (the shot holds the right fist out, its +Z up and +Y back at the archer: the bow is built up +Y with its string toward -Z and stood up there)
+  const bh = sides(ctx)[1].ha;
+  w.held(bh, Matrix.RotationX(Math.PI / 2), () => {
   const L = 0.5 * u;
   const limbPts: number[][] = [];
   for (let j = 0; j <= 12; j++) {
@@ -112,6 +114,7 @@ function archer(ctx: DesignContext): void {
   // the string, drawn taut between the tips behind the grip
   w.put(bh, w.ivory, tube([new Vector3(0, -L, -0.14 * u), new Vector3(0, L, -0.14 * u)], k(0.005 * u), 4));
 
+  });
   w.finish();
 }
 

@@ -74,7 +74,7 @@ function jarl(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(N, w.ink, stroke(head, F([[x * 0.018, 0.168], [x * 0.06, 0.182], [x * 0.11, 0.2]]), tail(0.04 * hu), e, rx, 10));
-    w.put(N, w.ink, stroke(head, F([[x * 0.032, 0.15], [x * 0.062, 0.146], [x * 0.092, 0.152]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(N, "eyes", new Vector3(0, 0.1493 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.032, 0.15], [x * 0.062, 0.146], [x * 0.092, 0.152]]), leaf(0.018 * hu), e, rx, 8)));
     w.put(N, w.rouge, blob(head, x * 0.1 * hu, 0.115 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
     // a great walnut moustache sweeping out
     w.put(N, w.walnut, stroke(head, F([[x * 0.004, 0.105], [x * 0.06, 0.1], [x * 0.12, 0.11], [x * 0.155, 0.135]]), tail(0.05 * hu), e * 1.8, rx, 12));

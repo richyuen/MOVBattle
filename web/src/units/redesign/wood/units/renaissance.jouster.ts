@@ -191,7 +191,8 @@ function build(ctx: DesignContext): void {
   const yoke = new Profile([[-m.shoulderX, 0.045 * u], [0, 0.06 * u], [m.shoulderX, 0.045 * u]]);
   w.put(b.torso, w.walnut, turn(yoke, 12, 2), at(0, m.shoulderY, 0, 0, 0, Math.PI / 2));
   // a short enamel cape off the back
-  w.put(b.torso, w.team, patch(new Profile([[m.shoulderY - 0.42 * u, 0.26 * u], [m.shoulderY - 0.1 * u, 0.23 * u], [m.shoulderY + 0.03 * u, 0.15 * u]]), Math.PI - 1.3, Math.PI + 1.3, (a) => m.shoulderY - (0.4 + 0.03 * Math.sin(a * 7)) * u, k(m.shoulderY + 0.02 * u), 0.0, 22, 4));
+  // (a part of its own, hung from the shoulders: the charge billows it out behind, render/unitLife.ts)
+  w.part(b.torso, "sway", new Vector3(0, m.shoulderY, -0.16 * u), { droop: 0, give: 0.07, limit: 0.7 }, () => w.put(b.torso, w.team, patch(new Profile([[m.shoulderY - 0.42 * u, 0.26 * u], [m.shoulderY - 0.1 * u, 0.23 * u], [m.shoulderY + 0.03 * u, 0.15 * u]]), Math.PI - 1.3, Math.PI + 1.3, (a) => m.shoulderY - (0.4 + 0.03 * Math.sin(a * 7)) * u, k(m.shoulderY + 0.02 * u), 0.0, 22, 4)));
 
   for (const s of lr) {
     w.limb(s.sh, m.upperArm, 0.055 * u, 0.047 * u, w.maple, w.walnut, 0.062 * u);

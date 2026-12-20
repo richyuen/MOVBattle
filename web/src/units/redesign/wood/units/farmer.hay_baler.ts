@@ -54,7 +54,7 @@ function baler(ctx: DesignContext): void {
   const rx = 0.175 * hu, e = 0.008 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.15], [x * 0.06, 0.162], [x * 0.092, 0.15]]), leaf(0.02 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.154 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.15], [x * 0.06, 0.162], [x * 0.092, 0.15]]), leaf(0.02 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.19], [x * 0.065, 0.196], [x * 0.1, 0.186]]), leaf(0.026 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.11 * hu, 0.1 * hu, 0.032 * hu, 0.024 * hu, e * 0.7, rx));
     // sideburns

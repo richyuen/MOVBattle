@@ -90,9 +90,9 @@ function balloonist(ctx: DesignContext): void {
   }
   const rx = 0.162 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
-  w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.155], [ls * 0.06, 0.158], [ls * 0.09, 0.152]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.155 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.155], [ls * 0.06, 0.158], [ls * 0.09, 0.152]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[ls * 0.025, 0.188], [ls * 0.06, 0.2], [ls * 0.1, 0.195]]), leaf(0.014 * hu), e, rx, 8));
-  w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.163], [-ls * 0.06, 0.15], [-ls * 0.09, 0.16]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1577 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.163], [-ls * 0.06, 0.15], [-ls * 0.09, 0.16]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.025, 0.175], [-ls * 0.06, 0.185], [-ls * 0.1, 0.175]]), leaf(0.012 * hu), e, rx, 8));
   for (const x of [-1, 1]) w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   w.put(b.neck, w.ink, stroke(head, F([[-0.04, 0.08], [0.0, 0.062], [0.04, 0.08]]), leaf(0.014 * hu), e, rx, 8));

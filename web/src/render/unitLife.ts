@@ -1,0 +1,357 @@
+// The men's and machines' small motions that only draw (render/polish.ts): wheels that turn with the ground covered, cloth and plumes that
+// lag behind a move, the winners' cheer. Like the ragdolls and the terrain lift, each is written onto its node before a drawn frame and put
+// back after it, so the battle, which reads those nodes, never sees one: the same battle whatever is drawn. Timed by the world clock and the
+// ground a unit has covered between drawn frames; no random numbers.
+//   wheel  a design part made by Workshop.part(joint, "wheel", centre, { radius }): turned about its joint's side axis by distance / radius
+//   sway   a design part made by Workshop.part(joint, "sway", pivot, { droop, give, limit }): hung low at rest, lifted by the unit's speed, on a spring
+//   cheer  the winners' arms thrown up and a hop, once the result is in
+//   nock   an arrow on the string while a bow is drawn, from the string hand through the bow hand; gone at the loose, when the missile flies
+//   eyes   a design part made by Workshop.part(joint, "eyes", ...): painted eyes squashed shut for a blink, wide at a blow, shut in death
+//   wear   chips of bare wood on a unit's paint, more as it loses health: each found by a ray onto one of its pieces and stuck there
+//   gear   what a hand held (the Workshop puts it on a node of its own, "gear") is let go when the man dies: tossed, it falls and lies flat
+import { Color3, Mesh, MeshBuilder, Quaternion, Ray, StandardMaterial, Vector3, VertexData } from "@babylonjs/core";
+import type { AbstractMesh, InstancedMesh, Scene, TransformNode } from "@babylonjs/core";
+import type { RuntimeUnit } from "../units/runtimeUnit";
+import { TEAM_COLORS } from "../data/factionColors";
+import { groundHeightAt, markStatic } from "../map/terrain";
+import { withOwnRandom } from "../physics/random";
+
+export interface LifeOptions { wheels: boolean; sway: boolean; cheer: boolean; nock: boolean; gear: boolean; wear: boolean; faces: boolean }
+
+/**
+ * The nocked arrow: the flying arrow's make (projectileSystem "arrow"), .slim of its thickness, reaching .past m beyond the bow fist, shown
+ * once the string is drawn past .from. For the plain bows (.on): the Ice and Firework Archers carry their arrow on the bow already, the
+ * Snake Archer nocks his snake, and a harpoon gun or a hatchet arm that borrows the bow's motion nocks nothing.
+ */
+const NOCK = { long: 0.75, thick: 0.035, tip: 0.1, tipWide: 0.055, fletch: 0.1, from: 0.2, behind: 0.04, slim: 0.7, past: 0.2, most: 1.1, on: /\.(archer|skeleton_archer|poacher|artemis|cupid|balloon_archer)$/ };
+const SHAFT = new Color3(0.3, 0.2, 0.11);
+
+interface Part { node: TransformNode; kind: "wheel" | "sway" | "gear" | "eyes"; radius: number; give: number; limit: number; angle: number; speed: number; side: number; droop: number; drop?: Drop }
+/** A thing let go: its middle `at` and turn `q` in the world, moving at `v` and turning about `axis`; `flat` its turn lying down, once landed at `landed` */
+interface Drop { centre: Vector3; thin: Vector3; half: number; at: Vector3; q: Quaternion; v: Vector3; axis: Vector3; landed: number; from?: Quaternion; flat?: Quaternion }
+/** Let go: tossed .up m/s and .out m/s away from the man, turning .spin rad/s, under .g; lying flat .settle s after it lands */
+const DROP = { up: 1.7, out: 0.9, spin: 5, g: 9.8, settle: 0.18 };
+interface Life { parts: Part[]; x: number; z: number; seen: number; v: number; phase: number; chips: InstancedMesh[]; tried: number; health: number; struck: number }
+/** Eyes: a blink .blink s long every .every to .every + .spread s, squashed to .shut; wide (.wide) for .start s after a blow; .dead once dead */
+const EYES = { blink: 0.13, every: 2.8, spread: 2.4, shut: 0.12, wide: 2.3, start: 0.32, dead: 0.3 };
+/**
+ * Wear: up to .most chips on a unit that has lost all its health, each .size to .size + .more m across (at a man's scale), a hair .lift
+ * off the paint; on pieces at least .piece m across, struck from within .front rad of the way the unit faces.
+ */
+const WEAR = { most: 7, size: 0.045, more: 0.04, lift: 0.004, piece: 0.16, front: 2.2, shapes: 3 };
+const BARE = new Color3(0.95, 0.83, 0.6), TORN = new Color3(0.55, 0.38, 0.2);
+
+/** The cheer: arms up to .arms rad, pumping .pump rad at .beat Hz, the hop .hop m high; eased in over .ease s */
+const CHEER = { arms: 2.7, pump: 0.28, beat: 2.3, hop: 0.16, ease: 0.35, spread: 0.35 };
+/** A swaying part's spring: .pull 1/s² back to rest, .damp 1/s */
+const SWAY = { pull: 60, damp: 9 };
+
+export class UnitLife {
+  private lives = new WeakMap<RuntimeUnit, Life>();
+  private saved: Array<{ node: TransformNode; q: Quaternion | null; x: number; y: number; z: number; px: number; py: number; pz: number; sy: number }> = [];
+  private units: readonly RuntimeUnit[] = [];
+  private clock = 0;
+  private last = -1;
+  /** The side that won and when (world clock), or null while the battle is undecided */
+  private won: { team: number; at: number } | null = null;
+  private arrows = new Map<RuntimeUnit, InstancedMesh>();
+  private arrowOf = new Map<number, Mesh>();
+
+  constructor(private scene: Scene, private opts: LifeOptions) {
+    scene.onBeforeRenderObservable.add(() => this.write());
+    // Put back before the ragdolls put theirs back: what this wrote was written over theirs
+    scene.onAfterRenderObservable.add(() => this.restore(), undefined, true);
+  }
+
+  /** Before each drawn frame: who is on the field, the world clock, and the winning side once the result is in (null before) */
+  sync(units: readonly RuntimeUnit[], clock: number, winner: number | null): void {
+    this.units = units;
+    this.clock = clock;
+    if (winner === null) this.won = null;
+    else if (!this.won || this.won.team !== winner) this.won = { team: winner, at: clock };
+  }
+
+  private lifeOf(unit: RuntimeUnit): Life {
+    let life = this.lives.get(unit);
+    if (life) return life;
+    const parts: Part[] = [];
+    for (const node of unit.body.root.getDescendants(false, (n) => (n.metadata as { life?: string } | null)?.life !== undefined) as TransformNode[]) {
+      const m = node.metadata as { life: "wheel" | "sway" | "gear" | "eyes"; radius?: number; give?: number; limit?: number; side?: number; droop?: number };
+      // A wheel's radius is its axle's height over the ground the unit stands on
+      node.computeWorldMatrix(true);
+      const axle = node.getAbsolutePosition().y - unit.body.root.getAbsolutePosition().y;
+      parts.push({ node, kind: m.life, radius: m.radius ?? Math.max(0.08, axle), give: m.give ?? 0.12, limit: m.limit ?? 0.5, angle: -(m.droop ?? 0.3), speed: 0, side: m.side ?? 0, droop: m.droop ?? 0.3 });
+    }
+    // A unit's own phase, from where it was placed: the winners do not hop as one
+    const p = unit.body.root.position;
+    life = { parts, x: p.x, z: p.z, seen: this.clock, v: 0, phase: ((Math.abs(p.x * 7.13 + p.z * 3.71) % 1) + 1) % 1, chips: [], tried: 0, health: unit.currentHealth, struck: -9 };
+    this.lives.set(unit, life);
+    return life;
+  }
+
+  private keep(node: TransformNode): void {
+    this.saved.push({ node, q: node.rotationQuaternion, x: node.rotation.x, y: node.rotation.y, z: node.rotation.z, px: node.position.x, py: node.position.y, pz: node.position.z, sy: node.scaling.y });
+  }
+
+  private write(): void {
+    const dt = this.last < 0 ? 0 : Math.min(0.1, Math.max(0, this.clock - this.last));
+    this.last = this.clock;
+    for (const [unit, arrow] of this.arrows) {
+      if (arrow.isDisposed() || unit.body.root.isDisposed()) { arrow.dispose(); this.arrows.delete(unit); } else arrow.setEnabled(false);
+    }
+    for (const unit of this.units) {
+      const root = unit.body.root;
+      if (root.isDisposed() || !root.isEnabled()) continue;
+      const life = this.lifeOf(unit);
+      if (this.opts.nock && !unit.isDead && !unit.isToppled && !unit.isDowned) this.nock(unit);
+      if (this.opts.wear) this.wear(unit, life);
+      // The ground covered since the last drawn frame, along the way the unit faces
+      const p = root.position, yaw = root.rotation.y;
+      let moved = (p.x - life.x) * Math.sin(yaw) + (p.z - life.z) * Math.cos(yaw);
+      if (Math.abs(moved) > 3) moved = 0; // placed elsewhere, a teleport
+      life.x = p.x; life.z = p.z;
+      if (dt > 0) life.v = moved / dt;
+      // A blow: health lost since the last frame drawn
+      if (unit.currentHealth < life.health - 1e-6) life.struck = this.clock;
+      life.health = unit.currentHealth;
+      const eyes = !this.opts.faces ? 1 : unit.isDead ? EYES.dead : this.clock - life.struck < EYES.start ? EYES.wide
+        : (this.clock + life.phase * 9) % (EYES.every + life.phase * EYES.spread) < EYES.blink ? EYES.shut : 1;
+      for (const part of life.parts) {
+        if (part.node.isDisposed()) continue;
+        if (part.kind === "eyes") {
+          if (eyes !== 1) { this.keep(part.node); part.node.scaling.y = eyes; }
+          continue;
+        }
+        if (part.kind === "gear") {
+          if (!this.opts.gear || !unit.isDead) part.drop = undefined;
+          else this.drop(unit, part, dt);
+        } else if (part.kind === "wheel") {
+          if (!this.opts.wheels) continue;
+          if (!unit.isDead) part.angle += moved / part.radius;
+          this.keep(part.node);
+          part.node.rotation.x += part.angle;
+        } else if (this.opts.sway) {
+          // Hung low at rest, lifted by the unit's speed, sprung between the two
+          const want = -part.droop + Math.min(part.limit, Math.abs(life.v) * part.give);
+          if (dt > 0) {
+            part.speed += ((want - part.angle) * SWAY.pull - part.speed * SWAY.damp) * dt;
+            part.angle += part.speed * dt;
+          }
+          this.keep(part.node);
+          part.node.rotation.x = part.angle + 0.03 * Math.sin(this.clock * 2.1 + life.phase * 6.28);
+          if (part.side) part.node.rotation.z = part.side * Math.abs(part.angle) * 0.3;
+        }
+      }
+      if (this.opts.cheer && this.won && unit.team === this.won.team && !unit.isDead && !unit.hasLeft && !unit.isToppled && !unit.isDowned) this.cheer(unit, life);
+    }
+  }
+
+  private chipShapes: Mesh[] = [];
+  /** A chip: a ragged flake of bare wood, torn darker at its edge, flat in its own XY and facing +Z */
+  private chipShape(which: number): Mesh {
+    const made = this.chipShapes[which];
+    if (made && !made.isDisposed()) return made;
+    return (this.chipShapes[which] = withOwnRandom(() => {
+      const n = 7, p = [0, 0, 0], c = [BARE.r, BARE.g, BARE.b, 1], i: number[] = [];
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2, r = 0.5 * (0.55 + 0.45 * Math.abs(Math.sin(k * 2.7 + which * 1.9)));
+        p.push(Math.cos(a) * r * 1.5, Math.sin(a) * r * 0.8, 0);
+        c.push(TORN.r, TORN.g, TORN.b, 1);
+        i.push(0, 1 + k, 1 + ((k + 1) % n));
+      }
+      const mesh = new Mesh("lifeChipSource", this.scene), data = new VertexData();
+      data.positions = p; data.indices = i; data.colors = c; data.normals = p.map((_, q) => (q % 3 === 2 ? 1 : 0));
+      data.applyToMesh(mesh);
+      const mat = new StandardMaterial("lifeChip", this.scene);
+      mat.diffuseColor = Color3.White(); mat.specularColor = Color3.Black(); mat.backFaceCulling = false; mat.zOffset = -3;
+      mesh.material = mat;
+      mesh.isPickable = false;
+      mesh.setEnabled(false);
+      return mesh;
+    }));
+  }
+
+  /** As many chips as the health lost calls for: a new one where a ray from before the unit meets one of its pieces */
+  private wear(unit: RuntimeUnit, life: Life): void {
+    const lost = 1 - Math.max(0, unit.currentHealth) / Math.max(1, unit.maxHealth);
+    const want = unit.isDead ? WEAR.most : Math.min(WEAR.most, Math.floor(lost * (WEAR.most + 1)));
+    // Healed, or stood up again for another battle: the newest come off first
+    while (life.chips.length > want) { life.chips.pop()!.dispose(); life.tried = life.chips.length; }
+    if (life.chips.length >= want || life.tried >= want + 4) return;
+    const k = life.tried++;
+    const h = (n: number): number => { const v = Math.sin((life.phase + 1) * 127.1 + k * 311.7 + n * 74.7) * 43758.5453; return v - Math.floor(v); };
+    const root = unit.body.root;
+    const pieces = (root.getChildMeshes(false) as Mesh[]).filter((m) => m.name === "wood" && m.layerMask !== 0 && m.isEnabled() && !m.metadata?.thrown && m.getTotalVertices() > 0);
+    if (pieces.length === 0) { life.tried = want + 4; return; }
+    const size = Math.abs(root.absoluteScaling.y) || 1;
+    const big = pieces.filter((m) => { m.computeWorldMatrix(true); return m.getBoundingInfo().boundingBox.extendSizeWorld.length() * 2 > WEAR.piece * size; });
+    const piece = (big.length ? big : pieces)[Math.floor(h(1) * (big.length || pieces.length))];
+    const box = piece.getBoundingInfo().boundingBox;
+    const aim = box.centerWorld.add(new Vector3((h(2) - 0.5) * box.extendSizeWorld.x, (h(3) - 0.5) * box.extendSizeWorld.y * 1.2, (h(4) - 0.5) * box.extendSizeWorld.z));
+    const turn = root.rotation.y + (h(5) - 0.5) * WEAR.front;
+    const from = new Vector3(Math.sin(turn), 0.25 * (h(6) - 0.3), Math.cos(turn)).normalize();
+    const hit = piece.intersects(new Ray(aim.add(from.scale(3)), from.scale(-1), 6), false);
+    if (!hit.hit || !hit.pickedPoint) return;
+    const normal = hit.getNormal(true, true) ?? from;
+    if (Vector3.Dot(normal, from) < 0) normal.scaleInPlace(-1);
+    const parent = piece.parent as TransformNode;
+    parent.computeWorldMatrix(true);
+    const world = parent.getWorldMatrix(), inverse = world.clone().invert(), scale = new Vector3(), turnOf = new Quaternion();
+    world.decompose(scale, turnOf);
+    const chip = withOwnRandom(() => this.chipShape(k % WEAR.shapes).createInstance("lifeChip"));
+    chip.isPickable = false;
+    chip.parent = parent;
+    chip.position = Vector3.TransformCoordinates(hit.pickedPoint.add(normal.scale(WEAR.lift * size)), inverse);
+    const facing = Quaternion.FromUnitVectorsToRef(Vector3.Forward(), normal, new Quaternion()).multiply(Quaternion.RotationAxis(Vector3.Forward(), h(7) * Math.PI * 2));
+    chip.rotationQuaternion = Quaternion.Inverse(turnOf).multiply(facing);
+    chip.scaling.setAll(((WEAR.size + WEAR.more * h(8)) * size) / (Math.abs(scale.y) || 1));
+    life.chips.push(chip);
+  }
+
+  /** What a dead man held, let go: tossed away from him, falling, and laid flat where it lands */
+  private drop(unit: RuntimeUnit, part: Part, dt: number): void {
+    const node = part.node, hand = node.parent as TransformNode;
+    hand.computeWorldMatrix(true);
+    let d = part.drop;
+    if (!d) {
+      // Its box in its own space: the middle falls, the thin way ends up standing on the ground
+      const lo = new Vector3(Infinity, Infinity, Infinity), hi = lo.scale(-1);
+      for (const mesh of node.getChildMeshes(true) as AbstractMesh[]) {
+        const box = mesh.getBoundingInfo().boundingBox;
+        lo.minimizeInPlace(box.minimum); hi.maximizeInPlace(box.maximum);
+      }
+      if (lo.x > hi.x) return;
+      const size = hi.subtract(lo), centre = lo.add(hi).scaleInPlace(0.5);
+      const thin = size.x <= size.y && size.x <= size.z ? Vector3.Right() : size.y <= size.z ? Vector3.Up() : Vector3.Forward();
+      node.computeWorldMatrix(true);
+      const world = node.getWorldMatrix(), scale = new Vector3(), q = new Quaternion();
+      world.decompose(scale, q);
+      const at = Vector3.TransformCoordinates(centre, world);
+      const root = unit.body.root.getAbsolutePosition();
+      const out = new Vector3(at.x - root.x, 0, at.z - root.z);
+      if (out.lengthSquared() < 1e-6) out.set(Math.sin(unit.body.root.rotation.y), 0, Math.cos(unit.body.root.rotation.y));
+      out.normalize();
+      d = part.drop = {
+        centre, thin, half: Math.min(size.x, size.y, size.z) * 0.5 * Math.abs(scale.y), at, q,
+        v: out.scale(DROP.out).addInPlaceFromFloats(0, DROP.up, 0), axis: new Vector3(out.z, 0, -out.x), landed: -1,
+      };
+    }
+    if (d.landed < 0) {
+      d.v.y -= DROP.g * dt;
+      d.at.addInPlace(d.v.scale(dt));
+      d.q = Quaternion.RotationAxis(d.axis, DROP.spin * dt).multiply(d.q);
+      const ground = groundHeightAt(d.at.x, d.at.z) + d.half + 0.01;
+      if (d.at.y <= ground && d.v.y < 0) {
+        d.at.y = ground;
+        d.landed = this.clock;
+        const stands = Vector3.Zero();
+        d.thin.rotateByQuaternionToRef(d.q, stands);
+        const want = stands.y >= 0 ? Vector3.Up() : Vector3.Down();
+        d.from = d.q.clone();
+        d.flat = Quaternion.FromUnitVectorsToRef(stands.normalize(), want, new Quaternion()).multiply(d.q);
+      }
+    } else if (d.flat && d.from) {
+      const u = Math.min(1, (this.clock - d.landed) / DROP.settle);
+      d.q = Quaternion.Slerp(d.from, d.flat, u * u * (3 - 2 * u));
+    }
+    // Onto the node, through the hand that still carries it
+    this.keep(node);
+    const handWorld = hand.getWorldMatrix(), handTurn = new Quaternion(), handScale = new Vector3();
+    handWorld.decompose(handScale, handTurn);
+    node.rotationQuaternion = Quaternion.Inverse(handTurn).multiply(d.q);
+    const offset = Vector3.Zero();
+    d.centre.multiply(handScale).rotateByQuaternionToRef(d.q, offset);
+    node.setAbsolutePosition(d.at.subtract(offset));
+  }
+
+  /** One arrow a side: dark shaft, the head and the fletching in the side's colour, pointing along +z, its nock at the origin */
+  private arrowFor(team: number): Mesh {
+    let made = this.arrowOf.get(team);
+    if (made && !made.isDisposed()) return made;
+    made = withOwnRandom(() => {
+      const scene = this.scene, side = TEAM_COLORS[team] ?? new Color3(0.7, 0.7, 0.7);
+      const paint = (m: Mesh, c: Color3): Mesh => { m.setVerticesData("color", Array.from({ length: m.getTotalVertices() }, () => [c.r, c.g, c.b, 1]).flat()); return m; };
+      const shaft = paint(MeshBuilder.CreateCylinder("s", { height: NOCK.long, diameter: NOCK.thick, tessellation: 6 }, scene), SHAFT);
+      shaft.rotation.x = Math.PI / 2; shaft.position.z = NOCK.long / 2;
+      const tip = paint(MeshBuilder.CreateCylinder("t", { height: NOCK.tip, diameterTop: 0, diameterBottom: NOCK.tipWide, tessellation: 6 }, scene), side.scale(1.2));
+      tip.rotation.x = Math.PI / 2; tip.position.z = NOCK.long + NOCK.tip / 2;
+      const flights = [0, Math.PI / 2].map((turn) => {
+        const f = paint(MeshBuilder.CreateBox("f", { width: 0.11, height: 0.008, depth: NOCK.fletch }, scene), side);
+        f.rotation.z = turn; f.position.z = NOCK.fletch / 2 + 0.03;
+        return f;
+      });
+      const all = Mesh.MergeMeshes([shaft, tip, ...flights], true, true)!;
+      all.name = "lifeNockSource";
+      const mat = new StandardMaterial("lifeNock", scene);
+      mat.diffuseColor = Color3.White(); mat.specularColor = new Color3(0.25, 0.25, 0.25); mat.specularPower = 48;
+      all.material = mat;
+      all.isPickable = false;
+      all.setEnabled(false);
+      markStatic([all]);
+      return all;
+    });
+    this.arrowOf.set(team, made);
+    return made;
+  }
+
+  /** The arrow on the string of a bow being drawn: its nock at the string hand, its shaft through the bow hand */
+  private nock(unit: RuntimeUnit): void {
+    const draw = unit.animator.bowDraw;
+    if (draw <= NOCK.from || !NOCK.on.test(unit.definition.id)) return;
+    const b = unit.body;
+    b.leftHand.computeWorldMatrix(true); b.rightHand.computeWorldMatrix(true);
+    const from = b.leftHand.getAbsolutePosition(), to = b.rightHand.getAbsolutePosition();
+    const along = to.subtract(from), far = along.length();
+    if (far < 0.08) return;
+    along.scaleInPlace(1 / far);
+    let arrow = this.arrows.get(unit);
+    if (!arrow) {
+      arrow = withOwnRandom(() => this.arrowFor(unit.team).createInstance("lifeNock"));
+      arrow.isPickable = false;
+      arrow.rotationQuaternion = new Quaternion();
+      markStatic([arrow]);
+      this.arrows.set(unit, arrow);
+    }
+    // As long as reaches just past the bow fist: a small archer's arrow is a small arrow
+    arrow.scaling.set(NOCK.slim, NOCK.slim, Math.min(NOCK.most, far + NOCK.past) / (NOCK.long + NOCK.tip));
+    arrow.position.copyFrom(from).addInPlace(along.scale(-NOCK.behind));
+    Quaternion.FromUnitVectorsToRef(Vector3.Forward(), along, arrow.rotationQuaternion!);
+    arrow.setEnabled(true);
+  }
+
+  private cheer(unit: RuntimeUnit, life: Life): void {
+    const b = unit.body;
+    if (!b.leftShoulder || !b.rightShoulder || b.leftShoulder === b.rightShoulder || !b.leftElbow || b.vehicleSockets) return;
+    const t = this.clock - this.won!.at - life.phase * 0.5;
+    if (t <= 0) return;
+    const ease = Math.min(1, t / CHEER.ease), k = ease * ease * (3 - 2 * ease);
+    const beat = t * CHEER.beat * Math.PI * 2 + life.phase * 6.28;
+    const up = CHEER.arms + CHEER.pump * Math.sin(beat);
+    for (const [shoulder, elbow, side] of [[b.leftShoulder, b.leftElbow, 1], [b.rightShoulder, b.rightElbow, -1]] as const) {
+      this.keep(shoulder); this.keep(elbow);
+      const q0 = shoulder.rotationQuaternion ?? Quaternion.FromEulerAngles(shoulder.rotation.x, shoulder.rotation.y, shoulder.rotation.z);
+      const q1 = Quaternion.FromEulerAngles(-up, 0, side * CHEER.spread);
+      shoulder.rotationQuaternion = Quaternion.Slerp(q0, q1, k);
+      const e0 = elbow.rotationQuaternion ?? Quaternion.FromEulerAngles(elbow.rotation.x, elbow.rotation.y, elbow.rotation.z);
+      elbow.rotationQuaternion = Quaternion.Slerp(e0, Quaternion.FromEulerAngles(-0.25, 0, 0), k);
+    }
+    // (the hip, not the root: the terrain lift holds the root's height over this frame)
+    this.keep(b.hip);
+    b.hip.position.y += k * CHEER.hop * Math.abs(Math.sin(beat * 0.5));
+  }
+
+  private restore(): void {
+    if (this.saved.length === 0) return;
+    for (let i = this.saved.length - 1; i >= 0; i--) {
+      const s = this.saved[i];
+      if (s.node.isDisposed()) continue;
+      s.node.rotationQuaternion = s.q;
+      s.node.rotation.set(s.x, s.y, s.z);
+      s.node.position.set(s.px, s.py, s.pz);
+      s.node.scaling.y = s.sy;
+    }
+    this.saved.length = 0;
+    // The frame's world matrices hold what was drawn: a new render id, so the battle works out afresh any it asks for (as the ragdolls do)
+    this.scene.incrementRenderId();
+  }
+}

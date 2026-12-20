@@ -114,7 +114,7 @@ function helper(ctx: DesignContext): void {
   const rx = 0.16 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.14], [x * 0.058, 0.158], [x * 0.09, 0.142]]), leaf(0.017 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1467 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.14], [x * 0.058, 0.158], [x * 0.09, 0.142]]), leaf(0.017 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.188], [x * 0.06, 0.2], [x * 0.09, 0.19]]), leaf(0.011 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.028 * hu, 0.02 * hu, e * 0.7, rx));
     // pointed ears that sweep up and out

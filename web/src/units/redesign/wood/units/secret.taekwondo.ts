@@ -80,7 +80,7 @@ function kicker(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // slit eyes under hard slanted brows
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.14], [x * 0.055, 0.137], [x * 0.085, 0.146]]), leaf(0.012 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.141 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.14], [x * 0.055, 0.137], [x * 0.085, 0.146]]), leaf(0.012 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.165], [x * 0.055, 0.172], [x * 0.095, 0.188]]), leaf(0.02 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.095 * hu, 0.105 * hu, 0.018 * hu, 0.012 * hu, e * 0.7, rx));
     w.put(b.neck, w.maple, ballGeo(0.034 * hu, 8), at(x * 0.148 * hu, 0.13 * hu, -0.01 * hu, 0, 0, 0, 0.5, 1, 0.8));
@@ -95,7 +95,8 @@ function kicker(ctx: DesignContext): void {
   w.put(b.neck, w.team, ballGeo(0.03 * hu, 8), at(kn.x, kn.y, kn.z));
   for (const x of [-1, 1]) {
     const tl = [kn, V(x * 0.05 * hu, 0.2 * hu, -0.26 * hu), V(x * 0.1 * hu, 0.16 * hu, -0.38 * hu), V(x * 0.15 * hu, 0.17 * hu, -0.5 * hu)];
-    w.put(b.neck, w.team, tube(tl, (t) => (0.022 - 0.008 * t) * hu, 6, 10), Matrix.Scaling(1, 0.6, 1).multiply(Matrix.Translation(0, kn.y * 0.4, 0)));
+    // (a part of its own, lifted by his speed and sprung: render/unitLife.ts)
+    w.part(b.neck, "sway", kn, { droop: 0.3, side: x }, () => w.put(b.neck, w.team, tube(tl, (t) => (0.022 - 0.008 * t) * hu, 6, 10), Matrix.Scaling(1, 0.6, 1).multiply(Matrix.Translation(0, kn.y * 0.4, 0))));
   }
 
   w.finish();

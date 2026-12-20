@@ -61,7 +61,7 @@ function halfling(ctx: DesignContext): void {
   for (const x of [-1, 1]) {
     // a thick brow knitted down to the nose, slit eyes under it
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.148], [x * 0.06, 0.168], [x * 0.115, 0.178]]), leaf(0.04 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.032, 0.13], [x * 0.06, 0.134], [x * 0.088, 0.13]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1313 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.032, 0.13], [x * 0.06, 0.134], [x * 0.088, 0.13]]), leaf(0.018 * hu), e, rx, 8)));
     if (x !== pc) w.put(b.neck, w.rouge, blob(head, x * 0.115 * hu, 0.09 * hu, 0.03 * hu, 0.022 * hu, e * 0.7, rx));
   }
   // a stubborn downturned mouth and a round nose

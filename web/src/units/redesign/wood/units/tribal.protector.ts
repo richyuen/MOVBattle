@@ -53,7 +53,7 @@ function protector(ctx: DesignContext): void {
     // brows tipped up in the middle: worried
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.185], [x * 0.06, 0.18], [x * 0.1, 0.165]]), leaf(0.02 * hu), e, rx, 8));
     // little round-bottomed eyes looking up and out
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.15], [x * 0.058, 0.138], [x * 0.08, 0.15]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.146 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.15], [x * 0.058, 0.138], [x * 0.08, 0.15]]), leaf(0.018 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }
   // a small wobbly mouth

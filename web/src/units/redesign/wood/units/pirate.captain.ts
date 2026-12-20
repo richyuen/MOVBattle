@@ -123,7 +123,7 @@ function captain(ctx: DesignContext): void {
   for (const x of [-1, 1]) {
     // a lofty brow, a narrowed eye
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.19], [x * 0.065, 0.205], [x * 0.11, 0.2]]), leaf(0.028 * hu), e, rx, 8));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.16], [x * 0.062, 0.163], [x * 0.09, 0.158]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1603 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.16], [x * 0.062, 0.163], [x * 0.09, 0.158]]), leaf(0.016 * hu), e, rx, 8)));
     // the moustache: two fat ink sweeps curling up at the tips
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.0, 0.098], [x * 0.05, 0.088], [x * 0.1, 0.096], [x * 0.13, 0.125], [x * 0.115, 0.145]]), tail(0.045 * hu), e * 1.4, rx, 10));
     w.put(b.neck, w.rouge, blob(head, x * 0.105 * hu, 0.12 * hu, 0.022 * hu, 0.018 * hu, e * 0.7, rx));

@@ -80,8 +80,11 @@ function zeus(ctx: DesignContext): void {
   // it hangs in deep pleats that open out toward the hem
   const drop = (y: number) => Math.min(1, Math.max(0, (capeTop - y) / (capeTop - capeLo)));
   const capeBow = (x: number, y: number) => 0.55 * (x * x) / S - drop(y) * 0.12 * S - 0.085 * S * (0.25 + 0.75 * drop(y)) * Math.cos((x / S) * Math.PI * 8);
-  w.put(b.torso, w.team, plate(cape, 0.03 * S, 0.01 * S, capeBow), at(0, 0, cz, 0, Math.PI, 0));
-  w.put(b.torso, w.brass, tube(cape.slice(nC + 1).map(([x, y]) => new Vector3(-x, y + 0.012 * S, cz - capeBow(x, y + 0.012 * S) - 0.012 * S)), k(0.022 * S), 6));
+  // (a part of its own, hung from the shoulders: his speed billows it out behind, render/unitLife.ts)
+  w.part(b.torso, "sway", new Vector3(0, capeTop, cz), { droop: 0, give: 0.11, limit: 0.6 }, () => {
+    w.put(b.torso, w.team, plate(cape, 0.03 * S, 0.01 * S, capeBow), at(0, 0, cz, 0, Math.PI, 0));
+    w.put(b.torso, w.brass, tube(cape.slice(nC + 1).map(([x, y]) => new Vector3(-x, y + 0.012 * S, cz - capeBow(x, y + 0.012 * S) - 0.012 * S)), k(0.022 * S), 6));
+  });
   // a gold meander painted along the top, a big brass clasp at each shoulder
   w.put(b.torso, w.brass, tube(cape.slice(0, nC + 1).map(([x]) => new Vector3(-x, capeTop - 0.06 * S, cz - capeBow(x, capeTop - 0.06 * S) - 0.018 * S)), k(0.016 * S), 6));
   for (const x of [-1, 1]) w.put(b.torso, w.brass, ballGeo(0.055 * S, 10), at(x * 0.3 * S, capeTop - 0.03 * S, cz - 0.06 * S));

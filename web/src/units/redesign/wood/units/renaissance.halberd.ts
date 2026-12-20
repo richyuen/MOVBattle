@@ -81,7 +81,7 @@ function build(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.182], [x * 0.06, 0.168], [x * 0.11, 0.19]]), tail(0.04 * hu), e * 1.2, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.148], [x * 0.058, 0.142], [x * 0.09, 0.15]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1467 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.148], [x * 0.058, 0.142], [x * 0.09, 0.15]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.115 * hu, 0.022 * hu, 0.018 * hu, e * 0.7, rx));
   }
   w.ball(b.neck, w.rouge, 0.032 * hu, 0, 0.12 * hu, head.r(0.12 * hu) + 0.006 * hu, 10);

@@ -77,7 +77,7 @@ function chopper(ctx: DesignContext): void {
   for (const x of [-1, 1]) {
     // a bar of a brow and small slit eyes under it
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.015, 0.19], [x * 0.06, 0.2], [x * 0.11, 0.185]]), leaf(0.04 * hu), e * 1.5, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.158], [x * 0.06, 0.162], [x * 0.09, 0.156]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1587 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.158], [x * 0.06, 0.162], [x * 0.09, 0.156]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.11 * hu, 0.125 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }
   w.put(b.neck, w.rouge, blob(head, 0, 0.13 * hu, 0.026 * hu, 0.024 * hu, e * 1.6, rx));

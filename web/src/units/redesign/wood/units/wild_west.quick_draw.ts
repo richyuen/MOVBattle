@@ -98,7 +98,7 @@ function quickDraw(ctx: DesignContext): void {
   const rx = 0.135 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.022, 0.142], [x * 0.055, 0.138], [x * 0.088, 0.142]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1407 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.022, 0.142], [x * 0.055, 0.138], [x * 0.088, 0.142]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.012, 0.166], [x * 0.055, 0.172], [x * 0.1, 0.164]]), tail(0.024 * hu), e, rx, 8));
     // the handlebar: thick under the nose, sweeping out past the cheeks and curling up
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.0, 0.098], [x * 0.05, 0.088], [x * 0.11, 0.09], [x * 0.15, 0.12]]), tail(0.05 * hu), e * 2.2, rx, 16));

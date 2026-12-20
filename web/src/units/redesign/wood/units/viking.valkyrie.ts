@@ -31,8 +31,11 @@ function valkyrie(ctx: DesignContext): void {
   const sy = top + 0.04 * u;
   w.put(b.torso, w.team, coat(ch, k(sy - 0.035 * u), k(sy + 0.03 * u), 0.03 * u, 20, 2));
   const scarf = [new Vector3(0.03 * u, sy, -0.1 * u), new Vector3(0.08 * u, sy - 0.02 * u, -0.26 * u), new Vector3(0.02 * u, sy - 0.08 * u, -0.42 * u), new Vector3(0.1 * u, sy - 0.1 * u, -0.6 * u), new Vector3(0.05 * u, sy - 0.18 * u, -0.76 * u)];
+  // (a part of its own, lifted by her speed and sprung: render/unitLife.ts)
+  w.part(b.torso, "sway", scarf[0], { droop: 0.3 }, () => {
   w.put(b.torso, w.team, tube(scarf, (t) => (0.05 - 0.02 * t) * u, 8, 16));
   w.put(b.torso, w.ivory, tube(scarf.slice(3).map((v) => v.add(new Vector3(0, 0, -0.03 * u))), (t) => (0.034 - 0.01 * t) * u, 8, 6));
+  });
 
   for (const s of lr) {
     w.limb(s.sh, m.upperArm, 0.045 * u, 0.038 * u, w.maple, w.walnut, 0.056 * u);

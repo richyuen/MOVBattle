@@ -79,8 +79,8 @@ function fan(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // happy closed eyes, arched up, with a lash flick
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.14], [x * 0.055, 0.158], [x * 0.088, 0.142]]), leaf(0.016 * hu), e, rx, 8));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.088, 0.142], [x * 0.105, 0.152]]), leaf(0.008 * hu), e, rx, 4));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1467 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.14], [x * 0.055, 0.158], [x * 0.088, 0.142]]), leaf(0.016 * hu), e, rx, 8)));
+    w.part(b.neck, "eyes", new Vector3(0, 0.147 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.088, 0.142], [x * 0.105, 0.152]]), leaf(0.008 * hu), e, rx, 4)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.105 * hu, 0.026 * hu, 0.018 * hu, e * 0.7, rx));
   }
   // a wide open smile

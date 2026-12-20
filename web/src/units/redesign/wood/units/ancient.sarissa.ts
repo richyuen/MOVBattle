@@ -57,7 +57,7 @@ function sarissa(ctx: DesignContext): void {
   const rx = 0.15 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.146], [x * 0.09, 0.15]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1487 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.146], [x * 0.09, 0.15]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.178], [x * 0.06, 0.172], [x * 0.1, 0.18]]), leaf(0.012 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.022 * hu, 0.016 * hu, e * 0.7, rx));
   }

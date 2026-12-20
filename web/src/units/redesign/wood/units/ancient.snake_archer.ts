@@ -79,9 +79,9 @@ function poisoner(ctx: DesignContext): void {
   const rx = 0.145 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   // one sly slit eye, the other shut in a curved lash, a crooked smile
-  w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.15], [ls * 0.06, 0.155], [ls * 0.09, 0.15]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1517 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.15], [ls * 0.06, 0.155], [ls * 0.09, 0.15]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[ls * 0.025, 0.185], [ls * 0.06, 0.18], [ls * 0.1, 0.192]]), leaf(0.012 * hu), e, rx, 8));
-  w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.155], [-ls * 0.06, 0.145], [-ls * 0.09, 0.155]]), leaf(0.014 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1517 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.155], [-ls * 0.06, 0.145], [-ls * 0.09, 0.155]]), leaf(0.014 * hu), e, rx, 8)));
   for (const x of [-1, 1]) w.put(b.neck, w.rouge, blob(head, x * 0.095 * hu, 0.1 * hu, 0.02 * hu, 0.015 * hu, e * 0.7, rx));
   w.put(b.neck, w.ink, stroke(head, F([[-0.035, 0.075], [0.0, 0.068], [0.03, 0.072], [0.045, 0.085]]), leaf(0.011 * hu), e, rx, 10));
   // a venom-green beauty spot under the shut eye

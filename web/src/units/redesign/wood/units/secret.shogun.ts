@@ -96,7 +96,7 @@ function master(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   w.put(b.neck, w.walnut, coat(head, k(0.1 * hu), (a) => (Math.cos(a) > 0.2 ? 0.1 : 0.24) * hu, e, 30, 4));
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.022, 0.158], [x * 0.055, 0.152], [x * 0.09, 0.162]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1573 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.022, 0.158], [x * 0.055, 0.152], [x * 0.09, 0.162]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.18], [x * 0.06, 0.2], [x * 0.115, 0.205]]), tail(0.045 * hu), e * 1.6, rx, 10));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.11 * hu, 0.022 * hu, 0.016 * hu, e * 0.7, rx));
     w.put(b.neck, w.ivory, stroke(head, F([[x * 0.004, 0.105], [x * 0.05, 0.098], [x * 0.085, 0.06], [x * 0.095, 0.0], [x * 0.09, -0.05]]), tail(0.045 * hu), e * 1.8, rx, 16));

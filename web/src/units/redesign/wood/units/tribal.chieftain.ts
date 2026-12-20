@@ -66,7 +66,7 @@ function chieftain(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.165], [x * 0.06, 0.18], [x * 0.12, 0.2]]), leaf(0.04 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.145], [x * 0.06, 0.15], [x * 0.09, 0.146]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.147 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.145], [x * 0.06, 0.15], [x * 0.09, 0.146]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.team, stroke(head, F([[x * 0.06, 0.12], [x * 0.14, 0.12]]), leaf(0.02 * hu), e * 1.2, rx, 6));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.004, 0.085], [x * 0.06, 0.09], [x * 0.12, 0.06], [x * 0.15, 0.02]]), tail(0.06 * hu), e * 1.3, rx, 14));
   }

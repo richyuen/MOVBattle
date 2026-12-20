@@ -61,7 +61,7 @@ function wizard(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // small kind eyes under heavy grey brows that sweep up and out
-    w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.055, 0.155], [x * 0.08, 0.15]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(N, "eyes", new Vector3(0, 0.1517 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.055, 0.155], [x * 0.08, 0.15]]), leaf(0.014 * hu), e, rx, 8)));
     w.put(N, grey, stroke(head, F([[x * 0.015, 0.172], [x * 0.06, 0.182], [x * 0.11, 0.19], [x * 0.15, 0.21]]), tail(0.045 * hu), e * 2.2, rx, 12));
     // grey hair over the ears below the brim
     w.put(N, grey, stroke(head, F([[x * 0.13, 0.22], [x * 0.15, 0.15], [x * 0.14, 0.08]]), leaf(0.06 * hu), e * 2.5, rx, 10));

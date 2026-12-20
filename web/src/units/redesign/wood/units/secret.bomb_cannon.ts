@@ -42,12 +42,15 @@ function build(ctx: DesignContext): void {
   const AY = 0.34, AZ = -0.1, WX = 0.5;
   for (const sx of [-1, 1]) {
     const x = sx * WX;
+    // (a part of its own, turned as the deck rolls: render/unitLife.ts)
+    w.part(R, "wheel", new Vector3(x, AY, AZ), {}, () => {
     w.put(R, w.walnut, tube(circleYZ(x, AY, AZ, 0.31, 20), k(0.04), 7));
     w.put(R, w.team, tube(circleYZ(x, AY, AZ, 0.25, 18), k(0.032), 5));
     const spoke = new Profile([[0.05, 0.024], [0.12, 0.03], [0.2, 0.022], [0.26, 0.026]]);
     for (let j = 0; j < 6; j++) w.put(R, w.maple, turn(spoke, 6, 1), at(x, AY, AZ, (j / 6) * Math.PI * 2));
     const hub = new Profile([[-0.08, 0.05], [-0.06, 0.075], [0.06, 0.075], [0.08, 0.05]]);
     w.put(R, w.brass, turn(hub, 12, 2), at(x, AY, AZ, 0, 0, Math.PI / 2));
+    });
   }
   w.put(R, w.walnut, turn(new Profile([[-0.55, 0.035], [0.55, 0.035]]), 8, 1), at(0, AY, AZ, 0, 0, Math.PI / 2));
 

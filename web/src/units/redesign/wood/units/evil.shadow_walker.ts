@@ -74,7 +74,8 @@ function snuffer(ctx: DesignContext): void {
   // two short enamel scarf tails streaming back from the throat
   for (const x of [-1, 1]) {
     const s0 = V(x * 0.03 * u, top + 0.04 * u, -0.06 * u);
-    w.put(b.torso, w.team, tube([s0, s0.add(V(x * 0.04 * u, -0.02 * u, -0.12 * u)), s0.add(V(x * 0.05 * u, -0.1 * u, -0.24 * u)), s0.add(V(x * 0.08 * u, -0.12 * u, -0.34 * u))], (t) => (0.035 - 0.02 * t) * u, 8, 12));
+    // (a part of its own, lifted by his speed and sprung: render/unitLife.ts)
+    w.part(b.torso, "sway", s0, { droop: 0.2, side: x }, () => w.put(b.torso, w.team, tube([s0, s0.add(V(x * 0.04 * u, -0.02 * u, -0.12 * u)), s0.add(V(x * 0.05 * u, -0.1 * u, -0.24 * u)), s0.add(V(x * 0.08 * u, -0.12 * u, -0.34 * u))], (t) => (0.035 - 0.02 * t) * u, 8, 12)));
   }
   w.put(b.torso, w.team, turn(new Profile([[m.torso - 0.05 * u, 0.06 * u], [m.torso - 0.02 * u, 0.075 * u], [m.torso + 0.02 * u, 0.07 * u], [m.torso + 0.04 * u, 0.05 * u]]), 16, 1));
 

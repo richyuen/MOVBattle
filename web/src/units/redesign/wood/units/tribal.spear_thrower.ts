@@ -83,9 +83,9 @@ function spearThrower(ctx: DesignContext): void {
 
   const rx = 0.152 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
-  w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.16], [ls * 0.06, 0.163], [ls * 0.09, 0.156]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1597 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.16], [ls * 0.06, 0.163], [ls * 0.09, 0.156]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[ls * 0.025, 0.19], [ls * 0.06, 0.205], [ls * 0.1, 0.2]]), leaf(0.013 * hu), e, rx, 8));
-  w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.17], [-ls * 0.06, 0.155], [-ls * 0.09, 0.165]]), leaf(0.016 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1633 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.17], [-ls * 0.06, 0.155], [-ls * 0.09, 0.165]]), leaf(0.016 * hu), e, rx, 8)));
   w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.025, 0.176], [-ls * 0.06, 0.19], [-ls * 0.1, 0.178]]), leaf(0.012 * hu), e, rx, 8));
   // three stripes of war paint on each cheek
   for (const x of [-1, 1]) for (const dy of [0, 0.024]) w.put(b.neck, w.team, stroke(head, F([[x * 0.06, 0.115 - dy], [x * 0.11, 0.11 - dy]]), leaf(0.014 * hu), e, rx, 6));

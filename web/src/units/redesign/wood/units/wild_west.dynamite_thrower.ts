@@ -98,8 +98,8 @@ function dynamiteThrower(ctx: DesignContext): void {
   const rx = 0.168 * hu, e = 0.008 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.158], [x * 0.088, 0.152]]), leaf(0.02 * hu), e, rx, 8));
-    w.put(N, w.ink, stroke(head, F([[x * 0.085, 0.153], [x * 0.1, 0.165]]), leaf(0.008 * hu), e, rx, 4));
+    w.part(N, "eyes", new Vector3(0, 0.1533 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.158], [x * 0.088, 0.152]]), leaf(0.02 * hu), e, rx, 8)));
+    w.part(N, "eyes", new Vector3(0, 0.159 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.085, 0.153], [x * 0.1, 0.165]]), leaf(0.008 * hu), e, rx, 4)));
     w.put(N, w.walnut, stroke(head, F([[x * 0.035, 0.19], [x * 0.065, 0.198], [x * 0.09, 0.192]]), leaf(0.012 * hu), e, rx, 6));
     w.put(N, w.rouge, blob(head, x * 0.1 * hu, 0.11 * hu, 0.03 * hu, 0.022 * hu, e * 0.7, rx));
   }

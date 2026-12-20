@@ -103,6 +103,7 @@ import { TABS_MAPS } from "./map/tabsMaps";
 import type { Obstacle } from "./map/obstacles";
 import { isPointInsideHazard } from "./map/hazards";
 import { PlacementValidator } from "./map/placementValidator";
+import { UnitLife } from "./render/unitLife";
 import { installTerrainLift, setActiveHeightField } from "./map/terrain";
 import { applyStagePresentation, clearStagePresentation } from "./campaign/stagePresentation";
 import {
@@ -502,6 +503,7 @@ const ambient = polishOn("motes") || polishOn("shimmer") ? new Ambient(scene, ca
  */
 function syncPolish(): void {
   const shot = bodyEl.classList.contains("capture-mode");
+  unitLife?.sync(placedUnits, worldTimeSeconds, shot || stateMachine.currentState !== GameState.Result ? null : lifeWinner());
   teamBases?.sync(shot ? NO_UNITS : placedUnits);
   setAmbientClock(worldTimeSeconds);
   ambient?.sync(!shot);
@@ -539,6 +541,11 @@ const applyFalls = (): void => {
 applyFalls();
 simulation.ragdolls = ragdolls; RuntimeUnit.onBlow = (unit, x, y, z) => ragdolls.softKick(unit, x, y, z); ragdolls.fitOf = (unit) => unitFit(unitFactory, unit, true).shapes; balance.stanceOf = (unit) => ragdolls.livingShape(unit as RuntimeUnit); (window as unknown as { __balance: typeof balance }).__balance = balance;
 ragdolls.install(scene);
+/** The side left standing at the result, or null for a draw */
+function lifeWinner(): number | null {
+  const a = simulation.getLivingCount(0), b = simulation.getLivingCount(1);
+  return a === b ? null : a > b ? 0 : 1;
+}
 (window as any).__ragdolls = ragdolls; // for timing scripts
 (window as any).__simulation = simulation; // for measuring scripts (scenario-spread.mjs SETUP)
 unitFactory.shadowGenerator = shadowGen;
@@ -551,6 +558,10 @@ let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_M
 // Visual terrain height (map/terrain.ts): everything in the scene so far is fixed; units, missiles and effects made from here on are drawn on the
 // active map's ground. Its draw-time lift is the last before-render observer, after the sim's step.
 installTerrainLift(scene);
+// The drawn-only motions of the men and machines (render/unitLife.ts): written after the ragdolls' poses and the lift, over both, and put
+// back before either
+const lifeOptions = { wheels: polishOn("wheels"), sway: polishOn("sway"), cheer: polishOn("cheer"), nock: polishOn("nock"), gear: polishOn("gear"), wear: polishOn("wear"), faces: polishOn("faces") };
+const unitLife = Object.values(lifeOptions).some(Boolean) ? new UnitLife(scene, lifeOptions) : null;
 setActiveHeightField(activeMapInstance.height ?? null);
 RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
 ragdolls.setObstacles(RuntimeUnit.obstacles);

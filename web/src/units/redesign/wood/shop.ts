@@ -1,4 +1,5 @@
-import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData, type Material, type TransformNode } from "@babylonjs/core";
+import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData, TransformNode, type Material } from "@babylonjs/core";
+import { withOwnRandom } from "../../../physics/random";
 import type { ArtStyle, DesignContext } from "../kit";
 
 // "Turned wood": a carved battle set. Everything is lathe work on pegs and balls, with enamel dipped over bare timber
@@ -216,9 +217,25 @@ export const held = (y: number, z: number, roll = 0): Matrix => Matrix.RotationY
 // ---- workshop ---------------------------------------------------------------------------------------------------
 
 export interface Stain { mat: Material; grain: number }
-export interface Bucket { joint: TransformNode; mat: Material; p: number[]; n: number[]; i: number[]; c: number[]; thrown?: Matrix }
+/** `from`: the joint a moving part's pieces were on before the part moved out onto `joint` */
+export interface Bucket { joint: TransformNode; from?: TransformNode; mat: Material; p: number[]; n: number[]; i: number[]; c: number[]; thrown?: Matrix }
 
 /** Collects parts by joint and material and hands each group over as one mesh */
+// (?parts=merged builds every unit that way, to compare a battle against)
+let partsMerged = new URLSearchParams(globalThis.location?.search ?? "").get("parts") === "merged";
+/** Units whose held things stay on the hand itself: with them split out the Present Elf fights another battle (parts-same.mjs), why not yet found */
+const HOLDS_ON = /present_elf$/;
+const noGear = new URLSearchParams(globalThis.location?.search ?? "").get("parts") === "nogear";
+/**
+ * Builds with every moving part (Workshop.part) left in its joint's pieces. The collision shapes are fitted to a copy built this way
+ * (physics/unitShapes.ts), so moving a wheel or a scarf onto a part of its own changes what is drawn and not what is fought with.
+ */
+export function withPartsMerged<T>(build: () => T): T {
+  const before = partsMerged;
+  partsMerged = true;
+  try { return build(); } finally { partsMerged = before; }
+}
+
 export class Workshop {
   readonly u: number;
   readonly maple: Stain;
@@ -267,12 +284,62 @@ export class Workshop {
     try { build(); } finally { this._thrown = null; }
   }
 
+  private _held: { hand: TransformNode; frame: Matrix } | null = null;
+  /** What `build` puts on `hand` is built in the thing's own space and set in the hand by `frame` (a bow stood up in the fist that holds it out) */
+  held(hand: TransformNode, frame: Matrix, build: () => void): void {
+    const before = this._held;
+    this._held = { hand, frame };
+    try { build(); } finally { this._held = before; }
+  }
+
+  private _part: { joint: TransformNode; node: TransformNode; inv: Matrix } | null = null;
+  /**
+   * A part that moves on its own when the unit is drawn (render/unitLife.ts): a wheel that turns with the ground covered ({ radius } m),
+   * cloth, a plume or a tail lifted by the unit's speed and sprung ("sway": hangs { droop } rad low at rest, rises { give } rad per m/s up
+   * to { limit } rad; { side } -1/1 splays it as it swings; a cape hanging down the back has droop 0 and billows out), or painted eyes
+   * that blink, start wide at a blow and shut in death ("eyes": squashed and stretched up and down about the pivot's height).
+   * What `build` puts on `joint` goes on a node of the part's own at `pivot` (the axle, the hem's top), in the same joint coordinates as
+   * before, so a design moves a part out by wrapping the lines that draw it. A wheel turns about the joint's X.
+   */
+  part(joint: TransformNode, kind: "wheel" | "sway" | "eyes", pivot: Vector3, data: { radius?: number; give?: number; limit?: number; side?: number; droop?: number }, build: () => void): TransformNode {
+    // The copy the collision shapes are fitted to keeps the part in its joint's own pieces, as it was drawn before it moved
+    if (partsMerged) { build(); return joint; }
+    const node = new TransformNode(`life_${kind}`, this.ctx.scene);
+    node.parent = joint;
+    node.position.copyFrom(pivot);
+    node.metadata = { life: kind, ...data };
+    const before = this._part;
+    this._part = { joint, node, inv: Matrix.Translation(-pivot.x, -pivot.y, -pivot.z) };
+    try { build(); } finally { this._part = before; }
+    return node;
+  }
+
+  private _inFist = false;
+  private _fists = new Set<TransformNode>();
+  private _gear = new Map<TransformNode, TransformNode>();
+  /** The node that carries what `hand` holds (render/unitLife.ts lets it go when the man dies) */
+  private gearOf(hand: TransformNode): TransformNode {
+    let node = this._gear.get(hand);
+    if (!node) {
+      node = new TransformNode("life_gear", this.ctx.scene);
+      node.parent = hand;
+      node.metadata = { life: "gear" };
+      this._gear.set(hand, node);
+    }
+    return node;
+  }
+
   put(joint: TransformNode, s: Stain, g: Geo, m?: Matrix): void {
-    if (s.grain) grained(g, s.grain);
+    if (this._held && this._held.hand === joint) m = m ? m.multiply(this._held.frame) : this._held.frame;
     const thrown = this._thrown && this._thrown.hand === joint ? this._thrown.grip : undefined;
+    const from = joint;
+    if (this._part && this._part.joint === joint) { m = m ? m.multiply(this._part.inv) : this._part.inv; joint = this._part.node; }
+    // What a hand holds besides its own fist goes on a node of its own, which lets go of it when the man dies
+    else if (!partsMerged && !noGear && !HOLDS_ON.test(this.ctx.unitId) && !this._inFist && !thrown && (joint === this.ctx.body.leftHand || joint === this.ctx.body.rightHand)) joint = this.gearOf(joint);
+    if (s.grain) grained(g, s.grain);
     const key = `${joint.uniqueId}:${s.mat.uniqueId}${thrown ? ":thrown" : ""}`;
     let b = this.buckets.get(key);
-    if (!b) this.buckets.set(key, (b = { joint, mat: s.mat, p: [], n: [], i: [], c: [], thrown }));
+    if (!b) this.buckets.set(key, (b = { joint, from: from === joint ? undefined : from, mat: s.mat, p: [], n: [], i: [], c: [], thrown }));
     const base = b.p.length / 3, p: number[] = [], n: number[] = [];
     const v = new Vector3();
     for (let q = 0; q < g.p.length; q += 3) {
@@ -316,8 +383,13 @@ export class Workshop {
   }
 
   fist(hand: TransformNode, r: number, side: number, s: Stain): void {
-    this.put(hand, s, turn(new Profile([[-1.0, 0], [-0.55, 0.86], [0, 1], [0.6, 0.84], [0.95, 0.5], [1.15, 0.52], [1.3, 0.62], [1.5, 0.6]], r), 10, 2));
-    this.ball(hand, s, r * 0.42, -side * r * 0.62, r * 0.1, r * 0.72, 8);
+    const was = this._inFist;
+    this._inFist = true;
+    this._fists.add(hand);
+    try {
+      this.put(hand, s, turn(new Profile([[-1.0, 0], [-0.55, 0.86], [0, 1], [0.6, 0.84], [0.95, 0.5], [1.15, 0.52], [1.3, 0.62], [1.5, 0.6]], r), 10, 2));
+      this.ball(hand, s, r * 0.42, -side * r * 0.62, r * 0.1, r * 0.72, 8);
+    } finally { this._inFist = was; }
   }
 
   clog(knee: TransformNode, w: number, len: number, h: number, s: Stain, sole: Stain): void {
@@ -328,12 +400,42 @@ export class Workshop {
 
   finish(): void {
     let tris = 0;
+    // A hand drawn without fist() has no fist to leave behind: what was put on it stays on it
+    for (const [hand, node] of this._gear) {
+      if (this._fists.has(hand)) continue;
+      for (const b of this.buckets.values()) if (b.joint === node) { b.joint = hand; b.from = undefined; }
+      node.dispose();
+    }
+    // The order a hand's pieces were first put on it, by material, as when its fist and what it holds were one piece: the animator
+    // measures a drawn weapon over them in that order (proceduralAnimation _measureDrawnWeapon)
+    const hands = new Set<TransformNode>([this.ctx.body.leftHand, this.ctx.body.rightHand]);
+    const first = new Map<string, number>();
+    let index = 0;
     for (const b of this.buckets.values()) {
-      const mesh = new Mesh("wood", this.ctx.scene);
-      const d = new VertexData();
-      d.positions = b.p; d.normals = b.n; d.indices = b.i; d.colors = b.c;
-      d.applyToMesh(mesh);
+      const slot = `${(b.from ?? b.joint).uniqueId}:${b.mat.uniqueId}${b.thrown ? ":thrown" : ""}`;
+      if (!first.has(slot)) first.set(slot, index);
+      index++;
+    }
+    const kept = new Set<string>();
+    for (const b of this.buckets.values()) if (!b.from && !b.thrown) kept.add(`${b.joint.uniqueId}:${b.mat.uniqueId}`);
+    for (const b of this.buckets.values()) {
+      const make = () => {
+        const made = new Mesh("wood", this.ctx.scene);
+        const d = new VertexData();
+        d.positions = b.p; d.normals = b.n; d.indices = b.i; d.colors = b.c;
+        d.applyToMesh(made);
+        return made;
+      };
+      // Babylon names each new geometry from Math.random. A moving part's mesh is an extra one where the joint it came off still has a
+      // piece in that material: made on a generator of its own, so a unit takes as many of the battle's random numbers as it did before
+      // the part moved out
+      // (the first part off a joint with no piece left in that material stands for the one mesh there was)
+      const was = b.from && !b.thrown ? `${b.from.uniqueId}:${b.mat.uniqueId}` : "";
+      const mesh = was && kept.has(was) ? withOwnRandom(make) : make();
+      if (was) kept.add(was);
       this.ctx.add(mesh, b.joint, b.mat);
+      const hand = b.from ?? b.joint;
+      if (hands.has(hand)) mesh.metadata = { ...(mesh.metadata ?? {}), handOrder: first.get(`${hand.uniqueId}:${b.mat.uniqueId}${b.thrown ? ":thrown" : ""}`)! * 2 + (b.from ? 1 : 0) };
       if (b.thrown) {
         const q = new Quaternion();
         b.thrown.decompose(mesh.scaling, q, mesh.position);

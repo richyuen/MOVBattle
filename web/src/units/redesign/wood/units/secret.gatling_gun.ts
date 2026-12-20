@@ -178,7 +178,7 @@ function grinder(ctx: DesignContext): void {
   const rx = 0.165 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.138], [x * 0.09, 0.15]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.146 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.138], [x * 0.09, 0.15]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.185], [x * 0.065, 0.195], [x * 0.1, 0.185]]), leaf(0.014 * hu), e, rx, 8));
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.0, 0.1], [x * 0.06, 0.102], [x * 0.12, 0.075], [x * 0.15, 0.1]]), tail(0.05 * hu), e * 1.6, rx, 14));
     w.put(b.neck, w.rouge, blob(head, x * 0.105 * hu, 0.125 * hu, 0.022 * hu, 0.016 * hu, e * 0.7, rx));

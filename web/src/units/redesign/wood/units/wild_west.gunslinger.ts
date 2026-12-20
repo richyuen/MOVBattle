@@ -117,7 +117,7 @@ function gunslinger(ctx: DesignContext): void {
   w.put(b.neck, w.team, plate([[-0.08, 0], [0.08, 0], [0, -0.1]].map(([x, y]): Pt => [x * hu, y * hu]), 0.02 * hu, 0.006 * hu), at(0, 0.0, 0.1 * hu, -0.25));
   for (const x of [-1, 1]) {
     // a hard squint and a low brow
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.138], [x * 0.055, 0.132], [x * 0.09, 0.136]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1353 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.138], [x * 0.055, 0.132], [x * 0.09, 0.136]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.015, 0.16], [x * 0.06, 0.168], [x * 0.1, 0.162]]), tail(0.022 * hu), e, rx, 8));
   }
   // the hat: a creased crown and a wide flat brim, turned up a little at the sides

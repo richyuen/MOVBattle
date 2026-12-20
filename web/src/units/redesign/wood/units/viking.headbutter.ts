@@ -52,7 +52,8 @@ function headbutter(ctx: DesignContext): void {
   // the sweatband's knot at the back, its two tails flying out behind him
   const kz = -head.r(0.22 * hu) - 0.01 * hu;
   w.put(hd, w.team, ballGeo(0.035 * hu, 8), at(0, 0.22 * hu, kz));
-  for (const sx of [-1, 1]) w.put(hd, w.team, tube([new Vector3(0, 0.22 * hu, kz), new Vector3(sx * 0.05 * hu, 0.2 * hu, kz - 0.08 * hu), new Vector3(sx * 0.07 * hu, 0.15 * hu, kz - 0.16 * hu)], (t) => (0.03 - 0.01 * t) * hu, 6, 8));
+  // (a part of its own, lifted by his speed and sprung: render/unitLife.ts)
+  for (const sx of [-1, 1]) w.part(hd, "sway", new Vector3(0, 0.22 * hu, kz), { droop: 0.35, side: sx }, () => w.put(hd, w.team, tube([new Vector3(0, 0.22 * hu, kz), new Vector3(sx * 0.05 * hu, 0.2 * hu, kz - 0.08 * hu), new Vector3(sx * 0.07 * hu, 0.15 * hu, kz - 0.16 * hu)], (t) => (0.03 - 0.01 * t) * hu, 6, 8)));
   // the striking-plate: a pewter dome on a walnut rim, four rivets
   const bossY = 0.3 * hu, bossZ = head.r(bossY) - 0.015 * hu;
   const bossM = at(0, bossY, bossZ, Math.PI / 2 - 0.45, 0, 0, 0.55);
@@ -64,7 +65,7 @@ function headbutter(ctx: DesignContext): void {
   // face: a heavy brow, slit eyes squeezed down, gritted teeth
   for (const x of [-1, 1]) {
     w.put(hd, w.ink, stroke(head, F([[x * 0.015, 0.165], [x * 0.06, 0.18], [x * 0.115, 0.192]]), leaf(0.04 * hu), e, rx, 10));
-    w.put(hd, w.ink, stroke(head, F([[x * 0.03, 0.145], [x * 0.06, 0.15], [x * 0.09, 0.148]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(hd, "eyes", new Vector3(0, 0.1477 * hu, 0), {}, () => w.put(hd, w.ink, stroke(head, F([[x * 0.03, 0.145], [x * 0.06, 0.15], [x * 0.09, 0.148]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(hd, w.rouge, blob(head, x * 0.115 * hu, 0.105 * hu, 0.03 * hu, 0.022 * hu, e * 0.7, rx));
   }
   w.put(hd, w.ink, blob(head, 0, 0.06 * hu, 0.075 * hu, 0.03 * hu, e, rx));

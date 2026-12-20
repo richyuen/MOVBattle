@@ -99,7 +99,7 @@ function stoner(ctx: DesignContext): void {
   const rx = 0.16 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   // squeezed-shut eyes: two little chevrons
-  for (const x of [-1, 1]) w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.135], [x * 0.06, 0.122], [x * 0.09, 0.132]]), leaf(0.016 * hu), e, rx, 8));
+  for (const x of [-1, 1]) w.part(b.neck, "eyes", new Vector3(0, 0.1297 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.135], [x * 0.06, 0.122], [x * 0.09, 0.132]]), leaf(0.016 * hu), e, rx, 8)));
   // big round puffed rouge cheeks and a pursed o of a mouth
   for (const x of [-1, 1]) w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.085 * hu, 0.036 * hu, 0.03 * hu, e * 0.7, rx));
   w.put(b.neck, w.ink, blob(head, 0, 0.06 * hu, 0.012 * hu, 0.014 * hu, e, rx));

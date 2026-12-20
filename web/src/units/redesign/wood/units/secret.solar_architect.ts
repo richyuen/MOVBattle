@@ -128,7 +128,7 @@ function architect(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // eyes squeezed into happy arcs against the glare
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.058, 0.162], [x * 0.088, 0.15]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.154 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.058, 0.162], [x * 0.088, 0.15]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.oak, stroke(head, F([[x * 0.02, 0.19], [x * 0.065, 0.205], [x * 0.115, 0.19]]), tail(0.04 * hu), e * 2.2, rx, 10));
     const ring: Vector3[] = [];
     for (let j = 0; j <= 14; j++) { const a = (j / 14) * Math.PI * 2; ring.push(V(x * 0.058 * hu + Math.cos(a) * 0.036 * hu, 0.156 * hu + Math.sin(a) * 0.032 * hu, 0)); }

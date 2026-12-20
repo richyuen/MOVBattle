@@ -58,7 +58,7 @@ function brawler(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.17], [x * 0.06, 0.162], [x * 0.11, 0.17]]), leaf(0.03 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.145], [x * 0.085, 0.145]]), leaf(0.016 * hu), e, rx, 6));
+    w.part(b.neck, "eyes", new Vector3(0, 0.145 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.035, 0.145], [x * 0.085, 0.145]]), leaf(0.016 * hu), e, rx, 6)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
     // the moustache: two thick walnut ropes curling down past the chin
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.005, 0.1], [x * 0.06, 0.095], [x * 0.1, 0.06], [x * 0.1, 0.0]]), tail(0.06 * hu), e * 1.8, rx, 14));

@@ -53,8 +53,8 @@ function healer(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // closed eyes with lashes, curved down: gentle
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.148], [x * 0.06, 0.136], [x * 0.09, 0.148]]), leaf(0.016 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.093, 0.148], [x * 0.105, 0.156]]), leaf(0.008 * hu), e, rx, 4));
+    w.part(b.neck, "eyes", new Vector3(0, 0.144 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.148], [x * 0.06, 0.136], [x * 0.09, 0.148]]), leaf(0.016 * hu), e, rx, 10)));
+    w.part(b.neck, "eyes", new Vector3(0, 0.152 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.093, 0.148], [x * 0.105, 0.156]]), leaf(0.008 * hu), e, rx, 4)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.098 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }
   w.put(b.neck, w.ink, stroke(head, F([[-0.03, 0.07], [0.0, 0.058], [0.03, 0.07]]), leaf(0.012 * hu), e, rx, 8));

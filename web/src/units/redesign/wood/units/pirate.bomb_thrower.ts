@@ -110,7 +110,7 @@ function bombThrower(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // squinting, cheerful eyes
-    w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.162], [x * 0.092, 0.15]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(N, "eyes", new Vector3(0, 0.154 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.162], [x * 0.092, 0.15]]), leaf(0.018 * hu), e, rx, 8)));
     // singed brows, curled up at the ends
     w.put(N, w.ink, stroke(head, F([[x * 0.025, 0.19], [x * 0.06, 0.2], [x * 0.095, 0.205], [x * 0.11, 0.222]]), tail(0.022 * hu), e, rx, 10));
     // soot smudges on the cheeks

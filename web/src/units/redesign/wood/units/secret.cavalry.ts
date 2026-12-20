@@ -138,9 +138,12 @@ function mount(w: Workshop, root: TransformNode, H: TransformNode): void {
   }
 
   // ---- the tail: walnut, tied up in a team bow ----
+  // (a part of its own, lifted by the horse's speed and sprung: render/unitLife.ts)
+  w.part(H, "sway", new Vector3(0, 0.18, -0.72), { droop: 0, give: 0.12, limit: 0.9 }, () => {
   w.put(H, w.walnut, tube(curve([[0, 0.18, -0.72], [0, 0.26, -0.9], [0, 0.18, -1.04], [0, -0.1, -1.12], [0, -0.4, -1.1]], 18), (t) => 0.09 + 0.05 * Math.sin(t * Math.PI) - 0.05 * t, 10));
   w.put(H, w.team, turn(new Profile([[0, 0.12], [0.03, 0.135], [0.08, 0.12]]), 12, 1), along(V(0, 0.25, -0.86), V(0, 0.27, -0.96)));
   for (const sx of [-1, 1]) w.put(H, w.team, plate([[0, 0], [sx * 0.16, 0.08], [sx * 0.18, -0.06]], 0.03, 0.01), at(0, 0.27, -0.9, 0, Math.PI));
+  });
 
   // ---- legs: oak, team bandages below the knee, walnut hooves on brass shoes ----
   for (const [nm, front] of [["hgait_fore_l", true], ["hgait_fore_r", true], ["hgait_hind_l", false], ["hgait_hind_r", false]] as const) {

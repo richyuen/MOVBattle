@@ -106,7 +106,7 @@ function frost(ctx: DesignContext): void {
   const rx = 0.148 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.155], [x * 0.055, 0.145], [x * 0.088, 0.152]]), leaf(0.014 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1507 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.155], [x * 0.055, 0.145], [x * 0.088, 0.152]]), leaf(0.014 * hu), e, rx, 8)));
     for (const t of [0.4, 0.8]) w.put(b.neck, w.ink, stroke(head, F([[x * (0.03 + t * 0.055), 0.147], [x * (0.032 + t * 0.06), 0.132]]), leaf(0.006 * hu), e, rx, 4));
     w.put(b.neck, w.ivory, stroke(head, F([[x * 0.025, 0.182], [x * 0.06, 0.194], [x * 0.1, 0.185]]), leaf(0.02 * hu), e * 1.6, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.095 * hu, 0.11 * hu, 0.022 * hu, 0.016 * hu, e * 0.7, rx));

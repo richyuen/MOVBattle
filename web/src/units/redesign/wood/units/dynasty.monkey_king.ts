@@ -94,7 +94,7 @@ function champion(ctx: DesignContext): void {
   // a walnut cap of hair, swept up off the brow
   w.put(b.neck, w.walnut, coat(head, (a) => (Math.cos(a) > 0.2 ? 0.22 + 0.03 * Math.sin(a * 9) : 0.02 + 0.02 * Math.sin(a * 7)) * hu, k(0.31 * hu), e, 28, 4));
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.14], [x * 0.06, 0.15], [x * 0.095, 0.17]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1533 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.14], [x * 0.06, 0.15], [x * 0.095, 0.17]]), leaf(0.018 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.185], [x * 0.06, 0.19], [x * 0.11, 0.215]]), tail(0.03 * hu), e, rx, 10));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }

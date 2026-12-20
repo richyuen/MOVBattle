@@ -1,4 +1,4 @@
-import { Matrix, Quaternion, TransformNode } from "@babylonjs/core";
+import { Matrix, Quaternion, TransformNode, Vector3 } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, Profile, turn, coat, tube, plate, stroke, blob, at, Workshop, k, leaf, sides } from "../shop";
 
@@ -57,7 +57,7 @@ function build(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.015, 0.16], [x * 0.06, 0.178], [x * 0.11, 0.19]]), leaf(0.036 * hu), e * 1.3, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.142], [x * 0.06, 0.146], [x * 0.09, 0.14]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1427 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.142], [x * 0.06, 0.146], [x * 0.09, 0.14]]), leaf(0.016 * hu), e, rx, 8)));
     // the moustache: two great sweeping bars curling up at the ends
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.005, 0.098], [x * 0.06, 0.09], [x * 0.12, 0.07], [x * 0.17, 0.095], [x * 0.17, 0.125]]), (t) => (0.06 - 0.045 * t) * hu, e * 1.6, rx, 16));
     w.put(b.neck, w.rouge, blob(head, x * 0.115 * hu, 0.125 * hu, 0.026 * hu, 0.018 * hu, e * 0.7, rx));

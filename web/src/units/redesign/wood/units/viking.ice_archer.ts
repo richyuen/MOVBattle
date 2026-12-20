@@ -82,7 +82,8 @@ function frostbitten(ctx: DesignContext): void {
   for (const y of [-0.01, 0.06]) w.put(b.neck, w.ink, coat(scarf, k(y * hu), k((y + 0.008) * hu), 0.004 * hu, 22, 1));
   w.put(b.neck, frost, coat(scarf, k(0.135 * hu), k(0.15 * hu), 0.006 * hu, 22, 1));
   // the scarf tail, out behind and to one side
-  w.put(b.neck, w.team, tube([new Vector3(ls * 0.06 * hu, 0.06 * hu, -0.15 * hu), new Vector3(ls * 0.1 * hu, 0.0, -0.25 * hu), new Vector3(ls * 0.13 * hu, -0.08 * hu, -0.33 * hu), new Vector3(ls * 0.16 * hu, -0.13 * hu, -0.38 * hu)], (t) => (0.04 - t * 0.012) * hu, 8, 12));
+  // (a part of its own, lifted by her speed and sprung: render/unitLife.ts)
+  w.part(b.neck, "sway", new Vector3(ls * 0.06 * hu, 0.06 * hu, -0.15 * hu), { droop: 0.25 }, () => w.put(b.neck, w.team, tube([new Vector3(ls * 0.06 * hu, 0.06 * hu, -0.15 * hu), new Vector3(ls * 0.1 * hu, 0.0, -0.25 * hu), new Vector3(ls * 0.13 * hu, -0.08 * hu, -0.33 * hu), new Vector3(ls * 0.16 * hu, -0.13 * hu, -0.38 * hu)], (t) => (0.04 - t * 0.012) * hu, 8, 12)));
   // her top-knot has frozen solid: a walnut bun with a fat cluster of ice crystals grown out of it
   const knot = new Profile([[0, 0.06], [0.03, 0.08], [0.07, 0.075], [0.1, 0.04], [0.11, 0]], hu);
   const kM = at(0, 0.3 * hu, -0.05 * hu, -0.4);
@@ -93,8 +94,10 @@ function frostbitten(ctx: DesignContext): void {
     w.put(b.neck, frost, turn(crystal, 6, 1), at(0, 0.07 * hu, 0, rx2, 0, rz2, 1.35).multiply(kM));
   }
 
-  // the bow in the off hand: a deep, clean curve of team-enamelled maple, walnut tips, an ivory string, a frost arrow on it
-  const bh = lr[0].ha;
+  // the bow in the right fist: a deep, clean curve of team-enamelled maple, walnut tips, an ivory string, a frost arrow on it
+  // (the shot holds the right fist out, its +Z up and +Y back at the archer: the bow is built up +Y with its string toward -Z and stood up there)
+  const bh = lr[1].ha;
+  w.held(bh, Matrix.RotationX(Math.PI / 2), () => {
   const L = 0.52 * u;
   const limbPts: number[][] = [];
   for (let j = 0; j <= 12; j++) { const t = -1 + j / 6; limbPts.push([0, t * L, -0.24 * u * t * t + 0.03 * u]); }
@@ -111,6 +114,7 @@ function frostbitten(ctx: DesignContext): void {
   const crystal = new Profile([[0, 0.015], [0.03, 0.045], [0.09, 0.04], [0.15, 0]], u);
   w.put(bh, frost, turn(crystal, 6, 1), Matrix.RotationX(Math.PI / 2).multiply(Matrix.Translation(ax, 0, az1 - 0.01 * u)));
   for (let f = 0; f < 3; f++) w.put(bh, snow, plate([[0, 0], [0.035, 0.02], [0.04, 0.09], [0.01, 0.1], [0, 0.09]].map(([px, py]): Pt => [px * u, py * u]), 0.005 * u, 0.002 * u), Matrix.RotationZ((f / 3) * Math.PI * 2).multiply(Matrix.RotationX(Math.PI / 2)).multiply(Matrix.Translation(ax, 0, az0 + 0.01 * u)));
+  });
   w.finish();
 }
 

@@ -67,7 +67,7 @@ function fireworkArcher(ctx: DesignContext): void {
     // little paper-cone shoulder caps
     w.put(s.sh, w.team, turn(new Profile([[-0.06, 0.06], [-0.02, 0.075], [0.03, 0.06], [0.06, 0]], u), 14, 2), at(s.sx * 0.01 * u, 0, 0, 0, 0, -s.sx * 0.25));
     const fa = w.limb(s.el, m.foreArm, 0.034 * u, 0.029 * u, w.maple, w.walnut, 0.036 * u);
-    if (s.sx === ls) w.put(s.el, w.ivory, coat(fa, k(-m.foreArm * 0.8), k(-m.foreArm * 0.35), 0.01 * u, 12, 3));
+    if (s.sx !== ls) w.put(s.el, w.ivory, coat(fa, k(-m.foreArm * 0.8), k(-m.foreArm * 0.35), 0.01 * u, 12, 3));
     w.fist(s.ha, 0.046 * u, s.sx, w.maple);
     w.limb(s.hp, m.thigh, 0.044 * u, 0.036 * u, w.maple, w.walnut, 0.05 * u);
     const sh = w.limb(s.kn, m.shin - 0.04 * u, 0.038 * u, 0.032 * u, w.maple, w.walnut, 0.042 * u);
@@ -84,7 +84,7 @@ function fireworkArcher(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // wide-awake slit eyes, brows up
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.146], [x * 0.058, 0.152], [x * 0.086, 0.146]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.148 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.146], [x * 0.058, 0.152], [x * 0.086, 0.146]]), leaf(0.016 * hu), e, rx, 8)));
     if (x === ls) w.put(b.neck, w.ink, stroke(head, F([[x * 0.028, 0.18], [x * 0.06, 0.196], [x * 0.095, 0.19]]), leaf(0.014 * hu), e, rx, 8));
     else w.put(b.neck, w.ink, stroke(head, F([[x * 0.04, 0.182], [x * 0.065, 0.188]]), leaf(0.012 * hu), e, rx, 4));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.022 * hu, 0.017 * hu, e * 0.7, rx));
@@ -103,11 +103,11 @@ function fireworkArcher(ctx: DesignContext): void {
   const tip = fuse[fuse.length - 1];
   fire(b.neck, at(tip.x, tip.y + 0.01 * hu, tip.z).multiply(cM), 0.046 * hu);
 
-  // the bow in the off fist: short, deep-curled horn, enamel grip, a fire-arrow nocked across it
-  const bh = lr[0].ha;
+  // the bow in the right fist: short, deep-curled horn, enamel grip, a fire-arrow nocked across it
+  const bh = lr[1].ha;
   const L = 0.42 * u;
-  // turned a quarter round the fist so the limbs stand across the forearm, not along it
-  const B = Matrix.RotationZ(-ls * Math.PI / 2);
+  // the shot holds the right fist out, its +Z up and +Y back at the archer: the bow is built up +Y with its string toward -Z and stood up there
+  const B = Matrix.RotationX(Math.PI / 2);
   const limbPts: number[][] = [];
   for (let j = 0; j <= 12; j++) { const t = -1 + j / 6, a = Math.abs(t); limbPts.push([0, t * L, -0.12 * u * a * a + 0.12 * u * a * a * a * a + 0.03 * u]); }
   const bowPath = spline(limbPts, 36).map((p) => new Vector3(p[0], p[1], p[2]));

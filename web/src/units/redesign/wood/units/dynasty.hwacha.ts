@@ -43,6 +43,8 @@ function machine(ctx: DesignContext): void {
   const AY = 0.45, AZ = -0.02, WX = 0.7;
   for (const sx of [-1, 1]) {
     const x = sx * WX;
+    // (a part of its own, turned as the barrow rolls: render/unitLife.ts)
+    w.part(R, "wheel", new Vector3(x, AY, AZ), {}, () => {
     w.put(R, w.walnut, tube(circle(x, AY, AZ, 0.41), k(0.045), 8));
     w.put(R, w.team, tube(circle(x, AY, AZ, 0.35), k(0.03), 6));
     const spoke = new Profile([[0.06, 0.026], [0.12, 0.032], [0.2, 0.024], [0.27, 0.028], [0.37, 0.02]]);
@@ -50,6 +52,7 @@ function machine(ctx: DesignContext): void {
     const hub = new Profile([[-0.1, 0.05], [-0.07, 0.085], [0.07, 0.085], [0.1, 0.05]]);
     w.put(R, w.oak, turn(hub, 14, 2), at(x, AY, AZ, 0, 0, Math.PI / 2));
     w.put(R, w.brass, coat(hub, k(sx > 0 ? 0.06 : -0.1), k(sx > 0 ? 0.1 : -0.06), 0.008, 14, 1), at(x, AY, AZ, 0, 0, Math.PI / 2));
+    });
   }
   // the axle
   w.put(R, w.walnut, turn(new Profile([[-0.78, 0.04], [0.78, 0.04]]), 10, 1), at(0, AY, AZ, 0, 0, Math.PI / 2));
@@ -183,7 +186,7 @@ function gunner(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // squeezed-shut eyes: > <
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.17], [x * 0.065, 0.152], [x * 0.03, 0.138]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1533 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.17], [x * 0.065, 0.152], [x * 0.03, 0.138]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.105 * hu, 0.1 * hu, 0.022 * hu, 0.016 * hu, e * 0.7, rx));
   }
   // gritted teeth: an ivory bar with ink outline

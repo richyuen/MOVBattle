@@ -47,6 +47,8 @@ function build(ctx: DesignContext): void {
   // ---- the wheel: a big spoked cartwheel up front, walnut tyre, an enamel ring, brass hub
   const WZ = 1.18, WY = 0.46, WR = 0.44;
   const circle = (r: number, n = 30) => Array.from({ length: n + 1 }, (_, j) => { const a = (j / n) * Math.PI * 2; return V(0, WY + Math.cos(a) * r, WZ + Math.sin(a) * r); });
+  // (a part of its own, turned as the barrow rolls: render/unitLife.ts)
+  w.part(R, "wheel", new Vector3(0, WY / S, WZ / S), {}, () => {
   put(w.walnut, tube(circle(WR - 0.045, 24), k(0.06), 7));
   put(w.team, tube(circle(WR - 0.13, 22), k(0.032), 6));
   const spoke = new Profile([[0.08, 0.032], [0.15, 0.04], [0.24, 0.03], [0.32, 0.034], [WR - 0.06, 0.026]]);
@@ -54,6 +56,7 @@ function build(ctx: DesignContext): void {
   const hub = new Profile([[-0.2, 0.05], [-0.15, 0.09], [-0.06, 0.11], [0.06, 0.11], [0.15, 0.09], [0.2, 0.05]]);
   put(w.oak, turn(hub, 10, 2), at(0, WY, WZ, 0, 0, Math.PI / 2));
   for (const y of [-0.13, 0.11]) put(w.brass, coat(hub, k(y), k(y + 0.03), 0.008, 10, 1), at(0, WY, WZ, 0, 0, Math.PI / 2));
+  });
 
   // ---- the tub: a turned bowl stretched long, team enamel outside, ivory lip, brass studs
   const TZ = 0.12, TY = 0.52, TL = 1.32;

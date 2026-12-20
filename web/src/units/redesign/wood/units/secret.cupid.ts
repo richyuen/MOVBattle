@@ -80,8 +80,8 @@ function cupid(ctx: DesignContext): void {
   const rx = 0.172 * hu, e = 0.008 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   // eyes: one shut in a wink, the other a bright slit with a lifted brow
-  w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.15], [ls * 0.06, 0.162], [ls * 0.09, 0.15]]), leaf(0.02 * hu), e, rx, 8));
-  w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.152], [-ls * 0.06, 0.142], [-ls * 0.09, 0.154]]), leaf(0.02 * hu), e, rx, 8));
+  w.part(b.neck, "eyes", new Vector3(0, 0.154 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[ls * 0.03, 0.15], [ls * 0.06, 0.162], [ls * 0.09, 0.15]]), leaf(0.02 * hu), e, rx, 8)));
+  w.part(b.neck, "eyes", new Vector3(0, 0.1493 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[-ls * 0.03, 0.152], [-ls * 0.06, 0.142], [-ls * 0.09, 0.154]]), leaf(0.02 * hu), e, rx, 8)));
   for (const x of [-1, 1]) w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.03 * hu, 0.024 * hu, e * 0.7, rx));
   w.put(b.neck, w.ink, stroke(head, F([[-0.05, 0.078], [-0.01, 0.055], [0.04, 0.062], [0.06, 0.08]]), leaf(0.016 * hu), e, rx, 10));
   w.put(b.neck, w.rouge, blob(head, 0, 0.11 * hu, 0.02 * hu, 0.016 * hu, e * 1.5, rx));

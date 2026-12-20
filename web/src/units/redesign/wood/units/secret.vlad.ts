@@ -76,7 +76,7 @@ function hauler(ctx: DesignContext): void {
   // one heavy brow straight across, small mean slits under it
   w.put(b.neck, w.ink, stroke(head, F([[-0.11, 0.17], [-0.05, 0.155], [0, 0.16], [0.05, 0.155], [0.11, 0.17]]), leaf(0.04 * hu), e, rx, 14));
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.135], [x * 0.055, 0.132], [x * 0.08, 0.137]]), leaf(0.014 * hu), e, rx, 6));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1347 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.135], [x * 0.055, 0.132], [x * 0.08, 0.137]]), leaf(0.014 * hu), e, rx, 6)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }
   // a flattened peg nose, broken once
@@ -85,7 +85,8 @@ function hauler(ctx: DesignContext): void {
   w.put(b.neck, w.team, coat(head, (a) => (0.1 + 0.075 * Math.max(0, Math.cos(a)) + 0.012 * Math.sin(a * 5)) * hu, k(0.28 * hu), e * 2, 30, 6));
   const ky = 0.16 * hu, kz = -head.r(0.16 * hu) - 0.02 * hu;
   w.ball(b.neck, w.team, 0.04 * hu, 0, ky, kz, 10);
-  for (const x of [-1, 1]) w.put(b.neck, w.team, tube([V(0, ky, kz), V(x * 0.05 * hu, ky - 0.06 * hu, kz - 0.06 * hu), V(x * 0.08 * hu, ky - 0.16 * hu, kz - 0.08 * hu)], (t) => (0.03 - 0.012 * t) * hu, 6, 8));
+  // (parts of their own, lifted by his speed and sprung: render/unitLife.ts)
+  for (const x of [-1, 1]) w.part(b.neck, "sway", V(0, ky, kz), { droop: 0, give: 0.2, limit: 0.9, side: x }, () => w.put(b.neck, w.team, tube([V(0, ky, kz), V(x * 0.05 * hu, ky - 0.06 * hu, kz - 0.06 * hu), V(x * 0.08 * hu, ky - 0.16 * hu, kz - 0.08 * hu)], (t) => (0.03 - 0.012 * t) * hu, 6, 8)));
   // a brass ring in one ear
   w.put(b.neck, w.brass, tube(Array.from({ length: 13 }, (_, j) => { const a = (j / 12) * Math.PI * 2; return V(-0.15 * hu, (0.07 + 0.03 * Math.cos(a)) * hu, 0.03 * Math.sin(a) * hu); }), k(0.008 * hu), 5));
 

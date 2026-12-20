@@ -116,8 +116,11 @@ function build(ctx: DesignContext): void {
 
   // ---- the tail: a walnut plume streaming back in the wind ----
   w.ball(H, w.walnut, 0.1, 0, 0.2, -0.84, 10);
+  // (a part of its own, lifted by the horse's speed and sprung: render/unitLife.ts)
+  w.part(H, "sway", new Vector3(0, 0.2, -0.84), { droop: 0.5, give: 0.09 }, () => {
   w.put(H, w.walnut, tube(curve([[0, 0.2, -0.84], [0, 0.42, -1.02], [0, 0.5, -1.3], [0, 0.38, -1.58], [0, 0.16, -1.72]], 20), (t) => 0.08 + 0.05 * Math.sin(t * Math.PI) - 0.06 * t, 12));
   for (const dx of [-1, 1]) w.put(H, w.walnut, tube(curve([[0, 0.42, -1.04], [dx * 0.07, 0.52, -1.3], [dx * 0.09, 0.44, -1.55], [dx * 0.08, 0.26, -1.7]], 14), (t) => 0.07 - 0.055 * t, 8));
+  });
 
   // ---- legs: flung out in a gallop, each on its own swinging wedge ----
   const wedges = find(H, "hwedge");

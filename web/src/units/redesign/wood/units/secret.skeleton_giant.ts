@@ -110,7 +110,7 @@ function giant(ctx: DesignContext): void {
   for (const x of [-1, 1]) {
     // heavy brows, pressed down: a man with a lot of forms to get through
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.012, 0.172], [x * 0.06, 0.188], [x * 0.115, 0.192]]), tail(0.04 * hu), e, rx, 10));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.155], [x * 0.092, 0.152]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1523 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.06, 0.155], [x * 0.092, 0.152]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.11 * hu, 0.095 * hu, 0.03 * hu, 0.022 * hu, e * 0.7, rx));
     // ears
     w.ball(b.neck, w.maple, 0.045 * hu, x * 0.175 * hu, 0.14 * hu, -0.01 * hu, 10);

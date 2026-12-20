@@ -109,7 +109,7 @@ function superPeasant(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.018, 0.17], [x * 0.06, 0.185], [x * 0.105, 0.19]]), tail(0.032 * hu), e * 1.4, rx, 8));
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.058, 0.152], [x * 0.086, 0.148]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.15 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.058, 0.152], [x * 0.086, 0.148]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.1 * hu, 0.024 * hu, 0.018 * hu, e * 0.7, rx));
   }
   w.put(b.neck, w.ink, stroke(head, F([[-0.05, 0.072], [-0.015, 0.062], [0.03, 0.064], [0.065, 0.08]]), leaf(0.022 * hu), e, rx, 12));

@@ -5,6 +5,7 @@
 // the shapes sit where the figure is drawn (rule 4 of docs/physics-plan.md, option B); the fit is cached per unit type and those proportions.
 // Building it must not touch the battle (rule 3): Math.random is swapped for a seeded generator while it builds, the runtime id counter is put
 // back, and the copy is kept out of the shadows and disposed at once.
+import { withPartsMerged } from "../units/redesign/wood/shop";
 import { TransformNode, Vector3 } from "@babylonjs/core";
 import { RuntimeUnit } from "../units/runtimeUnit";
 import type { SpawnVisualOptions, UnitFactory } from "../units/unitFactory";
@@ -71,7 +72,7 @@ export function unitFit(factory: UnitFactory, unit: RuntimeUnit, drawn = false):
   try {
     // A generator of its own for each fit, so a type's shapes do not depend on which types were fitted before it
     const fit = withOwnRandom(() => RuntimeUnit.withoutTakingIds(() => {
-      const copy = factory.spawn(unit.definition, 0, Vector3.Zero(), { ...spawn.options, baseRigOnly: !drawn });
+      const copy = withPartsMerged(() => factory.spawn(unit.definition, 0, Vector3.Zero(), { ...spawn.options, baseRigOnly: !drawn }));
       try {
         copy.setDecorativeStandinsSuppressed(spawn.standinsSuppressed);
         if (spawn.primaryEmitterOff) copy.setPrimaryEmitterEnabled(false);

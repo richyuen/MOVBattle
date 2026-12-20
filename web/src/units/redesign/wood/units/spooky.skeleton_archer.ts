@@ -1,4 +1,4 @@
-import { Vector3, type TransformNode } from "@babylonjs/core";
+import { Matrix, Vector3, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, type Stain, Profile, turn, coat, tube, plate, stroke, at, Workshop, k, leaf, sides, spline } from "../shop";
 
@@ -99,8 +99,10 @@ function archer(ctx: DesignContext): void {
   for (let q = 0; q <= 16; q++) { const a = (q / 16) * Math.PI * 2; ring.push(new Vector3(Math.sin(a) * 0.05 * hu, 0.49 * hu + Math.cos(a) * 0.05 * hu - 0.0, 0)); }
   w.put(b.neck, w.brass, tube(ring, k(0.011 * hu), 6), hatM);
 
-  // the bow in the off hand: a dead black branch, knotted, with twig stubs, strung with a gut cord
-  const bh = sides(ctx)[0].ha;
+  // the bow in the right fist: a dead black branch, knotted, with twig stubs, strung with a gut cord
+  // (the shot holds the right fist out, its +Z up and +Y back at the archer: the bow is built up +Y with its string toward -Z and stood up there)
+  const bh = sides(ctx)[1].ha;
+  w.held(bh, Matrix.RotationX(Math.PI / 2), () => {
   const L = 0.66 * u;
   const pts: number[][] = [];
   for (let j = 0; j <= 10; j++) {
@@ -120,6 +122,7 @@ function archer(ctx: DesignContext): void {
   // the string, behind the grip, between the tips
   const lo = path[0], hi = path[path.length - 1];
   w.put(bh, w.ivory, tube([lo, new Vector3(0, 0, -0.14 * u), hi], k(0.005 * u), 4));
+  });
   w.finish();
 }
 

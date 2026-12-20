@@ -63,7 +63,7 @@ function monk(ctx: DesignContext): void {
   const rx = 0.175 * hu, e = 0.008 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.142], [x * 0.06, 0.146], [x * 0.09, 0.142]]), leaf(0.02 * hu), e, rx, 10));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1433 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.142], [x * 0.06, 0.146], [x * 0.09, 0.142]]), leaf(0.02 * hu), e, rx, 10)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.168], [x * 0.06, 0.18], [x * 0.105, 0.19]]), tail(0.03 * hu), e, rx, 10));
     w.put(b.neck, w.rouge, blob(head, x * 0.105 * hu, 0.098 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }

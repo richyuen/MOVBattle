@@ -75,7 +75,7 @@ function zealot(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     w.put(N, w.ink, stroke(head, F([[x * 0.015, 0.15], [x * 0.06, 0.168], [x * 0.11, 0.19]]), tail(0.036 * hu), e * 1.3, rx, 10));
-    w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.13], [x * 0.058, 0.136], [x * 0.088, 0.13]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(N, "eyes", new Vector3(0, 0.132 * hu, 0), {}, () => w.put(N, w.ink, stroke(head, F([[x * 0.03, 0.13], [x * 0.058, 0.136], [x * 0.088, 0.13]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(N, w.walnut, stroke(head, F([[x * 0.07, 0.115], [x * 0.085, 0.085], [x * 0.07, 0.06]]), leaf(0.012 * hu), e * 0.8, rx, 8));
   }
   // a wide fixed grin, teeth showing

@@ -43,7 +43,7 @@ function angler(ctx: DesignContext): void {
   const rx = 0.162 * hu, e = 0.007 * hu;
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.04, 0.17], [x * 0.055, 0.15], [x * 0.06, 0.13]]), leaf(0.02 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.15 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.04, 0.17], [x * 0.055, 0.15], [x * 0.06, 0.13]]), leaf(0.02 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.025, 0.205], [x * 0.06, 0.218], [x * 0.095, 0.205]]), leaf(0.012 * hu), e, rx, 8));
     w.put(b.neck, w.rouge, blob(head, x * 0.1 * hu, 0.098 * hu, 0.026 * hu, 0.02 * hu, e * 0.7, rx));
   }

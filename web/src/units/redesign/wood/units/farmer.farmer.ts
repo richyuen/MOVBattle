@@ -59,7 +59,7 @@ function farmer(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // happy dash eyes, eyebrows raised
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.055, 0.158], [x * 0.08, 0.15]]), leaf(0.016 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1527 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.15], [x * 0.055, 0.158], [x * 0.08, 0.15]]), leaf(0.016 * hu), e, rx, 8)));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.188], [x * 0.06, 0.198], [x * 0.09, 0.19]]), leaf(0.013 * hu), e, rx, 8));
     for (const [fx, fy] of [[0.07, 0.115], [0.095, 0.125], [0.11, 0.105]]) w.put(b.neck, w.walnut, blob(head, x * fx * hu, fy * hu, 0.007 * hu, 0.007 * hu, e * 1.2, rx));
     // sideburns

@@ -1,7 +1,8 @@
 // Does drawing a frame change the battle? The same seeded battle stepped with no frame drawn between steps, one, and three, compared
 // at the end, and the first moment they part found. (A battle that depends on how many frames were drawn plays differently at another
 // frame rate even with a fixed step.)
-//   node render-leak.mjs [url query] [seconds] [a side]      SNAP=1 builds the working tree, MAP=map.hill fights there
+//   node render-leak.mjs [url query] [seconds] [a side]      SNAP=1 builds the working tree, MAP=map.hill fights there,
+//   RED=a,b BLUE=c,d fields those unit ids in place of the twelve melee types
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { gameServer } from "./server.mjs";
@@ -21,14 +22,14 @@ const run = async (draws) => {
   await page.routeWebSocket(/.*/, () => {});
   await page.goto(`${gameUrl}?${query}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
-  const states = await page.evaluate(async ([draws, seconds, side, map]) => {
+  const states = await page.evaluate(async ([draws, seconds, side, map, reds, blues]) => {
     await window.artReady;
     const g = window.game; g.skipTitleIntro(); g.resetBattle(); if (map) g.loadMapForCapture(map); g.resetClock();
-    const red = ["tribal.clubber", "medieval.knight", "viking.berserker", "farmer.farmer", "ancient.hoplite", "tribal.protector"];
-    const blue = ["medieval.squire", "tribal.chieftain", "dynasty.samurai", "viking.headbutter", "ancient.shield_bearer", "farmer.halfling"];
+    const red = reds ?? ["tribal.clubber", "medieval.knight", "viking.berserker", "farmer.farmer", "ancient.hoplite", "tribal.protector"];
+    const blue = blues ?? ["medieval.squire", "tribal.chieftain", "dynasty.samurai", "viking.headbutter", "ancient.shield_bearer", "farmer.halfling"];
     for (let i = 0; i < side; i++) {
-      g.spawnUnit(red[i % 6], 0, { x: -4 - Math.floor(i / 6) * 1.3, z: -3.5 + (i % 6) * 1.4 });
-      g.spawnUnit(blue[i % 6], 1, { x: 4 + Math.floor(i / 6) * 1.3, z: -3.5 + (i % 6) * 1.4 });
+      g.spawnUnit(red[i % red.length], 0, { x: -4 - Math.floor(i / 6) * 1.3, z: -3.5 + (i % 6) * 1.4 });
+      g.spawnUnit(blue[i % blue.length], 1, { x: 4 + Math.floor(i / 6) * 1.3, z: -3.5 + (i % 6) * 1.4 });
     }
     g.frameCamera({ x: 0, y: 0.6, z: 0 }, 12, -Math.PI / 2 + 0.5, 0.95);
     g.startBattleImmediate();
@@ -41,7 +42,7 @@ const run = async (draws) => {
       if ((step + chunk) % 15 === 0) out.push(JSON.stringify(g.listLiveUnits().map((u) => [u.definition.id, u.team, u.position.x, u.position.z, u.health, u.physicsState, u.body.root.rotation.y])));
     }
     return out;
-  }, [draws, seconds, side, process.env.MAP ?? null]);
+  }, [draws, seconds, side, process.env.MAP ?? null, process.env.RED?.split(",") ?? null, process.env.BLUE?.split(",") ?? null]);
   await page.close();
   return states;
 };

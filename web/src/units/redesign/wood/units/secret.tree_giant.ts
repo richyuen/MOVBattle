@@ -108,7 +108,7 @@ function giant(ctx: DesignContext): void {
   const F = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * hu, y * hu]);
   for (const x of [-1, 1]) {
     // heavy-lidded closed eyes, droopy brows, bags underneath
-    w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.155], [x * 0.065, 0.145], [x * 0.1, 0.152]]), leaf(0.018 * hu), e, rx, 8));
+    w.part(b.neck, "eyes", new Vector3(0, 0.1507 * hu, 0), {}, () => w.put(b.neck, w.ink, stroke(head, F([[x * 0.03, 0.155], [x * 0.065, 0.145], [x * 0.1, 0.152]]), leaf(0.018 * hu), e, rx, 8)));
     for (const t of [0.2, 0.5, 0.8]) { const ex = x * (0.03 + 0.07 * t); w.put(b.neck, w.ink, stroke(head, F([[ex, 0.147 - Math.sin(t * Math.PI) * 0.007], [ex + x * 0.006, 0.132]]), k(0.006 * hu), e, rx, 3)); }
     w.put(b.neck, w.walnut, stroke(head, F([[x * 0.04, 0.128], [x * 0.07, 0.122], [x * 0.095, 0.128]]), leaf(0.01 * hu), e * 0.8, rx, 6));
     w.put(b.neck, w.ink, stroke(head, F([[x * 0.02, 0.18], [x * 0.065, 0.188], [x * 0.115, 0.175]]), tail(0.032 * hu), e, rx, 10));

@@ -5,10 +5,17 @@
 //   motes        dust drifting in the lamp light (render/ambient.ts)
 //   shimmer      the resin water's surface moving (render/ambient.ts)
 //   finale       the last fall in slow motion and confetti over the winners (main.ts)
+//   wheels       wheels that turn with the ground covered (render/unitLife.ts)
+//   sway         cloth, plumes and tails that lag behind a move (render/unitLife.ts)
+//   cheer        the winners' arms up and a hop once the result is in (render/unitLife.ts)
+//   nock         an arrow on the string while a bow is drawn (render/unitLife.ts)
+//   gear         what a man held falls from his hand when he dies (render/unitLife.ts)
+//   faces        painted eyes that blink, start wide at a blow and shut in death (render/unitLife.ts)
+//   wear         chips of bare wood knocked out of a unit as it loses health (render/unitLife.ts)
 // ?polish=0 turns all of them off (a capture that must match an older shot passes it); ?polish=-miniature,-motes turns those off.
 // Headless and in the battle worker there is no picture, and all are off.
 
-export type Polish = "reflections" | "miniature" | "bases" | "motes" | "shimmer" | "finale";
+export type Polish = "reflections" | "miniature" | "bases" | "motes" | "shimmer" | "finale" | "wheels" | "sway" | "cheer" | "nock" | "gear" | "wear" | "faces";
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const spec = params.get("polish") ?? "";
