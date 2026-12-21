@@ -191,6 +191,9 @@ const BLOW_THROW_LIFT_MAX = 3.2;
 const BLOW_THROW_LIFT_MIN = 5.0;
 const BLOW_THROW_SPEED_MIN = 4.5;
 
+/** What a unit fought in the worker is doing, as each frame says (mirror/unitMirror.ts) */
+export interface MirroredState { toppled: boolean; downed: boolean; left: boolean; bolting: boolean; striking: boolean; counts: boolean; bow: number }
+
 export class RuntimeUnit {
   private static _nextRuntimeId = 1;
   /** Runs `build` and then puts the id counter back, so a throwaway unit (physics/shapes.ts's fit build) takes no id from the battle: ids pick sides in the simulation */
@@ -393,13 +396,13 @@ export class RuntimeUnit {
     this._isTargetable = false;
     this._countsTowardVictory = false;
   }
-  get isBolting(): boolean { return this._bolt !== null; }
+  get isBolting(): boolean { return this.mirrored ? this.mirrored.bolting : this._bolt !== null; }
   /** ...and once off the field it is gone: still and out of the crowd */
   leaveField(): void {
     this._left = true;
     this.stopMoving();
   }
-  get hasLeft(): boolean { return this._left; }
+  get hasLeft(): boolean { return this.mirrored ? this.mirrored.left : this._left; }
   /** A man who steps off a horse keeps the share of its health it had left */
   setHealthShare(share: number): void {
     if (this._isDead) return;
@@ -437,11 +440,18 @@ export class RuntimeUnit {
   get maxHealth(): number { return this._maxHealth; }
   get isDead(): boolean { return this._isDead; }
   /** ?mirror=1, the page: the worker's battle decides health and death; this side only shows them (health bars, sounds, the result shot) */
-  setMirroredHealth(health: number, dead: boolean): void { this._currentHealth = health; this._isDead = dead; }
+  setMirroredHealth(health: number, dead: boolean): void {
+    if (this._currentHealth === health && this._isDead === dead) return;
+    this._currentHealth = health;
+    this._isDead = dead;
+    this._updateHealthBar();
+  }
+  /** ...and what else of his state the drawing reads (render/unitLife.ts, the team bases, the result's count); null in a battle of this side's own */
+  mirrored: MirroredState | null = null;
   get deathCleanupAt(): number { return this._deathCleanupAt; }
   get position(): Vector3 { return this.body.root.position; }
   get spawnRole(): RuntimeSpawnRole { return this._spawnRole; }
-  get countsTowardVictory(): boolean { return this._countsTowardVictory; }
+  get countsTowardVictory(): boolean { return this.mirrored ? this.mirrored.counts : this._countsTowardVictory; }
   get linkedParent(): RuntimeUnit | null { return this._linkedParent; }
   get linkedRelation(): LinkedRelation | null { return this._linkedRelation; }
   get linkedEntities(): readonly LinkedEntityDescriptor[] { return this._linkedDescriptors; }
@@ -520,6 +530,7 @@ export class RuntimeUnit {
     return this.pressureLoad >= this._crowdPhysicsProfile.pressureLoadedThreshold;
   }
   get isDowned(): boolean {
+    if (this.mirrored) return this.mirrored.downed;
     const now = RuntimeUnit.timeNowSeconds();
     return !this._isDead && now >= this._toppledUntil && now < this._downedUntil && this._grounded && this.position.y <= 0.05;
   }
@@ -546,7 +557,10 @@ export class RuntimeUnit {
   get crowdSeparationStrength(): number { return this._crowdPhysicsProfile.separationStrength; }
   get horizontalSpeed(): number { return Math.sqrt(this._velocity.x * this._velocity.x + this._velocity.z * this._velocity.z); }
   get isStaggered(): boolean { return this._staggerTimer > 0.02; }
-  get isToppled(): boolean { return !this._isDead && RuntimeUnit.timeNowSeconds() < this._toppledUntil; }
+  get isToppled(): boolean { return this.mirrored ? this.mirrored.toppled : !this._isDead && RuntimeUnit.timeNowSeconds() < this._toppledUntil; }
+  /** Striking, and how far his bow is drawn, as the drawing asks (render/unitLife.ts) */
+  get isStriking(): boolean { return this.mirrored ? this.mirrored.striking : this.animator.state === AnimState.Attacking; }
+  get bowDraw(): number { return this.mirrored ? this.mirrored.bow : this.animator.bowDraw; }
   /** Pinned by hangAt (the Reaper's tendril), alive or dead */
   get isHung(): boolean { return RuntimeUnit.timeNowSeconds() < this._hungUntil; }
   /** Suspended in time by the Chronomancer (suspendInTime): held still in the air, out of his own fight */
@@ -3405,6 +3419,7 @@ export class RuntimeUnit {
   readonly hiddenForSplit: { isVisible: boolean }[] = [];
 
   resetToSpawn(): void {
+    this.mirrored = null;
     for (const m of this.hiddenForSplit) m.isVisible = true;
     this.hiddenForSplit.length = 0;
     if (this._bolt) {

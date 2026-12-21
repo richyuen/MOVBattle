@@ -15,7 +15,6 @@
 import { Color3, Mesh, MeshBuilder, Quaternion, Ray, StandardMaterial, Vector3, VertexData } from "@babylonjs/core";
 import type { AbstractMesh, InstancedMesh, Scene, TransformNode } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
-import { AnimState } from "../units/proceduralAnimation";
 import { TEAM_COLORS } from "../data/factionColors";
 import { groundHeightAt, markStatic } from "../map/terrain";
 import { withOwnRandom } from "../physics/random";
@@ -313,7 +312,7 @@ export class UnitLife {
 
   /** The arrow on the string of a bow being drawn: its nock at the string hand, its shaft through the bow hand */
   private nock(unit: RuntimeUnit): void {
-    const draw = unit.animator.bowDraw;
+    const draw = unit.bowDraw;
     if (draw <= NOCK.from || !NOCK.on.test(unit.definition.id)) return;
     const b = unit.body;
     b.leftHand.computeWorldMatrix(true); b.rightHand.computeWorldMatrix(true);
@@ -373,7 +372,7 @@ export class UnitLife {
     if (!c || c.node.isDisposed()) return;
     const root = unit.body.root, p = root.position, yaw = root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
     let want = 0;
-    const striking = unit.animator.state === AnimState.Attacking;
+    const striking = unit.isStriking;
     if (!striking) {
       let near = false, friend = false;
       const far = (CARRY.far + c.reach) ** 2;

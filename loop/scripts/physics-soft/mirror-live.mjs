@@ -17,7 +17,7 @@ for (const mode of cases) {
     let s = 0x4d4f5642;
     Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   });
-  await page.goto(`${gameUrl}?${process.env.PARAMS ?? "art=wood"}${mode === "mirror" ? "&mirror=1" : ""}`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${gameUrl}?${process.env.PARAMS ?? "art=wood"}${mode === "mirror" ? "&mirror=1" : "&mirror=0"}`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.bringToFront();
   await page.evaluate(async ([side, map]) => {

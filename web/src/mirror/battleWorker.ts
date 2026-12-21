@@ -1,6 +1,6 @@
-// The battle's worker (?mirror=1, a prototype; see unitMirror.ts). It runs the whole game, headless, on a stand-in for the page: the battle
+// The battle's worker (main.ts "The worker's battle"; see unitMirror.ts). It runs the whole game, headless, on a stand-in for the page: the battle
 // code barely touches the page, and main.ts's page work (buttons, overlays) is done here on stand-in elements that keep what is set on them
-// and do nothing. The page sends its query and the game calls it makes; the worker steps the battle and sends each unit's nodes back.
+// and do nothing. The page sends its query and, as a battle starts, what stands on the field; the worker steps the battle and sends each unit's nodes back.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /** An element (or anything the page would give) that accepts any use: reads give another stand-in, writes are kept, calls do nothing */
@@ -29,6 +29,8 @@ function installPage(query: string): void {
   const memory = new Map<string, string>();
   g.window = self;
   g.document = standIn();
+  // Canvases are real ones, off screen: the battle paints its own textures (a puff's soft disc), and their pixels are sent to the page
+  g.document.createElement = (tag: string) => (tag === "canvas" ? new OffscreenCanvas(1, 1) : standIn());
   g.localStorage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, String(v)), removeItem: (k: string) => void memory.delete(k), clear: () => memory.clear() };
   g.innerWidth = 1280; g.innerHeight = 720; g.devicePixelRatio = 1;
   g.getComputedStyle = () => standIn();
@@ -55,9 +57,8 @@ async function handle(e: MessageEvent): Promise<void> {
     return;
   }
   if (!game) { queued.push(e); return; }
-  if (msg.type === "call") {
-    try { game[msg.name]?.(...msg.args); } catch (err) { (self as any).postMessage({ type: "error", message: `${msg.name}: ${String(err)}` }); }
-  } else if (msg.type === "check") {
+  if (msg.type === "battle" || msg.type === "go" || msg.type === "stop") (self as any).mirrorMessage(msg);
+  else if (msg.type === "check") {
     // A regression scenario run here, as the page would run it: the same battle, if the worker plays the game's battle
     const r = game.runScenarioCheck(msg.name);
     (self as any).postMessage({ type: "checked", id: msg.id, passed: r?.passed ?? null, failures: r?.failures ?? [], units: JSON.stringify(r?.state?.units ?? null) });
@@ -73,7 +74,7 @@ self.onmessage = (e: MessageEvent) => {
   (self as any).dataMs = ((self as any).dataMs ?? 0) + t1 - t0;
   (self as any).msgN = ((self as any).msgN ?? 0) + 1;
   queueMicrotask(() => { (self as any).msgMs = ((self as any).msgMs ?? 0) + performance.now() - t0; });
-  handle(e).catch((err) => (self as any).postMessage({ type: "error", message: `${e.data?.type}: ${err?.stack ?? String(err)}` }));
+  handle(e).catch((err) => (self as any).postMessage({ type: "fatal", message: `${e.data?.type}: ${err?.stack ?? String(err)}` }));
 };
-self.addEventListener("error", (e) => (self as any).postMessage({ type: "error", message: `uncaught: ${(e as ErrorEvent).message}` }));
+self.addEventListener("error", (e) => (self as any).postMessage({ type: "fatal", message: `uncaught: ${(e as ErrorEvent).message}` }));
 self.addEventListener("unhandledrejection", (e) => (self as any).postMessage({ type: "error", message: `unhandled: ${(e as PromiseRejectionEvent).reason?.stack ?? String((e as PromiseRejectionEvent).reason)}` }));

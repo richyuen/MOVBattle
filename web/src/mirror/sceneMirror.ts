@@ -1,4 +1,4 @@
-// The battle off the main thread (?mirror=1), everything that is not a unit: missiles, arrows left standing in bodies, effects and their
+// The battle off the main thread, everything that is not a unit: missiles, arrows left standing in bodies, effects and their
 // particles, made by the battle while it runs. unitMirror.ts draws the units from node lists both sides build alike; these things are made
 // by the battle alone, in the worker, so the page cannot build them itself. The worker sends each one as it first stands at a frame (its
 // geometry and material once, a particle system as Babylon serializes it) and after that, every frame, its transform; and its end.
@@ -10,6 +10,7 @@ import {
   AbstractMesh, DynamicTexture, InstancedMesh, Material, Mesh, ParticleSystem, Quaternion, RawTexture, Texture, TransformNode, Vector3, VertexBuffer, VertexData,
   type Node, type Scene,
 } from "@babylonjs/core";
+import type { UnitChange } from "./unitMirror";
 
 /** A node's place in the unit mirror's lists, for a missile stuck in a man or an effect hung on his hand */
 export type UnitRef = (node: Node) => [number, number] | null;
@@ -44,19 +45,37 @@ export class SceneMirrorSource {
   private _events: any[] = [];
   private _transfer: Transferable[] = [];
 
-  constructor(private _scene: Scene, private _unitRef: UnitRef) {
+  constructor(private _scene: Scene, private _unitRef: UnitRef, private _unitChanges: () => UnitChange[]) {
     const born = (n: Node): void => { if (this._on && this.suspended === 0 && n instanceof TransformNode) this._born.push(n); };
-    _scene.onNewMeshAddedObservable.add(born);
+    // Taken as it is made: Babylon tells its observers of a new mesh only later, when it may no longer be known whose it is (suspended) and
+    // what hangs on it has been sent
+    const add = _scene.addMesh.bind(_scene);
+    _scene.addMesh = (mesh, recursive) => { add(mesh, recursive); born(mesh); };
     _scene.onNewTransformNodeAddedObservable.add(born);
     // Particle systems that were there before the battle are not the battle's
     for (const ps of _scene.particleSystems) this._ps.set(ps as ParticleSystem, -1);
   }
 
+  /** The battle is over here: nothing more is sent, and nothing of it is kept */
+  stop(): void {
+    this._on = false;
+    this._forget();
+    this._events = [];
+    this._transfer = [];
+  }
+
+  private _forget(): void {
+    this._born.length = 0;
+    this._live.clear();
+    // (the page drops all it built at a battle's start, so each battle sends its own copies)
+    this._geo.clear(); this._mat.clear(); this._matList = []; this._tex.clear();
+    for (const ps of this._ps.keys()) this._ps.set(ps, -1);
+  }
+
   /** The battle starts: what is made from now on is sent */
   start(): void {
     this._on = true;
-    this._born.length = 0;
-    this._live.clear();
+    this._forget();
     this._events.push({ k: "clear" });
     for (const ps of this._scene.particleSystems) if (!this._ps.has(ps as ParticleSystem)) this._ps.set(ps as ParticleSystem, -1);
   }
@@ -88,6 +107,7 @@ export class SceneMirrorSource {
         const ctx = tex.getContext(), size = { width: ctx.canvas.width, height: ctx.canvas.height };
         const data = ctx.getImageData(0, 0, size.width, size.height).data;
         const copy = new Uint8Array(data);
+        if (copy.length === 0 || !copy.some((v) => v !== 0)) this._warn(`texture ${tex.name} is empty`);
         this._events.push({ k: "tex", slot, name: tex.name, w: size.width, h: size.height, data: copy, hasAlpha: tex.hasAlpha });
         this._transfer.push(copy.buffer);
       } catch (err) { this._warn(`texture ${tex.name}: ${String(err)}`); this._events.push({ k: "tex", slot, name: tex.name }); }
@@ -148,7 +168,7 @@ export class SceneMirrorSource {
   /** Sends a newly made node (its parent first, if that is new too). Returns false when it cannot be placed on the page */
   private _send(node: TransformNode, pending: Set<TransformNode>): boolean {
     if (this._live.has(node)) return true;
-    if (node.isDisposed()) return false;
+    if (node.isDisposed() || this._unitRef(node)) return false;
     const p = node.parent as TransformNode | null;
     if (p && pending.has(p)) { pending.delete(p); this._send(p, pending); }
     const parent = this._parentOf(node);
@@ -184,6 +204,14 @@ export class SceneMirrorSource {
           const mat = this._material(node.material);
           if (mat !== t.mat) { t.mat = mat; this._events.push({ k: "setmat", slot: t.slot, mat }); }
         }
+      }
+      // A unit's own piece hung elsewhere or painted over by the battle
+      for (const c of this._unitChanges()) {
+        if (c.parent !== undefined) {
+          const p = c.parent, t = p && this._live.get(p as TransformNode), u = p && this._unitRef(p);
+          if (p && !t && !u) { this._warn(`a unit's piece hung on ${p.name}`); continue; }
+          this._events.push({ k: "unitparent", ref: c.ref, parent: t ? { g: t.slot } : u ? { u } : null });
+        } else this._events.push({ k: "unitmat", ref: c.ref, mat: this._material(c.material ?? null) });
       }
       for (const ps of this._scene.particleSystems as ParticleSystem[]) {
         if (this._ps.has(ps)) continue;
@@ -244,6 +272,8 @@ export class SceneMirrorSink {
   private _mat = new Map<number, Material>();
   private _tex = new Map<number, Texture | null>();
   private _ps = new Map<number, ParticleSystem>();
+  private _worn = new Map<Mesh, Material | null>();
+  private _hung = new Map<TransformNode, Node | null>();
   /** What was built and ended, for the checks */
   counts = { nodes: 0, meshes: 0, ps: 0, gone: 0, warnings: [] as string[] };
 
@@ -257,6 +287,10 @@ export class SceneMirrorSink {
 
   /** Takes everything off the page (a new battle, or the battle reset) */
   clear(): void {
+    // The units' own paint and places first: what was swapped in is about to go
+    for (const [mesh, worn] of this._worn) if (!mesh.isDisposed()) mesh.material = worn;
+    for (const [node, parent] of this._hung) if (!node.isDisposed()) node.parent = parent;
+    this._worn.clear(); this._hung.clear();
     for (const ps of this._ps.values()) ps.dispose(false);
     for (const n of this._nodes.values()) if (!n.isDisposed()) n.dispose(false, false);
     for (const m of this._mat.values()) m.dispose(false, false);
@@ -327,6 +361,20 @@ export class SceneMirrorSink {
       case "gone": { const n = this._nodes.get(e.slot); if (n && !n.isDisposed()) n.dispose(true, false); this._nodes.delete(e.slot); this.counts.gone++; break; }
       case "parent": { const n = this._nodes.get(e.slot); if (n) n.parent = this._parent(e.parent); break; }
       case "setmat": { const n = this._nodes.get(e.slot); if (n instanceof Mesh) n.material = this._mat.get(e.mat) ?? null; break; }
+      case "unitparent": {
+        const n = this._unitNode(e.ref);
+        if (!n || n.isDisposed()) return;
+        if (!this._hung.has(n)) this._hung.set(n, n.parent);
+        n.parent = this._parent(e.parent);
+        break;
+      }
+      case "unitmat": {
+        const n = this._unitNode(e.ref);
+        if (!(n instanceof Mesh) || n.isDisposed()) return;
+        if (!this._worn.has(n)) this._worn.set(n, n.material);
+        n.material = e.mat < 0 ? null : this._mat.get(e.mat) ?? n.material;
+        break;
+      }
       case "ps": {
         if (!e.json) return;
         const ps = ParticleSystem.Parse(e.json, scene, "", true);

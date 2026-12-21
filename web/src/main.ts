@@ -6,7 +6,7 @@ import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPi
 import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
-import { UnitMirror } from "./mirror/unitMirror";
+import { UnitMirror, mirrorOrder } from "./mirror/unitMirror";
 import { SceneMirrorSink, SceneMirrorSource } from "./mirror/sceneMirror";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
@@ -173,11 +173,16 @@ const btnTouchCameraDownEl = document.getElementById("btnTouchCameraDown") as HT
 const btnTouchCameraUpEl = document.getElementById("btnTouchCameraUp") as HTMLButtonElement | null;
 
 // ─── Engine & Scene ───
-// ?mirror=1 (a prototype, mirror/unitMirror.ts): the battle runs headless in a worker (mirror=worker there) and this page draws its units
-const mirrorRole: "page" | "worker" | null = (() => { const m = new URLSearchParams(location.search).get("mirror"); return m === "worker" ? "worker" : m === "1" ? "page" : null; })();
+// The battle runs headless in a worker (mirror=worker there) and this page draws its units (mirror/unitMirror.ts; "The worker's battle" below).
+// By default that is every battle the player starts; one a script starts (startBattleImmediate, a scenario check, a capture) is stepped here, as
+// scripts expect. ?mirror=1 gives the worker those that startBattleImmediate starts too; ?mirror=0 keeps every battle here.
+const mirrorParams = new URLSearchParams(location.search);
+const mirrorAlways = mirrorParams.get("mirror") === "1";
+const mirrorRole: "page" | "worker" | null = mirrorParams.get("mirror") === "worker" ? "worker"
+  : mirrorAlways ? "page"
+  : mirrorParams.get("mirror") === "0" || mirrorParams.get("headless") === "1" || mirrorParams.get("step") === "frame" || physicsMode === "debug"
+    || typeof Worker === "undefined" || (navigator.hardwareConcurrency ?? 4) <= 2 ? null : "page";
 const unitMirror = mirrorRole ? new UnitMirror() : null;
-/** Page: writes the worker's latest frame onto the units, if one came */
-let mirrorApply: (() => void) | null = null;
 // ?headless=1 (a spike toward a battle off the main thread): the whole game on an engine that draws nothing, to see that the battle is the same battle
 const headless = new URLSearchParams(location.search).get("headless") === "1";
 const engine = headless
@@ -466,15 +471,19 @@ const stateMachine = new GameStateMachine();
 const simulation = new SimulationSystem();
 const projectileSystem = new ProjectileSystem(scene);
 const visualEffects = new VisualEffects(scene);
-// ?mirror=1: what the battle makes besides its units (mirror/sceneMirror.ts), watched in the worker and built on the page
-const sceneMirrorSource = mirrorRole === "worker" ? new SceneMirrorSource(scene, (n) => unitMirror!.refOf(n)) : null;
+// What the worker's battle makes besides its units (mirror/sceneMirror.ts), watched in the worker and built on the page
+const sceneMirrorSource = mirrorRole === "worker" ? new SceneMirrorSource(scene, (n) => unitMirror!.refOf(n), () => unitMirror!.changes()) : null;
 const sceneMirrorSink = mirrorRole === "page" ? new SceneMirrorSink(scene, (ref) => unitMirror!.nodeAt(ref)) : null;
 /** Worker: the spawn calls the battle made since the last frame (a summon), for the page to make too */
 const mirrorSpawns: { unitId: string; team: number; at: [number, number, number]; options: Record<string, unknown> }[] = [];
 let mirrorSpawnDepth = 0;
+/** Worker: the shakes and shots since the last frame, for the page's camera and speakers */
+type MirrorCue = { k: "heavy" | "explosion"; intensity: number } | { k: "launch"; shape: Parameters<SoundEffects["launch"]>[0]; at: { x: number; y: number; z: number } };
+const mirrorCues: MirrorCue[] = [];
 const impactPresentation = new ImpactPresentation();
 impactPresentation.visualEffects = visualEffects;
 impactPresentation.onShake = (intensity) => {
+  if (mirrorRole === "worker") { mirrorCues.push({ k: "heavy", intensity }); return; }
   camCtrl.shake(intensity);
   sfx.heavyImpact(intensity);
 };
@@ -482,13 +491,17 @@ simulation.projectileSystem = projectileSystem;
 simulation.visualEffects = visualEffects;
 simulation.impactPresentation = impactPresentation;
 projectileSystem.onShake = (intensity) => {
+  if (mirrorRole === "worker") { mirrorCues.push({ k: "explosion", intensity }); return; }
   camCtrl.shake(intensity);
   sfx.explosion(intensity);
 };
 // Sound effects (audio/sfx.ts): battle sounds play only while the render loop runs its own tick, never under advanceTime or a scenario check
 const sfx = new SoundEffects(scene);
 sfx.massOf = (id) => getUnit(id)?.mass ?? 1;
-projectileSystem.onLaunch = (shape, origin) => sfx.launch(shape, origin);
+projectileSystem.onLaunch = (shape, origin) => {
+  if (mirrorRole === "worker") mirrorCues.push({ k: "launch", shape, at: { x: origin.x, y: origin.y, z: origin.z } });
+  else sfx.launch(shape, origin);
+};
 // Optional health bars (ui/healthBars.ts): a player setting, built and shown from the render loop only
 const healthBars = new HealthBars(scene);
 // A soft team-coloured disc under each man in a pulled-back view (render/teamBases.ts), from the render loop only
@@ -821,6 +834,7 @@ function buildRuntimeUnit(
     options.linkedParent.attachLinkedChild(unit, options.linkedRelation);
   }
   placedUnits.push(unit);
+  unitMirror?.note(unit);
   simulation.registerUnit(unit);
   if (preset && !options.linkedParent) {
     applyLinkedParentSemantics(unit);
@@ -1586,6 +1600,7 @@ function startBattle(immediate = false): void {
   }
 
   stateMachine.setState(GameState.Countdown);
+  if (mirrorAlways || !immediate) handToWorker();
   showStatus("Battle starting...");
   if (!immediate && !galleryCaptureSession) sfx.countdown(BATTLE_CONFIG.countdownSeconds);
 
@@ -1611,6 +1626,7 @@ function stopBattle(): void {
       clearTimeout(countdownTimer);
       countdownTimer = null;
     }
+    endWorkerBattle();
     stateMachine.setState(GameState.Placement);
     showStatus("");
     return;
@@ -1622,14 +1638,19 @@ function stopBattle(): void {
   if (!campaignSession) showStatus("Battle stopped.");
 }
 
+function fitPlacedShapes(): void {
+  if (partHits.enabled || ragdolls.enabled) for (const unit of placedUnits) { unitFit(unitFactory, unit); if (ragdolls.living) unitFit(unitFactory, unit, true); }
+}
+
 function enterSimulation(): void {
-  unitMirror?.register(placedUnits);
+  if (mirrorRole === "worker") unitMirror!.register(mirrorOrder(placedUnits));
+  beginWorkerBattle();
   // Each type's shapes fitted now, not in the battle's first steps (a fit is a throwaway build, ~0.5 s for a big mixed army, and left to the
   // first step that asked it was a hitch as the battle opened). A fit takes its own random and no ids, so the battle is the same battle.
-  if (partHits.enabled || ragdolls.enabled) for (const unit of placedUnits) { unitFit(unitFactory, unit); if (ragdolls.living) unitFit(unitFactory, unit, true); }
+  if (!mirrored) fitPlacedShapes();
   sceneMirrorSource?.start();
   mirrorSpawns.length = 0;
-  sceneMirrorSink?.clear();
+  mirrorCues.length = 0;
   simulation.beginSimulation(worldTimeSeconds);
   stateMachine.setState(GameState.Simulation);
   sfx.resetBattle(simulation);
@@ -1638,6 +1659,223 @@ function enterSimulation(): void {
   // Countdown -> Simulation: swoop from the oblique placement view down to the clash line.
   if (!galleryCaptureSession) camCtrl.swoopToBattle(computeBattleFocus());
   showStatus("Fight!");
+}
+
+// ─── The worker's battle ───
+// Placement is the page's alone. As the player starts a battle the page sends the worker what stands on the field (the map, and each unit
+// placed, with where and which way), or has sent it already while the player paused (readyWorkerField); the worker builds the same units, fits
+// their shapes and answers with how many nodes each has. At the
+// countdown's end the page starts the worker's battle and from then on draws what it sends (mirrored). The page fights the battle itself, as it
+// always did, when the worker is not up yet, is too slow to answer (MIRROR_WAIT_MS) or built other units than stand here.
+const MIRROR_WAIT_MS = 8000;
+/** The field is sent ahead once it has stood unchanged this long in placement, so a battle begins at once; looked at every MIRROR_LOOK_MS */
+const MIRROR_SETTLE_MS = 900, MIRROR_LOOK_MS = 300;
+/** With how long a frame unanswered the worker holds its battle: the page is in a hidden tab, and a battle drawn by the page would hold too */
+const MIRROR_HOLD_MS = 500;
+interface HandedBattle { id: number; army: RuntimeUnit[]; built: boolean; framed: boolean; since: number; sent: number; key: string }
+/** Page: the worker, once it can take a battle */
+let battleWorker: Worker | null = null;
+let battleWorkerReady = false;
+let handed: HandedBattle | null = null;
+/** Page: this battle is the worker's, and the units here only show it */
+let mirrored = false;
+/** Worker: the battle it was last given (0: none, and its loop idles), and whether the page wants the last fall slow */
+let workerBattleId = 0;
+let workerFinale = false;
+let nextBattleId = 1;
+const mirrorChecks = new Map<number, (r: unknown) => void>();
+let nextMirrorCheck = 0;
+const mirrorStats: Record<string, unknown> & { ready: boolean; frames: number; worldTime: number; steps: number; busyMs: number; applyMs: number; errors: string[]; why: string } = { ready: false, frames: 0, worldTime: 0, steps: 0, busyMs: 0, applyMs: 0, errors: [], why: "" };
+
+function startBattleWorker(): void {
+  if (battleWorker || mirrorRole !== "page") return;
+  const query = new URLSearchParams(location.search);
+  query.set("mirror", "worker");
+  query.set("headless", "1");
+  query.set("mapart", "none"); // no one sees its map, and a style never changes the layout
+  try { battleWorker = new Worker(new URL("./mirror/battleWorker.ts", import.meta.url), { type: "module" }); } catch (err) { mirrorStats.errors.push(String(err)); return; }
+  battleWorker.onmessage = onWorkerMessage;
+  battleWorker.onerror = (e) => loseWorker(String(e.message));
+  battleWorker.postMessage({ type: "init", query: query.toString() });
+}
+
+/** The worker failed for good: battles are fought here from now on, and one it was fighting is called off */
+function loseWorker(why: string): void {
+  mirrorStats.errors.push(why);
+  console.warn("battle worker:", why);
+  battleWorker?.terminate();
+  battleWorker = null;
+  battleWorkerReady = false;
+  mirrorStats.ready = false;
+  if (!mirrored) { handed = null; return; }
+  if (!handed?.framed) { fightHere(why); return; }
+  if (stateMachine.currentState === GameState.Simulation) { stopBattle(); showStatus("The battle had to stop. Start it again."); }
+}
+
+/** A countdown has begun: the worker is sent the field to build */
+function handToWorker(): void {
+  const roots = placedUnits.filter((u) => !u.linkedParent), field = fieldNow(roots), key = JSON.stringify(field);
+  if (handed && !mirrored && handed.key === key && roots.every((u, i) => u === handed!.army[i])) return; // sent already
+  endWorkerBattle();
+  if (!battleWorker || !battleWorkerReady || galleryCaptureSession) return;
+  handed = { id: nextBattleId++, army: roots, built: false, framed: false, since: 0, sent: performance.now(), key };
+  battleWorker.postMessage({ type: "battle", id: handed.id, finale: polishOn("finale"), ...field });
+}
+
+/** What the worker needs to know of the field: the map, and each unit placed (to the millimetre: an idle man is not a changed field) */
+function fieldNow(roots: RuntimeUnit[]) {
+  const mm = (v: number): number => Math.round(v * 1000) / 1000;
+  return {
+    map: activeMapInstance.id,
+    units: roots.map((u) => ({ id: u.definition.id, team: u.team, at: [mm(u.position.x), mm(u.position.y), mm(u.position.z)], yaw: mm(u.body.root.rotation.y) })),
+  };
+}
+
+let fieldSeen = "", fieldSince = 0, fieldLooked = 0;
+/** In placement, from the render loop: a field with both sides on it that has stood still a moment is sent ahead of the battle */
+function readyWorkerField(): void {
+  const now = performance.now();
+  if (!battleWorkerReady || now - fieldLooked < MIRROR_LOOK_MS || stateMachine.currentState !== GameState.Placement || galleryCaptureSession) return;
+  fieldLooked = now;
+  const roots = placedUnits.filter((u) => !u.linkedParent);
+  if (!roots.some((u) => u.team === 0) || !roots.some((u) => u.team === 1)) return;
+  const key = JSON.stringify(fieldNow(roots));
+  if (key !== fieldSeen) { fieldSeen = key; fieldSince = now; return; }
+  if (now - fieldSince >= MIRROR_SETTLE_MS) handToWorker();
+}
+
+/** The countdown is over: the battle is the worker's if it was handed one and the field still stands as it was sent */
+function beginWorkerBattle(): void {
+  if (!handed || !battleWorker) return;
+  const roots = placedUnits.filter((u) => !u.linkedParent);
+  if (roots.length !== handed.army.length || roots.some((u, i) => u !== handed!.army[i])) { endWorkerBattle(); return; }
+  mirrored = true;
+  mirrorStats.why = "";
+  handed.since = performance.now();
+  sceneMirrorSink!.clear();
+  unitMirror!.register(mirrorOrder(placedUnits));
+  unitMirror!.keepRest();
+  if (handed.built) goWorkerBattle();
+}
+
+function goWorkerBattle(): void {
+  if (!handed || !mirrored) return;
+  const here = unitMirror!.counts(), there = handed.built ? handedCounts : [];
+  if (here.length !== there.length || here.some((n, i) => n !== there[i])) {
+    const i = here.findIndex((n, k) => n !== there[k]);
+    fightHere(`the worker built other units (${here.length} here, ${there.length} there; ${unitMirror!.units[i]?.definition.id}: ${here[i]} nodes here, ${there[i]} there)`);
+    return;
+  }
+  battleWorker!.postMessage({ type: "go", id: handed.id });
+}
+let handedCounts: number[] = [];
+
+/** The battle just begun is fought on the page after all: nothing of it has been drawn yet */
+function fightHere(why: string): void {
+  mirrorStats.why = why;
+  console.warn("battle fought on the page:", why);
+  endWorkerBattle();
+}
+
+/** The worker's battle is over for this side, or was never begun: the units stand as they did before it */
+function endWorkerBattle(): void {
+  if (handed) battleWorker?.postMessage({ type: "stop", id: handed.id });
+  handed = null;
+  if (!mirrored) return;
+  mirrored = false;
+  for (const m of mirrorPending.splice(0)) if (m.type === "frame") battleWorker?.postMessage({ type: "return", frame: m.data }, [m.data.buffer]);
+  sceneMirrorSink!.clear();
+  unitMirror!.restoreRest();
+}
+
+/** The frames' news waits for the step that draws it, so its sounds come under the loop's own tick */
+const mirrorPending: any[] = [];
+
+function onWorkerMessage(e: MessageEvent): void {
+  const m = e.data;
+  if (m.type === "ready") { battleWorkerReady = true; mirrorStats.ready = true; return; }
+  if (m.type === "checked") { mirrorChecks.get(m.id)?.(m); mirrorChecks.delete(m.id); return; }
+  if (m.type === "fatal") { loseWorker(m.message); return; }
+  if (m.type === "error") { mirrorStats.errors.push(m.message); if (!String(m.message).startsWith("progress")) console.warn("battle worker:", m.message); return; }
+  if (m.type === "frame") {
+    if (!handed || !mirrored || m.id !== handed.id) { battleWorker!.postMessage({ type: "return", frame: m.data }, [m.data.buffer]); return; } // of a battle this side has left
+    if (!handed.framed) mirrorStats.firstFrameMs = Math.round(performance.now() - handed.since);
+    handed.framed = true;
+    mirrorPending.push(m);
+    return;
+  }
+  if (!handed || m.id !== handed.id) return;
+  if (m.type === "built") { handed.built = true; handedCounts = m.counts; mirrorStats.builtMs = Math.round(performance.now() - handed.sent); if (mirrored) goWorkerBattle(); return; }
+  if (m.type === "result") mirrorPending.push(m);
+}
+
+/** Once a page step of the worker's battle: what came since the last is made and drawn */
+function mirrorApply(): void {
+  if (handed && !handed.framed && performance.now() - handed.since > MIRROR_WAIT_MS) { fightHere("the worker was too slow to begin"); return; }
+  const news = mirrorPending.splice(0);
+  let result: any = null;
+  for (const m of news) {
+    if (m.type === "result") { result = m; continue; }
+    // What the frame stands on, in the worker's order: the units it made (built here from the same calls), then the rest of what it made
+    for (const s of m.spawns ?? []) {
+      const parent = s.options.linkedParent >= 0 ? unitMirror!.units[s.options.linkedParent] : undefined;
+      buildRuntimeUnit(s.unitId, s.team, new Vector3(s.at[0], s.at[1], s.at[2]), { ...s.options, linkedParent: parent });
+    }
+    if (m.spawns?.length) mirrorStats.summons = ((mirrorStats.summons as number) ?? 0) + unitMirror!.append(placedUnits);
+    sceneMirrorSink!.events(m.scene);
+    unitMirror!.applyState(m.state);
+    for (const h of m.hits ?? []) { if (simulation.hitLog.length >= 200) simulation.hitLog.shift(); simulation.hitLog.push(h); }
+    for (const a of m.abilities ?? []) { if (simulation.abilityLog.length >= 200) simulation.abilityLog.shift(); simulation.abilityLog.push(a); }
+    for (const c of m.cues as MirrorCue[]) {
+      if (c.k === "launch") sfx.launch(c.shape, c.at);
+      else { camCtrl.shake(c.intensity); if (c.k === "heavy") sfx.heavyImpact(c.intensity); else sfx.explosion(c.intensity); }
+    }
+    mirrorStats.frames++; mirrorStats.worldTime = m.worldTime; mirrorStats.steps = m.steps; mirrorStats.busyMs += m.busy;
+    Object.assign(mirrorStats, m.timing);
+    const t0 = performance.now();
+    unitMirror!.apply(m.data);
+    sceneMirrorSink!.frame(m.nodes, m.mats, m.ps);
+    mirrorStats.applyMs += performance.now() - t0;
+    battleWorker?.postMessage({ type: "return", frame: m.data }, [m.data.buffer]);
+  }
+  if (result && stateMachine.currentState === GameState.Simulation) {
+    simulation.endSimulation(worldTimeSeconds);
+    stateMachine.setState(GameState.Result);
+    if (!galleryCaptureSession) frameSurvivorsForResult(result.result.isDraw ? null : result.result.winner);
+    showResult(result.result, result.recap);
+    mirrorStats.result = result.result;
+  }
+}
+
+/** Worker: what the page asks of it (mirror/battleWorker.ts passes it on) */
+function onPageMessage(m: any): void {
+  const post = (self as unknown as { postMessage(m: unknown): void }).postMessage.bind(self);
+  if (m.type === "battle") {
+    stopWorkerBattle();
+    resetBattle({ suppressStatus: true });
+    loadMapById(m.map);
+    for (const u of m.units) {
+      const unit = spawnRuntimeUnit(u.id, u.team, new Vector3(u.at[0], u.at[1], u.at[2]));
+      if (unit) unit.body.root.rotation.y = u.yaw;
+    }
+    workerFinale = m.finale;
+    workerBattleId = m.id;
+    unitMirror!.register(mirrorOrder(placedUnits));
+    fitPlacedShapes();
+    post({ type: "built", id: m.id, counts: unitMirror!.counts() });
+  } else if (m.type === "go") {
+    if (m.id === workerBattleId) startBattle(true);
+  } else if (m.type === "stop") {
+    if (m.id === workerBattleId) { stopWorkerBattle(); resetBattle({ suppressStatus: true }); }
+  }
+}
+if (mirrorRole === "worker") (self as any).mirrorMessage = onPageMessage;
+
+function stopWorkerBattle(): void {
+  workerBattleId = 0;
+  mirrorSpawns.length = 0;
+  mirrorCues.length = 0;
+  sceneMirrorSource?.stop();
 }
 
 /** Engage range from which a unit shoots from where it stands rather than closing to melee. */
@@ -1716,6 +1954,7 @@ function resetBattle(options: {
   restoreSandboxMap?: boolean;
   suppressStatus?: boolean;
 } = {}): void {
+  endWorkerBattle();
   // Part hits back to what ?physics says: a scenario that switched them on keeps them for its own battle only
   partHits.enabled = partHitsOn(physicsMode);
   ragdolls.enabled = ragdollsOn(physicsMode); ragdolls.living = livingInWorld(physicsMode); ragdolls.soft = softLiving; ragdolls.freeFallen = freeFallenOn(physicsMode); simulation.crowdParts = crowdPartsFor(physicsMode); balance.mode = balanceFor(physicsMode); impact.mode = impactFor(physicsMode);
@@ -1801,7 +2040,7 @@ function checkVictory(): void {
   if (!galleryCaptureSession) frameSurvivorsForResult(isDraw ? null : winner);
   showResult(result);
   // The worker's battle is over: the page shows its result (the recap is the worker's, from the battle it played)
-  if (mirrorRole === "worker") (self as unknown as { postMessage(m: unknown): void }).postMessage({ type: "result", result, recap: lastBattleRecap });
+  if (mirrorRole === "worker") (self as unknown as { postMessage(m: unknown): void }).postMessage({ type: "result", id: workerBattleId, result, recap: lastBattleRecap });
 }
 
 /** Victory shot: turn the battle camera onto the winner's living units (both teams' on a draw). */
@@ -2005,7 +2244,7 @@ function playAgain(): void {
   lastBattleRecap = null;
   sfx.silence();
   ragdolls.clear();
-  sceneMirrorSink?.clear();
+  endWorkerBattle();
   if (campaignSession) {
     reloadCurrentCampaignScenario("Campaign battle reloaded.");
     return;
@@ -4581,70 +4820,23 @@ const gameApi = {
   getScenario,
 };
 (window as any).game = gameApi;
-if (mirrorRole === "page") {
-  const worker = new Worker(new URL("./mirror/battleWorker.ts", import.meta.url), { type: "module" });
-  const query = new URLSearchParams(location.search);
-  query.set("mirror", "worker");
-  query.set("headless", "1");
-  worker.postMessage({ type: "init", query: query.toString() });
-  let latest: Float32Array | null = null;
-  let latestScene: { nodes: Float32Array; mats: Float32Array; ps: Float32Array } | null = null;
-  const stats: Record<string, unknown> & { ready: boolean; frames: number; worldTime: number; steps: number; busyMs: number; applyMs: number; errors: string[] } = { ready: false, frames: 0, worldTime: 0, steps: 0, busyMs: 0, applyMs: 0, errors: [] };
-  worker.onmessage = (e: MessageEvent) => {
-    const m = e.data;
-    if (m.type === "frame" && stateMachine.currentState !== GameState.Simulation && stateMachine.currentState !== GameState.Result) {
-      // A frame of a battle this side has left: handed straight back
-      worker.postMessage({ type: "return", frame: m.data }, [m.data.buffer]);
-    } else if (m.type === "frame") {
-      // What the frame stands on, in the worker's order: the units it made (built here from the same calls), then the rest of what it made
-      for (const s of m.spawns ?? []) {
-        const parent = s.options.linkedParent >= 0 ? unitMirror!.units[s.options.linkedParent] : undefined;
-        buildRuntimeUnit(s.unitId, s.team, new Vector3(s.at[0], s.at[1], s.at[2]), { ...s.options, linkedParent: parent });
-      }
-      const added = unitMirror!.append(placedUnits);
-      stats.summons = ((stats.summons as number) ?? 0) + added;
-      sceneMirrorSink!.events(m.scene);
-      const units = unitMirror!.units, health = m.health as Float32Array;
-      for (let i = 0; i < units.length && 2 * i + 1 < health.length; i++) units[i].setMirroredHealth(health[2 * i], health[2 * i + 1] === 1);
-      for (const h of m.hits ?? []) { if (simulation.hitLog.length >= 200) simulation.hitLog.shift(); simulation.hitLog.push(h); }
-      for (const a of m.abilities ?? []) { if (simulation.abilityLog.length >= 200) simulation.abilityLog.shift(); simulation.abilityLog.push(a); }
-      latestScene = { nodes: m.nodes, mats: m.mats, ps: m.ps };
-      latest = m.data; stats.frames++; stats.worldTime = m.worldTime; stats.steps = m.steps; stats.busyMs += m.busy; Object.assign(stats, { poseMs: m.poseMs, timed: m.timed, msgMs: m.msgMs, dataMs: m.dataMs, msgN: m.msgN, simMs: m.simMs, restMs: m.restMs, ticks: m.ticks, stepMs: m.stepMs, packMs: m.packMs, turns: m.turns, idleMs: m.idleMs, floats: m.floats, applyMs: stats.applyMs }); }
-    else if (m.type === "ready") stats.ready = true;
-    else if (m.type === "result" && stateMachine.currentState === GameState.Simulation) {
-      simulation.endSimulation(worldTimeSeconds);
-      stateMachine.setState(GameState.Result);
-      if (!galleryCaptureSession) frameSurvivorsForResult(m.result.isDraw ? null : m.result.winner);
-      showResult(m.result, m.recap);
-      stats.result = m.result;
-    }
-    else if (m.type === "checked") { checks.get(m.id)?.(m); checks.delete(m.id); }
-    else if (m.type === "error") { stats.errors.push(m.message); console.warn("mirror worker:", m.message); }
-  };
-  worker.onerror = (e) => { stats.errors.push(String(e.message)); console.warn("mirror worker error:", e.message); };
-  mirrorApply = () => {
-    if (!latest) return;
-    const t0 = performance.now();
-    unitMirror!.apply(latest);
-    if (latestScene) sceneMirrorSink!.frame(latestScene.nodes, latestScene.mats, latestScene.ps);
-    stats.applyMs += performance.now() - t0;
-    worker.postMessage({ type: "return", frame: latest }, [latest.buffer]);
-    latest = null;
-  };
-  // The calls that set up or start a battle are made on both sides, so both build the same units
-  const api = gameApi as unknown as Record<string, (...args: unknown[]) => unknown>;
-  for (const name of ["skipTitleIntro", "resetBattle", "loadMapForCapture", "spawnUnit", "startBattleImmediate", "startBattle", "stopBattle", "playAgain"]) {
-    const own = api[name];
-    api[name] = (...args: unknown[]) => { worker.postMessage({ type: "call", name, args }); return own(...args); };
-  }
-  const checks = new Map<number, (r: unknown) => void>();
-  let nextCheck = 0;
-  /** A regression scenario run in the worker: its pass and every unit's end state, to compare with the same check run in a page without the mirror */
-  api.mirrorCheck = (name: unknown) => new Promise((done) => { const id = nextCheck++; checks.set(id, done); worker.postMessage({ type: "check", id, name }); });
-  api.mirrorStats = () => ({ ...stats, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched, scene: { ...sceneMirrorSink!.counts } });
-}
+if (mirrorRole === "page") (gameApi as Record<string, unknown>).mirrorStats = () => ({ ...mirrorStats, mine: mirrored, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched, scene: { ...sceneMirrorSink!.counts } });
+/** A regression scenario run in the worker: its pass and every unit's end state, to compare with the same check run in the page */
+if (mirrorRole === "page") (gameApi as Record<string, unknown>).mirrorCheck = (name: unknown) => new Promise((done) => { const id = nextMirrorCheck++; mirrorChecks.set(id, done); battleWorker?.postMessage({ type: "check", id, name }); });
 (window as any).artReady = loadArtStyle().then((name) => { (window as any).artUnits = artUnitIds(); return name; });
 (window as any).MOVBattle = gameApi;
+// The worker is a second copy of the game: it is started at the player's first click or key, once this one is up, and is ready long before an
+// army is. A page no one plays (a capture script's) never pays for it.
+if (mirrorRole === "page") {
+  if (mirrorAlways) startBattleWorker();
+  else {
+    const wake = (): void => {
+      for (const kind of ["pointerdown", "keydown"]) window.removeEventListener(kind, wake, true);
+      void (window as any).artReady.then(startBattleWorker);
+    };
+    for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, wake, true);
+  }
+}
 
 // ─── Game loop ───
 // The battle runs in steps of one length (BATTLE_STEP), as advanceTime and every scenario check always have, so a battle does not play out
@@ -4677,7 +4869,9 @@ function finaleStep(dt: number): number {
     finaleClock = -1;
     return 1;
   }
-  if (!polishOn("finale") || mirrorRole || galleryCaptureSession) return 1;
+  if (!(mirrorRole === "worker" ? workerFinale : polishOn("finale")) || galleryCaptureSession) return 1;
+  // (in the worker the fallen settle as slowly as the page shows them; the confetti is the page's)
+  if (finaleClock < 0 && mirrorRole === "worker") finaleClock = 0;
   if (finaleClock < 0) {
     finaleClock = 0;
     const a = simulation.getLivingCount(0), b = simulation.getLivingCount(1);
@@ -4717,19 +4911,20 @@ else engine.runRenderLoop(() => {
     sfx.live = false;
   }
   if (stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result) sfx.pollBattle(simulation);
+  readyWorkerField();
   healthBars.sync(simulation.units);
   syncPolish();
   scene.render();
 });
 
 /**
- * The worker's loop (?mirror=1): the battle stepped in real time in fixed steps, nothing drawn, and after the steps of each turn every
+ * The worker's loop: the battle stepped in real time in fixed steps, nothing drawn, and after the steps of each turn every
  * mirrored unit's nodes sent to the page, with the fallen and the soft bodies' poses on them as a drawn frame would have them. One frame is in
  * flight at a time: the page hands the buffer back when it has written it, and a turn that finds it still out sends nothing.
  */
 function runWorkerLoop(): void {
   const post = (self as unknown as { postMessage(m: unknown, t?: Transferable[]): void }).postMessage.bind(self);
-  let last = performance.now(), out = false, sent = 0, stepMs = 0, packMs = 0, turns = 0, idleMs = 0, timed = 0, poseMs = 0, turnEnd = performance.now();
+  let last = performance.now(), out = false, outSince = 0, lastBattle = 0, sent = 0, stepMs = 0, packMs = 0, turns = 0, idleMs = 0, timed = 0, poseMs = 0, turnEnd = performance.now();
   let spare: Float32Array | null = null;
   let lastHit: unknown = null, lastAbility: unknown = null;
   /** A log's entries after `last`, found by reference (the logs are ring buffers, as in sfx.ts) */
@@ -4742,6 +4937,10 @@ function runWorkerLoop(): void {
   const turn = (): void => {
     const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000);
     last = now;
+    if (workerBattleId === 0 || stateMachine.currentState === GameState.Placement) { stepDebt = 0; turnEnd = now; setTimeout(turn, 30); return; }
+    if (workerBattleId !== lastBattle) { lastBattle = workerBattleId; out = false; lastHit = null; lastAbility = null; simulation.hitLog.length = 0; simulation.abilityLog.length = 0; }
+    // The page has not taken a frame for a while (its tab is hidden): the battle waits for it
+    if (out && now - outSince > MIRROR_HOLD_MS) { stepDebt = 0; turnEnd = now; setTimeout(turn, 30); return; }
     idleMs += now - turnEnd;
     turns++;
     let stepped = 0;
@@ -4759,7 +4958,7 @@ function runWorkerLoop(): void {
       }
       loopStats.steps += stepped;
       stepMs += performance.now() - now;
-    } else { worldTimeSeconds += dt; stepDebt = 0; tick(dt, worldTimeSeconds); }
+    } else { const slow = dt * finaleStep(dt); worldTimeSeconds += slow; stepDebt = 0; tick(slow, worldTimeSeconds); }
     if ((stepped > 0 || stateMachine.currentState === GameState.Result) && !out && unitMirror && unitMirror.size > 0) {
       const t0 = performance.now();
       const spawns = mirrorSpawns.splice(0);
@@ -4771,15 +4970,17 @@ function runWorkerLoop(): void {
       spare = null;
       ragdolls.restorePose();
       const made = sceneMirrorSource!.collect();
-      const units = unitMirror.units, health = new Float32Array(units.length * 2);
-      units.forEach((u, i) => { health[2 * i] = u.currentHealth; health[2 * i + 1] = u.isDead ? 1 : 0; });
+      const state = unitMirror.packState();
       const hits = newSince(simulation.hitLog, lastHit), abilities = newSince(simulation.abilityLog, lastAbility);
       lastHit = simulation.hitLog[simulation.hitLog.length - 1] ?? null;
       lastAbility = simulation.abilityLog[simulation.abilityLog.length - 1] ?? null;
       packMs += performance.now() - t0;
       out = true;
+      outSince = performance.now();
       sent++;
-      post({ type: "frame", spawns, scene: made.events, nodes: made.nodes, mats: made.mats, ps: made.ps, health, hits, abilities, data, worldTime: worldTimeSeconds, steps: loopStats.steps, sent, busy: performance.now() - now, stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: (self as unknown as { msgMs?: number }).msgMs ?? 0, dataMs: (self as unknown as { dataMs?: number }).dataMs ?? 0, msgN: (self as unknown as { msgN?: number }).msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks }, [data.buffer, health.buffer, ...made.transfer]);
+      const own = self as unknown as { msgMs?: number; dataMs?: number; msgN?: number };
+      const timing = { stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: own.msgMs ?? 0, dataMs: own.dataMs ?? 0, msgN: own.msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks };
+      post({ type: "frame", id: workerBattleId, spawns, cues: mirrorCues.splice(0), scene: made.events, nodes: made.nodes, mats: made.mats, ps: made.ps, state, hits, abilities, data, worldTime: worldTimeSeconds, steps: loopStats.steps, sent, busy: performance.now() - now, timing }, [data.buffer, state.buffer, ...made.transfer]);
     }
     turnEnd = performance.now();
     // Behind the clock, the next turn comes at once (a message to itself: a timer of 0 can wait several milliseconds); else at the next step's time
@@ -4809,9 +5010,9 @@ function removeVanishedSummons(nowSeconds: number): void {
 
 function tick(dt: number, nowSeconds: number): void {
   if (placementGhost && (stateMachine.currentState !== GameState.Placement || removeMode || placementGhost.unitId !== selectedUnitId)) clearPlacementGhost();
-  if (stateMachine.currentState === GameState.Simulation && mirrorRole === "page") {
+  if (stateMachine.currentState === GameState.Simulation && mirrored) {
     // The battle is the worker's: this side only draws what it sends
-    mirrorApply?.();
+    mirrorApply();
     if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
     return;
   }
@@ -4830,8 +5031,8 @@ function tick(dt: number, nowSeconds: number): void {
     if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
   } else if (stateMachine.currentState === GameState.Result) {
-    // The battle is over; the fallen still come to rest (in the worker, under ?mirror=1)
-    if (mirrorRole === "page") mirrorApply?.();
+    // The battle is over; the fallen still come to rest (in the worker, if it was the worker's)
+    if (mirrored) mirrorApply();
     else ragdolls.settle(dt);
   } else if (stateMachine.currentState === GameState.Placement) {
     // Still update units for idle animation if needed
