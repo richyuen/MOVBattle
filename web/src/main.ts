@@ -710,6 +710,27 @@ function updateManualHud(): void {
     `${Math.ceil(u.currentHealth)} / ${Math.round(u.maxHealth)}  \u00B7  ${manual.hits} hit${manual.hits === 1 ? "" : "s"} landed${down}`;
 }
 
+/**
+ * First person: the held unit's own body is left out of the drawn frame (the lens sits inside his head and shoulders), all but what his
+ * hands hold, so his weapon is still seen to swing. Hidden for the frame and shown again after it, as the ragdolls put their pose back: the
+ * battle never reads a piece's visibility. (His shadow goes with him while he is held.)
+ */
+const heldSelfHidden: { isVisible: boolean }[] = [];
+function hideHeldSelf(): void {
+  const u = manual.unit;
+  if (!u || manualView !== "first") return;
+  const hands = [u.body.rightHand, u.body.leftHand].filter((h): h is NonNullable<typeof h> => !!h);
+  for (const m of u.body.root.getChildMeshes(false)) {
+    if (!m.isVisible || hands.some((h) => m.isDescendantOf(h))) continue;
+    m.isVisible = false;
+    heldSelfHidden.push(m);
+  }
+}
+function showHeldSelf(): void {
+  for (const m of heldSelfHidden) m.isVisible = true;
+  heldSelfHidden.length = 0;
+}
+
 /** After the steps, before the frame is drawn: the camera at the held unit's eyes, or behind him */
 function aimManualCamera(): void {
   const u = manual.unit;
@@ -5357,7 +5378,9 @@ else engine.runRenderLoop(() => {
   syncPolish();
   aimManualCamera();
   updateManualHud();
+  hideHeldSelf();
   scene.render();
+  showHeldSelf();
 });
 
 /**
