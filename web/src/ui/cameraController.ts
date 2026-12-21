@@ -213,18 +213,19 @@ export class CameraController {
   }
 
   /** The limits the camera had before the player took a unit (holdManual), to give back when he lets it go */
-  private _manualLimits: { lowerR: number | null; upperR: number | null; lowerB: number | null; upperB: number | null; minZ: number } | null = null;
+  private _manualLimits: { lowerR: number | null; upperR: number | null; lowerB: number | null; upperB: number | null; minZ: number; fov: number } | null = null;
 
   get manual(): boolean { return this._manualLimits !== null; }
 
   /**
    * Manual control (main.ts): the camera stands where it is told each frame, at the unit's eye looking out (first person) or behind and above
-   * him (third person). Its limits are opened for it while it does, and anything easing it elsewhere is dropped.
+   * him (third person). Its limits are opened for it while it does, and anything easing it elsewhere is dropped. A `fov` given widens the lens
+   * (first person: a man at striking distance otherwise fills the frame); none keeps the one it had.
    */
-  holdManual(target: Vector3, alpha: number, beta: number, radius: number): void {
+  holdManual(target: Vector3, alpha: number, beta: number, radius: number, fov?: number): void {
     const c = this.camera;
     if (!this._manualLimits) {
-      this._manualLimits = { lowerR: c.lowerRadiusLimit, upperR: c.upperRadiusLimit, lowerB: c.lowerBetaLimit, upperB: c.upperBetaLimit, minZ: c.minZ };
+      this._manualLimits = { lowerR: c.lowerRadiusLimit, upperR: c.upperRadiusLimit, lowerB: c.lowerBetaLimit, upperB: c.upperBetaLimit, minZ: c.minZ, fov: c.fov };
       this._transition = null;
       this._battleAim = null;
       this._resultDrift = 0;
@@ -239,6 +240,7 @@ export class CameraController {
     c.alpha = alpha;
     c.beta = beta;
     c.radius = radius;
+    c.fov = fov ?? this._manualLimits.fov;
   }
 
   releaseManual(): void {
@@ -250,6 +252,7 @@ export class CameraController {
     c.lowerBetaLimit = l.lowerB;
     c.upperBetaLimit = l.upperB;
     c.minZ = l.minZ;
+    c.fov = l.fov;
     c.beta = Math.min(l.upperB ?? c.beta, Math.max(l.lowerB ?? c.beta, c.beta));
     c.radius = Math.max(l.lowerR ?? 0, Math.min(l.upperR ?? Infinity, Math.max(14, c.radius)));
     this._manualLimits = null;

@@ -1121,7 +1121,7 @@ interface UnitPathState {
 export class SimulationSystem {
   /** Melee blows landed, newest last, for evidence captures that shoot the frame a blow lands on: the striker's impact point and the struck man's head. Capped at 200. */
   // ?physics=hits: a melee blow's entry also names the part it struck (physics/hits.ts)
-  readonly hitLog: Array<{ t: number; attackerUnit: string; targetUnit: string; x: number; y: number; z: number; head: { x: number; y: number; z: number }; part?: PartTag }> = [];
+  readonly hitLog: Array<{ t: number; attackerUnit: string; mine?: true; targetUnit: string; x: number; y: number; z: number; head: { x: number; y: number; z: number }; part?: PartTag }> = [];
   /** Abilities and special fires, newest last, for evidence captures that shoot the frame a mechanic fires on (loop v2 criterion c). Capped at 200; the same kind on the same man within 0.5 s is one entry. */
   // ?physics=hits adds "shield_block" (on the man whose shield took it) and "swing_miss" (on the striker), each naming the part
   readonly abilityLog: Array<{ t: number; unit: string; kind: string; x: number; y: number; z: number; part?: PartTag }> = [];
@@ -1923,7 +1923,7 @@ export class SimulationSystem {
             if (this.hitLog.length >= 200) this.hitLog.shift();
             worldMatrixChain(hit.body.headTop);
             const head = hit.body.headTop.getAbsolutePosition();
-            this.hitLog.push({ t: now, attackerUnit: rain.attacker.definition.id, targetUnit: hit.definition.id, x: d.at.x, y: d.at.y, z: d.at.z, head: { x: head.x, y: head.y, z: head.z } });
+            this.hitLog.push({ t: now, attackerUnit: rain.attacker.definition.id, mine: rain.attacker === this.manual?.unit || undefined, targetUnit: hit.definition.id, x: d.at.x, y: d.at.y, z: d.at.z, head: { x: head.x, y: head.y, z: head.z } });
           }
         }
       }
@@ -1982,7 +1982,7 @@ export class SimulationSystem {
       const neck = this._neckOf(man);
       worldMatrixChain(man.body.headTop);
       const head = man.body.headTop.getAbsolutePosition();
-      this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: man.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+      this.hitLog.push({ t: now, attackerUnit: unit.definition.id, mine: unit === this.manual?.unit || undefined, targetUnit: man.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
     }
   }
 
@@ -2036,7 +2036,7 @@ export class SimulationSystem {
     const neck = this._neckOf(target);
     worldMatrixChain(target.body.headTop);
     const head = target.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, mine: attacker === this.manual?.unit || undefined, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
     this._logAbility(attacker, "shout", now, target.position);
     return true;
   }
@@ -2072,7 +2072,7 @@ export class SimulationSystem {
     const neck = this._neckOf(target);
     worldMatrixChain(target.body.headTop);
     const head = target.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, mine: attacker === this.manual?.unit || undefined, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
     return true;
   }
 
@@ -2092,7 +2092,7 @@ export class SimulationSystem {
     const neck = this._neckOf(target);
     worldMatrixChain(target.body.headTop);
     const head = target.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, mine: attacker === this.manual?.unit || undefined, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
     this._logAbility(attacker, "blast", now, target.position);
     for (const mesh of attacker.body.rightHand.getChildMeshes(false, (mesh) => mesh.name.startsWith("bombStick"))) {
       mesh.setEnabled(false);
@@ -2135,7 +2135,7 @@ export class SimulationSystem {
       this._applyOnHitStatuses(attacker, target, now, at);
       worldMatrixChain(target.body.headTop);
       const head = target.body.headTop.getAbsolutePosition();
-      this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: at.x, y: at.y, z: at.z, head: { x: head.x, y: head.y, z: head.z } });
+      this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, mine: attacker === this.manual?.unit || undefined, targetUnit: target.definition.id, x: at.x, y: at.y, z: at.z, head: { x: head.x, y: head.y, z: head.z } });
     }
   }
 
@@ -2307,7 +2307,7 @@ export class SimulationSystem {
           const neck = this._neckOf(p.target);
           worldMatrixChain(p.target.body.headTop);
           const head = p.target.body.headTop.getAbsolutePosition();
-          this.hitLog.push({ t: now, attackerUnit: p.attacker.definition.id, targetUnit: p.target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+          this.hitLog.push({ t: now, attackerUnit: p.attacker.definition.id, mine: p.attacker === this.manual?.unit || undefined, targetUnit: p.target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
         }
         this.visualEffects?.spawnKickDust(new Vector3(p.to.x, 0, p.to.z), 1);
         continue;
@@ -2669,7 +2669,7 @@ export class SimulationSystem {
     worldMatrixChain(man.body.headTop);
     const head = man.body.headTop.getAbsolutePosition();
     const p = man.position;
-    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: man.definition.id, x: p.x, y: p.y, z: p.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, mine: attacker === this.manual?.unit || undefined, targetUnit: man.definition.id, x: p.x, y: p.y, z: p.z, head: { x: head.x, y: head.y, z: head.z } });
   }
 
   /** Starts a Reaper's impale on a weak man (spec at REAPER_IMPALE); false when this blow is an ordinary cut. */
@@ -3883,7 +3883,7 @@ export class SimulationSystem {
     if (this.hitLog.length >= 200) this.hitLog.shift();
     worldMatrixChain(man.body.headTop);
     const head = man.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: man.definition.id, x: man.position.x, y: man.position.y + DEATH_SLASH.chest, z: man.position.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: unit.definition.id, mine: unit === this.manual?.unit || undefined, targetUnit: man.definition.id, x: man.position.x, y: man.position.y + DEATH_SLASH.chest, z: man.position.z, head: { x: head.x, y: head.y, z: head.z } });
     this._logAbility(unit, "charge_cut", now, man.position);
   }
 
@@ -5453,7 +5453,7 @@ export class SimulationSystem {
     const neck = this._neckOf(target);
     worldMatrixChain(target.body.headTop);
     const head = target.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+    this.hitLog.push({ t: now, attackerUnit: unit.definition.id, mine: unit === this.manual?.unit || undefined, targetUnit: target.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
     this._logAbility(unit, "cast_eye_laser", now, target.position);
   }
 
@@ -5952,7 +5952,7 @@ export class SimulationSystem {
     for (let n: Node | null = target.body.headTop; n; n = n.parent) if (n instanceof TransformNode) chain.unshift(n);
     for (const n of chain) n.computeWorldMatrix(true);
     const head = target.body.headTop.getAbsolutePosition();
-    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, targetUnit: target.definition.id, x: impactOrigin.x, y: impactOrigin.y, z: impactOrigin.z, head: { x: head.x, y: head.y, z: head.z }, ...(touch ? { part: touch.part } : {}) });
+    this.hitLog.push({ t: now, attackerUnit: attacker.definition.id, mine: attacker === this.manual?.unit || undefined, targetUnit: target.definition.id, x: impactOrigin.x, y: impactOrigin.y, z: impactOrigin.z, head: { x: head.x, y: head.y, z: head.z }, ...(touch ? { part: touch.part } : {}) });
     this.ragdolls?.softKickAt(target, impactOrigin.x, impactOrigin.y, impactOrigin.z);
     // Melee sparks
     if (this.visualEffects) this.visualEffects.spawnHitSparks(target.position);
@@ -7633,7 +7633,7 @@ export class SimulationSystem {
             const neck = this._neckOf(man);
             worldMatrixChain(man.body.headTop);
             const head = man.body.headTop.getAbsolutePosition();
-            this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: man.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
+            this.hitLog.push({ t: now, attackerUnit: unit.definition.id, mine: unit === this.manual?.unit || undefined, targetUnit: man.definition.id, x: neck.x, y: neck.y, z: neck.z, head: { x: head.x, y: head.y, z: head.z } });
           }
           this.visualEffects?.spawnKickDust(at, 1.5);
         }
@@ -7728,7 +7728,7 @@ export class SimulationSystem {
             for (const n of chain) n.computeWorldMatrix(true);
             const head = other.body.headTop.getAbsolutePosition();
             if (this.hitLog.length >= 200) this.hitLog.shift();
-            this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: other.definition.id, x: center.x, y: center.y, z: center.z, head: { x: head.x, y: head.y, z: head.z } });
+            this.hitLog.push({ t: now, attackerUnit: unit.definition.id, mine: unit === this.manual?.unit || undefined, targetUnit: other.definition.id, x: center.x, y: center.y, z: center.z, head: { x: head.x, y: head.y, z: head.z } });
           }
         }
         this._logAbility(unit, "headbutt", now, center);
@@ -7802,7 +7802,7 @@ export class SimulationSystem {
           for (const n of chain) n.computeWorldMatrix(true);
           const head = other.body.headTop.getAbsolutePosition();
           if (this.hitLog.length >= 200) this.hitLog.shift();
-          this.hitLog.push({ t: now, attackerUnit: unit.definition.id, targetUnit: other.definition.id, x: center.x, y: center.y, z: center.z, head: { x: head.x, y: head.y, z: head.z } });
+          this.hitLog.push({ t: now, attackerUnit: unit.definition.id, mine: unit === this.manual?.unit || undefined, targetUnit: other.definition.id, x: center.x, y: center.y, z: center.z, head: { x: head.x, y: head.y, z: head.z } });
         }
       }
       landLongshipCrew(unit.body);

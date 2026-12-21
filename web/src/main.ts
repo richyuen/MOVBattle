@@ -544,9 +544,19 @@ if (mirrorRole !== "worker") document.body.appendChild(hudBadge);
 type ManualView = "first" | "third";
 const MANUAL_VIEW_KEY = "movbattle.manualView";
 let manualView: ManualView = (() => { try { return localStorage.getItem(MANUAL_VIEW_KEY) === "third" ? "third" : "first"; } catch { return "first"; } })();
-const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, used: false, sent: "" };
+const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, used: false, sent: "", hits: 0, lastHit: null as object | null, flashUntil: 0 };
+// The held unit's panel at the foot of the screen (his name, his health, the blows he has landed) and a mark at the screen's centre that
+// flashes as each of his blows lands (SimulationSystem.hitLog entries marked `mine`)
+const manualHud = document.createElement("div");
+manualHud.id = "manualHud";
+manualHud.innerHTML = `<div class="mh-name"></div><div class="mh-bar"><div class="mh-fill"></div></div><div class="mh-hits"></div>`;
+const hitMark = document.createElement("div");
+hitMark.id = "hitMark";
+if (mirrorRole !== "worker") { document.body.appendChild(manualHud); document.body.appendChild(hitMark); }
 /** How far the mouse turns the held unit, radians a pixel, and how fast Q and E do, radians a second */
 const MANUAL_LOOK = 0.0025, MANUAL_TURN = 2.4;
+/** The first-person lens, radians up and down: at the battle lens a man at striking distance filled the frame */
+const MANUAL_EYE_FOV = 1.15;
 
 function setManualView(view: ManualView): void {
   manualView = view;
@@ -609,6 +619,9 @@ function takeUnit(unit: RuntimeUnit): void {
   manual.attack = false;
   manual.used = true;
   manual.sent = "";
+  manual.hits = 0;
+  manual.lastHit = simulation.hitLog[simulation.hitLog.length - 1] ?? null;
+  manual.flashUntil = 0;
   clearHeldCameraMotion();
   canvas.requestPointerLock?.();
   syncHud();
@@ -653,6 +666,35 @@ function steerManual(dt: number): void {
   } else simulation.manual = { unit: u, ...control };
 }
 
+/** Each drawn frame: the held unit's health and the blows of his that landed since the last frame */
+function updateManualHud(): void {
+  const u = manual.unit;
+  manualHud.style.display = u ? "" : "none";
+  if (!u) { hitMark.className = ""; return; }
+  const log = simulation.hitLog;
+  // new entries are those after the last one seen (the log drops its oldest past 200)
+  let from = manual.lastHit ? log.lastIndexOf(manual.lastHit as (typeof log)[number]) + 1 : 0;
+  if (from === 0 && manual.lastHit && log.length >= 200) from = log.length;
+  let landed = 0;
+  for (let i = from; i < log.length; i++) if (log[i].mine) landed++;
+  manual.lastHit = log[log.length - 1] ?? manual.lastHit;
+  const now = performance.now();
+  if (landed > 0) {
+    manual.hits += landed;
+    manual.flashUntil = now + 220;
+    hitMark.className = "";
+    void hitMark.offsetWidth; // restart its animation
+  }
+  hitMark.className = now < manual.flashUntil ? "on" : "";
+  const frac = u.maxHealth > 0 ? Math.max(0, Math.min(1, u.currentHealth / u.maxHealth)) : 0;
+  (manualHud.querySelector(".mh-name") as HTMLElement).textContent = u.definition.displayName;
+  const fill = manualHud.querySelector(".mh-fill") as HTMLElement;
+  fill.style.width = `${(frac * 100).toFixed(1)}%`;
+  fill.style.background = frac > 0.5 ? "#6cc04a" : frac > 0.25 ? "#e0b23a" : "#d9493a";
+  (manualHud.querySelector(".mh-hits") as HTMLElement).textContent =
+    `${Math.ceil(u.currentHealth)} / ${Math.round(u.maxHealth)}  \u00B7  ${manual.hits} hit${manual.hits === 1 ? "" : "s"} landed`;
+}
+
 /** After the steps, before the frame is drawn: the camera at the held unit's eyes, or behind him */
 function aimManualCamera(): void {
   const u = manual.unit;
@@ -666,7 +708,7 @@ function aimManualCamera(): void {
     const ahead = Math.max(0.3, u.collisionBodyRadius * 0.75);
     const eye = new Vector3(u.position.x + fx * ahead, ground + h * 0.9, u.position.z + fz * ahead);
     const look = new Vector3(fx * cp, sp, fz * cp);
-    camCtrl.holdManual(eye.add(look.scale(0.5)), Math.atan2(-look.z, -look.x), Math.acos(-sp), 0.5);
+    camCtrl.holdManual(eye.add(look.scale(0.5)), Math.atan2(-look.z, -look.x), Math.acos(-sp), 0.5, MANUAL_EYE_FOV);
   } else {
     const target = new Vector3(u.position.x, ground + h * 0.85, u.position.z);
     const radius = Math.min(30, Math.max(4, h * 2.2 + 2.5));
@@ -4607,10 +4649,11 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
 
   switch (e.code) {
-    case "Space": // pauses the battle and starts it again
+    case "Space": // starts the battle from placement; in it, pauses and resumes
       if (isTextEntryTarget(e.target)) return;
       e.preventDefault();
-      if (stateMachine.currentState === GameState.Simulation) setBattlePaused(!battlePaused);
+      if (stateMachine.currentState === GameState.Placement) startBattle();
+      else if (stateMachine.currentState === GameState.Simulation) setBattlePaused(!battlePaused);
       break;
     case "Tab": // lets a held unit go; otherwise starts the battle, stops it early, and goes on from the result
       if (isTextEntryTarget(e.target)) return;
@@ -5277,6 +5320,7 @@ else engine.runRenderLoop(() => {
   healthBars.sync(simulation.units);
   syncPolish();
   aimManualCamera();
+  updateManualHud();
   scene.render();
 });
 
