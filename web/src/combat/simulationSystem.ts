@@ -8220,7 +8220,9 @@ export class SimulationSystem {
       const score = d * (2 - along);
       if (score < bestScore) { bestScore = score; best = man; }
     }
-    if (!best) return;
+    // no one in reach in front of him: he swings at the air all the same (the swing's animation runs from its cooldown, and no blow or
+    // missile is queued, so it is a miss), so the button always answers
+    if (!best) { unit.setAttackCooldown(now, attackProfile.cooldown * (unit.definition.cooldownMultiplier ?? 1)); return; }
     if (support) { this._handleSupportAction(unit, best, attackProfile, now); unit.holdHeading(m.yaw); return; }
     unit.faceTarget(best.position);
     this._tryAttack(unit, best, attackProfile, now);
