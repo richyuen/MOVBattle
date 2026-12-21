@@ -57,7 +57,7 @@ async function handle(e: MessageEvent): Promise<void> {
     return;
   }
   if (!game) { queued.push(e); return; }
-  if (msg.type === "battle" || msg.type === "go" || msg.type === "stop") (self as any).mirrorMessage(msg);
+  if (msg.type === "battle" || msg.type === "go" || msg.type === "stop" || msg.type === "rate" || msg.type === "pause" || msg.type === "manual") (self as any).mirrorMessage(msg);
   else if (msg.type === "check") {
     // A regression scenario run here, as the page would run it: the same battle, if the worker plays the game's battle
     const r = game.runScenarioCheck(msg.name);

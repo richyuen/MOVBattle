@@ -59,6 +59,15 @@ export class UnitMirror {
   /** Units whose node count differed between the two sides (they are not drawn from the worker) */
   mismatched = 0;
 
+  /** A unit's place in the list, which is the same on both sides (manual control names its unit to the worker by it); -1 if not listed */
+  indexOf(unit: RuntimeUnit): number {
+    return this._list.findIndex((m) => m.unit === unit);
+  }
+
+  unitAt(i: number): RuntimeUnit | null {
+    return this._list[i]?.unit ?? null;
+  }
+
   /** Lists a unit's nodes as it is built */
   note(unit: RuntimeUnit): void {
     noted.set(unit, nodesOf(unit));

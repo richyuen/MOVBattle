@@ -1,4 +1,4 @@
-// Highlights (render/highlights.ts) as a player meets them: units put down with the mouse, Space to fight in the worker, then "Watch highlights"
+// Highlights (render/highlights.ts) as a player meets them: units put down with the mouse, Tab to fight in the worker, then "Watch highlights"
 // on the result. Prints the moments chosen, whether the replay was the same battle (its survivors, place and health, against the first time),
 // and shots of the replay's cuts. Takes about a minute and a half.
 //   node loop/scripts/physics-soft/highlights-play.mjs      URL=... a running build, else SNAP=1 builds one (server.mjs)
@@ -23,7 +23,7 @@ await page.keyboard.press("Shift");
 await page.waitForFunction(() => window.game.mirrorStats?.().ready, undefined, { polling: 200, timeout: 120000 });
 for (const [x, y] of [[300, 250], [270, 290], [320, 310], [250, 240], [290, 200], [500, 250], [530, 290], [480, 310], [550, 240], [510, 200]]) { await page.mouse.click(x, y); await page.waitForTimeout(60); }
 const survivors = () => page.evaluate(() => window.game.listLiveUnits().map((u) => `${u.definition.id}@${u.position.x.toFixed(2)},${u.position.z.toFixed(2)}:${Math.round(u.currentHealth)}`).sort());
-await page.keyboard.press("Space");
+await page.keyboard.press("Tab");
 await page.waitForFunction(() => document.getElementById("resultOverlay")?.classList.contains("visible"), undefined, { polling: 200, timeout: 180000 });
 const first = await survivors();
 const stats = await page.evaluate(() => window.game.mirrorStats());

@@ -1,6 +1,6 @@
 import {
   Engine, Scene, HemisphericLight, DirectionalLight, Vector3, Color3, Color4,
-  PointerEventTypes, CascadedShadowGenerator, MeshBuilder, Mesh, StandardMaterial, VertexBuffer,
+  PointerEventTypes, CascadedShadowGenerator, MeshBuilder, Mesh, StandardMaterial, VertexBuffer, Matrix,
 } from "@babylonjs/core";
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
@@ -107,7 +107,7 @@ import type { Obstacle } from "./map/obstacles";
 import { isPointInsideHazard } from "./map/hazards";
 import { PlacementValidator } from "./map/placementValidator";
 import { UnitLife } from "./render/unitLife";
-import { installTerrainLift, setActiveHeightField } from "./map/terrain";
+import { groundHeightAt, installTerrainLift, setActiveHeightField } from "./map/terrain";
 import { applyStagePresentation, clearStagePresentation } from "./campaign/stagePresentation";
 import {
   clearedScenarioCount,
@@ -309,6 +309,8 @@ function isTextEntryTarget(target: EventTarget | null): boolean {
 }
 
 function syncCameraMotionIntent(): void {
+  // a held unit takes the keys (steerManual)
+  if (manual.unit) { camCtrl.clearMotionIntent(); return; }
   const panX = (heldCameraKeys.has("KeyA") ? 1 : 0)
     - (heldCameraKeys.has("KeyD") ? 1 : 0);
   const panY = (heldCameraKeys.has("KeyS") ? 1 : 0)
@@ -529,6 +531,167 @@ const replayBadge = document.createElement("div");
 replayBadge.id = "replayBadge";
 replayBadge.style.cssText = "position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:25;padding:4px 14px;border-radius:14px;background:rgba(20,12,6,0.62);color:#f6e7c8;font:600 13px/1.4 system-ui,sans-serif;letter-spacing:0.12em;pointer-events:none;display:none";
 if (mirrorRole === "page") document.body.appendChild(replayBadge);
+
+// ─── Pause and manual control ───
+// Space pauses the battle and starts it again (Tab starts and stops it). A left click on a unit in the battle takes him: WASD walk him, the
+// mouse (or Q and E) turns him, the left button strikes at the man in front of him, and Tab lets him go (SimulationSystem.manual). The camera
+// is his eyes, or behind him, as the settings say (manualView). A battle in the worker is sent the hold as it changes.
+let battlePaused = false;
+const hudBadge = document.createElement("div");
+hudBadge.id = "hudBadge";
+hudBadge.style.cssText = replayBadge.style.cssText.replace("top:14px", "top:48px").replace("letter-spacing:0.12em", "letter-spacing:0.04em");
+if (mirrorRole !== "worker") document.body.appendChild(hudBadge);
+type ManualView = "first" | "third";
+const MANUAL_VIEW_KEY = "movbattle.manualView";
+let manualView: ManualView = (() => { try { return localStorage.getItem(MANUAL_VIEW_KEY) === "third" ? "third" : "first"; } catch { return "first"; } })();
+const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, used: false, sent: "" };
+/** How far the mouse turns the held unit, radians a pixel, and how fast Q and E do, radians a second */
+const MANUAL_LOOK = 0.0025, MANUAL_TURN = 2.4;
+
+function setManualView(view: ManualView): void {
+  manualView = view;
+  try { localStorage.setItem(MANUAL_VIEW_KEY, view); } catch { /* private mode: the choice lasts the visit */ }
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=manualView]")) input.checked = input.value === view;
+}
+
+function syncHud(): void {
+  const parts: string[] = [];
+  if (battlePaused) parts.push("PAUSED \u00B7 Space to resume");
+  if (manual.unit) parts.push(`${manual.unit.definition.displayName} \u00B7 WASD move \u00B7 mouse aim \u00B7 click to strike \u00B7 Tab to let go`);
+  hudBadge.textContent = parts.join("   \u2014   ");
+  hudBadge.style.display = parts.length ? "" : "none";
+  const pauseTab = document.getElementById("btnPauseBattle");
+  if (pauseTab) pauseTab.textContent = battlePaused ? "Resume" : "Pause";
+}
+
+function setBattlePaused(paused: boolean): void {
+  if (paused && stateMachine.currentState !== GameState.Simulation) paused = false;
+  if (paused === battlePaused) return;
+  battlePaused = paused;
+  if (mirrored && handed) battleWorker?.postMessage({ type: "pause", id: handed.id, paused });
+  if (paused) manual.attack = false;
+  syncHud();
+}
+
+/** The living unit whose upright body the pointer's ray passes through first */
+function unitUnderPointer(screenX: number, screenY: number): RuntimeUnit | null {
+  const ray = scene.createPickingRay(screenX, screenY, Matrix.Identity(), camCtrl.camera);
+  const o = ray.origin, d = ray.direction;
+  let best: RuntimeUnit | null = null, bestT = Infinity;
+  for (const u of placedUnits) {
+    if (u.linkedParent || u.isDead || u.hasLeft || !u.isTargetable) continue;
+    const base = groundHeightAt(u.position.x, u.position.z) + u.position.y;
+    const top = base + Math.max(0.8, u.body.metrics.overallHeight);
+    const r = u.collisionBodyRadius + 0.25;
+    // where along the ray it is within r of his upright axis, and whether it is between his feet and his head there
+    const ox = o.x - u.position.x, oz = o.z - u.position.z;
+    const a = d.x * d.x + d.z * d.z, b = 2 * (ox * d.x + oz * d.z), c = ox * ox + oz * oz - r * r;
+    let t0: number, t1: number;
+    if (a < 1e-9) { if (c > 0) continue; t0 = 0; t1 = 1e4; } else {
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      t0 = (-b - Math.sqrt(disc)) / (2 * a); t1 = (-b + Math.sqrt(disc)) / (2 * a);
+    }
+    if (t1 < 0) continue;
+    t0 = Math.max(0, t0);
+    const y0 = o.y + d.y * t0, y1 = o.y + d.y * t1;
+    if (Math.max(y0, y1) < base - 0.2 || Math.min(y0, y1) > top + 0.2) continue;
+    if (t0 < bestT) { bestT = t0; best = u; }
+  }
+  return best;
+}
+
+function takeUnit(unit: RuntimeUnit): void {
+  if (director.active || galleryCaptureSession || mirrorRole === "worker") return;
+  manual.unit = unit;
+  manual.yaw = unit.body.root.rotation.y;
+  manual.pitch = 0;
+  manual.attack = false;
+  manual.used = true;
+  manual.sent = "";
+  clearHeldCameraMotion();
+  canvas.requestPointerLock?.();
+  syncHud();
+}
+
+function letGoUnit(): void {
+  if (!manual.unit) return;
+  manual.unit = null;
+  manual.attack = false;
+  simulation.manual = null;
+  if (mirrored && handed) battleWorker?.postMessage({ type: "manual", id: handed.id, control: null });
+  manual.sent = "";
+  camCtrl.releaseManual();
+  // back up to the battle's view, from his eyes or his shoulder
+  if (stateMachine.currentState === GameState.Simulation && !galleryCaptureSession) camCtrl.swoopToBattle(computeBattleFocus());
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  syncHud();
+}
+
+/** Each frame before the battle's steps: the held unit's walk, heading and blow, to the battle where it is fought */
+function steerManual(dt: number): void {
+  if (stateMachine.currentState !== GameState.Simulation) {
+    if (manual.unit) letGoUnit();
+    if (battlePaused) { battlePaused = false; syncHud(); }
+    return;
+  }
+  const u = manual.unit;
+  if (!u) return;
+  if (u.isDead || u.hasLeft) { letGoUnit(); return; }
+  const k = heldCameraKeys;
+  if (!battlePaused) manual.yaw += ((k.has("KeyE") ? 1 : 0) - (k.has("KeyQ") ? 1 : 0)) * MANUAL_TURN * dt;
+  const fwd = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0), side = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+  const fx = Math.sin(manual.yaw), fz = Math.cos(manual.yaw);
+  let moveX = fx * fwd + fz * side, moveZ = fz * fwd - fx * side;
+  const l = Math.hypot(moveX, moveZ);
+  if (l > 1) { moveX /= l; moveZ /= l; }
+  const control = { moveX, moveZ, yaw: manual.yaw, attack: manual.attack && !battlePaused };
+  if (mirrored) {
+    const index = unitMirror?.indexOf(u) ?? -1;
+    const key = `${index}|${moveX.toFixed(2)}|${moveZ.toFixed(2)}|${manual.yaw.toFixed(3)}|${control.attack}`;
+    if (key !== manual.sent && handed) { manual.sent = key; battleWorker?.postMessage({ type: "manual", id: handed.id, control: { index, ...control } }); }
+  } else simulation.manual = { unit: u, ...control };
+}
+
+/** After the steps, before the frame is drawn: the camera at the held unit's eyes, or behind him */
+function aimManualCamera(): void {
+  const u = manual.unit;
+  if (!u) return;
+  const ground = groundHeightAt(u.position.x, u.position.z) + u.position.y;
+  const h = Math.max(0.8, u.body.metrics.overallHeight);
+  const fx = Math.sin(manual.yaw), fz = Math.cos(manual.yaw);
+  if (manualView === "first") {
+    const cp = Math.cos(manual.pitch), sp = Math.sin(manual.pitch);
+    // a little in front of his face, so his own head and hat are behind the lens
+    const ahead = Math.max(0.3, u.collisionBodyRadius * 0.75);
+    const eye = new Vector3(u.position.x + fx * ahead, ground + h * 0.9, u.position.z + fz * ahead);
+    const look = new Vector3(fx * cp, sp, fz * cp);
+    camCtrl.holdManual(eye.add(look.scale(0.5)), Math.atan2(-look.z, -look.x), Math.acos(-sp), 0.5);
+  } else {
+    const target = new Vector3(u.position.x, ground + h * 0.85, u.position.z);
+    const radius = Math.min(30, Math.max(4, h * 2.2 + 2.5));
+    const beta = Math.min(1.5, Math.max(0.45, 1.15 - manual.pitch * 0.6));
+    camCtrl.holdManual(target, Math.atan2(-fz, -fx), beta, radius);
+  }
+}
+
+if (mirrorRole !== "worker") {
+  // Settings: the held unit's view (first or third person), kept in this browser
+  setManualView(manualView);
+  const settingsPanel = document.getElementById("settingsPanel");
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=manualView]")) {
+    input.addEventListener("change", () => { if (input.checked) setManualView(input.value === "third" ? "third" : "first"); });
+  }
+  document.getElementById("btnSettings")?.addEventListener("click", () => settingsPanel?.classList.toggle("visible"));
+  document.getElementById("btnSettingsClose")?.addEventListener("click", () => settingsPanel?.classList.remove("visible"));
+  document.getElementById("btnPauseBattle")?.addEventListener("click", () => setBattlePaused(!battlePaused));
+  document.addEventListener("mousemove", (e) => {
+    if (!manual.unit || document.pointerLockElement !== canvas || battlePaused) return;
+    manual.yaw += e.movementX * MANUAL_LOOK;
+    manual.pitch = Math.min(1.0, Math.max(-1.2, manual.pitch - e.movementY * MANUAL_LOOK));
+  });
+  window.addEventListener("mouseup", (e) => { if (e.button === 0) manual.attack = false; });
+}
 impactPresentation.onBlast = (x, y, z, scale) => {
   if (mirrorRole === "worker") mirrorCues.push({ k: "blast", at: [x, y, z], scale });
   else blockDebris?.blast(x, y, z, scale);
@@ -1700,7 +1863,8 @@ function enterSimulation(): void {
   if (mirrorRole === "worker") unitMirror!.register(mirrorOrder(placedUnits));
   // a new battle's moments are noted afresh; a replay's were noted the first time
   fallenNoted.clear();
-  if (!replayAsked) recorder.reset();
+  if (!replayAsked) { recorder.reset(); manual.used = false; }
+  battlePaused = false;
   beginWorkerBattle();
   // Each type's shapes fitted now, not in the battle's first steps (a fit is a throwaway build, ~0.5 s for a big mixed army, and left to the
   // first step that asked it was a hitch as the battle opened). A fit takes its own random and no ids, so the battle is the same battle.
@@ -1741,6 +1905,8 @@ let workerBattleId = 0;
 let workerFinale = false;
 /** Worker: how fast the battle runs against the wall clock (a highlights replay races between its moments and slows at them) */
 let workerRate = 1;
+/** Worker: the page has paused the battle (Space) */
+let workerPaused = false;
 let nextBattleId = 1;
 const mirrorChecks = new Map<number, (r: unknown) => void>();
 let nextMirrorCheck = 0;
@@ -1848,7 +2014,8 @@ function noteMoments(m: { worldTime: number; hits?: { x: number; z: number }[] }
 
 /** At a worker battle's result: its moments, if there are enough, can be watched */
 function offerHighlights(winner: number | null): void {
-  const moments = polishOn("highlights") && handed ? recorder.pick() : [];
+  // a battle the player steered by hand cannot be fought again the same: his hand is not recorded
+  const moments = polishOn("highlights") && handed && !manual.used ? recorder.pick() : [];
   replayReady = moments.length && handed ? { seed: handed.seed, key: handed.key, moments, winner } : null;
   if (btnResultHighlightsEl) btnResultHighlightsEl.style.display = replayReady ? "" : "none";
 }
@@ -1983,6 +2150,7 @@ function onPageMessage(m: any): void {
   if (m.type === "battle") {
     stopWorkerBattle();
     workerRate = 1;
+    workerPaused = false;
     if (typeof m.seed === "number") {
       RuntimeUnit.restartIds();
       worldTimeSeconds = 0;
@@ -2004,6 +2172,14 @@ function onPageMessage(m: any): void {
     if (m.id === workerBattleId) startBattle(true);
   } else if (m.type === "rate") {
     if (m.id === workerBattleId) workerRate = Math.max(0.05, Math.min(8, m.rate));
+  } else if (m.type === "pause") {
+    if (m.id === workerBattleId) workerPaused = !!m.paused;
+  } else if (m.type === "manual") {
+    // the page's held unit, named by its place in the mirror's list (the same on both sides)
+    if (m.id !== workerBattleId) return;
+    const c = m.control;
+    const unit = c ? unitMirror!.unitAt(c.index) : null;
+    simulation.manual = unit && c ? { unit, moveX: c.moveX, moveZ: c.moveZ, yaw: c.yaw, attack: !!c.attack } : null;
   } else if (m.type === "stop") {
     if (m.id === workerBattleId) { stopWorkerBattle(); resetBattle({ suppressStatus: true }); }
   }
@@ -4362,13 +4538,25 @@ function getGalleryManifest(): GalleryCaptureManifestEntry[] {
 
 // ─── Input ───
 scene.onPointerObservable.add((pointerInfo) => {
+  const evt = pointerInfo.event as PointerEvent;
+  // A mouse places with a paint stroke (press, drag, release); touch keeps its taps
+  const isMouse = evt.pointerType === "mouse";
+  // In the battle the left button takes a unit, and strikes with the unit held
+  if (stateMachine.currentState === GameState.Simulation && isMouse && evt.button === 0 && mirrorRole !== "worker" && !galleryCaptureSession) {
+    if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
+      if (manual.unit) {
+        manual.attack = true;
+        if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+      } else {
+        const unit = unitUnderPointer(scene.pointerX, scene.pointerY);
+        if (unit) takeUnit(unit);
+      }
+    } else if (pointerInfo.type === PointerEventTypes.POINTERUP) manual.attack = false;
+  }
   if (stateMachine.currentState !== GameState.Placement) {
     endPaintStroke();
     return;
   }
-  const evt = pointerInfo.event as PointerEvent;
-  // A mouse places with a paint stroke (press, drag, release); touch keeps its taps
-  const isMouse = evt.pointerType === "mouse";
 
   if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
     if (isMouse && evt.button === 0) beginPaintStroke(scene.pointerX, scene.pointerY);
@@ -4419,11 +4607,16 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
 
   switch (e.code) {
-    case "Space":
-    case "Tab": // either one starts the battle, stops it early, and goes on from the result
+    case "Space": // pauses the battle and starts it again
       if (isTextEntryTarget(e.target)) return;
       e.preventDefault();
-      if (stateMachine.currentState === GameState.Result) btnResultPrimaryEl?.click();
+      if (stateMachine.currentState === GameState.Simulation) setBattlePaused(!battlePaused);
+      break;
+    case "Tab": // lets a held unit go; otherwise starts the battle, stops it early, and goes on from the result
+      if (isTextEntryTarget(e.target)) return;
+      e.preventDefault();
+      if (manual.unit) letGoUnit();
+      else if (stateMachine.currentState === GameState.Result) btnResultPrimaryEl?.click();
       else if (stateMachine.currentState === GameState.Placement) startBattle();
       else stopBattle();
       break;
@@ -4456,6 +4649,7 @@ window.addEventListener("keyup", (e) => {
 window.addEventListener("blur", () => {
   clearHeldCameraMotion();
   endPaintStroke();
+  manual.attack = false;
 });
 
 // Expose to HTML onclick handlers
@@ -4686,6 +4880,24 @@ const gameApi = {
   toggleRemoveMode,
   skipTitleIntro: dismissTitleIntro,
   spawnUnit: spawnHarnessUnit,
+  /** Harness: takes the root unit at this index of placedUnits (null lets go), with the keys held, the heading and the attack button as given */
+  manualHold: (index: number | null, input: { keys?: string[]; yaw?: number; attack?: boolean } = {}) => {
+    if (index === null) { letGoUnit(); return null; }
+    const unit = placedUnits.filter((u) => !u.linkedParent)[index];
+    if (!unit) return null;
+    if (manual.unit !== unit) takeUnit(unit);
+    for (const k of ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE"]) heldCameraKeys.delete(k);
+    for (const k of input.keys ?? []) heldCameraKeys.add(k);
+    if (input.yaw !== undefined) manual.yaw = input.yaw;
+    manual.attack = !!input.attack;
+    return { id: unit.definition.id, team: unit.team, yaw: manual.yaw };
+  },
+  setBattlePaused: (paused: boolean) => setBattlePaused(paused),
+  /** Harness: the hold as the battle on this page sees it */
+  manualState: () => {
+    const m = simulation.manual;
+    return { gallery: !!galleryCaptureSession, director: director.active, role: mirrorRole, page: manual.unit ? manual.unit.definition.id : null, sim: m ? { id: m.unit.definition.id, team: m.unit.team, moveX: m.moveX, moveZ: m.moveZ, yaw: m.yaw, attack: m.attack } : null, paused: battlePaused, mirrored };
+  },
   // Capture harness: restart the world clock from zero after a reset, so a scene plays the same frames whatever ran before it in the page (absolute
   // times feed decision schedules and cycle phases). Not called by the game; a regression scenario check restarts it itself.
   resetClock: () => {
@@ -5040,10 +5252,13 @@ else engine.runRenderLoop(() => {
   const fixed = !stepByFrame && stateMachine.currentState === GameState.Simulation;
   if (!fixed) { worldTimeSeconds += dt; stepDebt = 0; }
   camCtrl.update(real);
+  steerManual(real);
   sfx.beginFrame();
   sfx.live = true;
   try {
-    if (fixed) {
+    // paused (Space): no steps, so nothing of the battle moves; the camera still does
+    if (stateMachine.currentState === GameState.Simulation && battlePaused) stepDebt = 0;
+    else if (fixed) {
       stepDebt += dt;
       let steps = Math.floor(stepDebt / BATTLE_STEP + STEP_SNAP);
       if (steps > MAX_STEPS_A_FRAME) { loopStats.dropped += steps - MAX_STEPS_A_FRAME; steps = MAX_STEPS_A_FRAME; stepDebt = steps * BATTLE_STEP; }
@@ -5061,6 +5276,7 @@ else engine.runRenderLoop(() => {
   readyWorkerField();
   healthBars.sync(simulation.units);
   syncPolish();
+  aimManualCamera();
   scene.render();
 });
 
@@ -5092,7 +5308,7 @@ function runWorkerLoop(): void {
     turns++;
     let stepped = 0;
     if (stateMachine.currentState === GameState.Simulation) {
-      stepDebt += dt * workerRate;
+      stepDebt += workerPaused ? 0 : dt * workerRate;
       // One step a turn, so the page's handed-back buffer is seen between any two steps (a racing replay takes up to its rate's worth); more
       // than six turns behind, the rest are let go
       const most = Math.max(1, Math.ceil(workerRate));
@@ -5163,7 +5379,7 @@ function tick(dt: number, nowSeconds: number): void {
     // The battle is the worker's: this side only draws what it sends
     mirrorApply();
     if (director.active) steerReplay(dt);
-    else if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
+    else if (!galleryCaptureSession && !manual.unit) camCtrl.followBattle(computeBattleFocus(), dt);
     return;
   }
   if (stateMachine.currentState === GameState.Simulation) {
@@ -5178,7 +5394,7 @@ function tick(dt: number, nowSeconds: number): void {
     visualEffects.update(dt);
     loopStats.simMs += s1 - s0; loopStats.restMs += performance.now() - s1; loopStats.ticks++;
     removeVanishedSummons(nowSeconds);
-    if (!galleryCaptureSession) camCtrl.followBattle(computeBattleFocus(), dt);
+    if (!galleryCaptureSession && !manual.unit) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
   } else if (stateMachine.currentState === GameState.Result) {
     // The battle is over; the fallen still come to rest (in the worker, if it was the worker's)

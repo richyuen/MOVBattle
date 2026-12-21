@@ -1077,6 +1077,15 @@ const LANCE_AIM_REACH = 5;
 const LANCE_CHEST = 0.62;
 
 /** One carrier's place in its wall: `offset` is the sideways step from where it stands to its slot. */
+/** The player's hold on one unit (SimulationSystem.manual): where he walks on the ground (x, z, length up to 1), which way he faces, and whether he strikes */
+export interface ManualControl {
+  unit: RuntimeUnit;
+  moveX: number;
+  moveZ: number;
+  yaw: number;
+  attack: boolean;
+}
+
 interface ShieldSlot {
   wall: number;
   offset: Vector3;
@@ -1516,6 +1525,7 @@ export class SimulationSystem {
       this._lastBattleDuration = now - this._battleStartedAt;
     }
     this._isRunning = false;
+    this.manual = null;
     this._clearSnakes();
     // a summoned Paladin hammer is a free node: it goes with the battle, or a reset leaves it hanging in the next scene
     for (const h of this._hammers) h.hinge.dispose(false, true);
@@ -1638,8 +1648,10 @@ export class SimulationSystem {
     this._crewsFight(now);
     this._holdShieldFrames();
 
+    if (this.manual && (this.manual.unit.isDead || this.manual.unit.hasLeft)) this.manual = null;
     for (const unit of this._units) {
       if (unit.isDead || unit.isAnchoredActor) continue;
+      if (this.manual?.unit === unit) { this._steerManual(unit, this.manual, now); continue; }
       // a fencer sliding back off his thrust is committed to it: no decision steers him until it ends
       if (this._recovers.has(unit) || this._balloonLifts.has(unit) ||
           Array.from(this._balloonLifts.values()).some((lift) => lift.target === unit)) continue;
@@ -8153,6 +8165,64 @@ export class SimulationSystem {
         },
       });
     }
+  }
+
+  /**
+   * The unit the player has taken (main.ts manual control), steered every step in place of his AI: he walks the way the keys say (a ground
+   * direction, length up to 1) facing the aim's yaw, and while the attack is held he strikes, when his blow is ready, at the man in front of him
+   * his blow can reach, through the same _tryAttack as the AI's. A healer's blow goes to the hurt friend in front of him. Null is the AI's battle.
+   */
+  manual: ManualControl | null = null;
+
+  private _steerManual(unit: RuntimeUnit, m: ManualControl, now: number): void {
+    const attackProfile = getAttackProfile(unit.definition.attackProfileId);
+    this._clearPathState(unit);
+    unit.setSpinning(false);
+    // a man who brings his weapon down on a man stops at the AI's striking distance from him (contact and STRIKE_STAND): walked on into him,
+    // his blows crossed in front of the man and missed. The step toward any foe that near is taken out; across and away are his.
+    let moveX = m.moveX, moveZ = m.moveZ;
+    if (unit.swingsAtMan) {
+      for (const man of this._units) {
+        if (man.isDead || man.team === unit.team || !man.isTargetable) continue;
+        const dx = man.position.x - unit.position.x, dz = man.position.z - unit.position.z, d = Math.hypot(dx, dz);
+        // (half a metre early: a man at a run carries on a step after he is told to stop)
+        if (d < 1e-3 || d > unit.collisionBodyRadius + man.collisionBodyRadius + this.meleePressGap + STRIKE_STAND + 0.5) continue;
+        const toward = (moveX * dx + moveZ * dz) / d;
+        // walking at him (within 45 degrees) he stops; the remainder would have slid him round the man
+        if (toward > 0.7 * Math.hypot(moveX, moveZ)) { moveX = 0; moveZ = 0; } else if (toward > 0) { moveX -= (toward * dx) / d; moveZ -= (toward * dz) / d; }
+      }
+    }
+    const step = Math.hypot(moveX, moveZ);
+    if (step > 0.05 && unit.hasCapability("move", now)) {
+      unit.setCohesionMoveMultiplier(Math.min(1, step));
+      unit.moveTo(unit.position.add(new Vector3(moveX / step, 0, moveZ / step).scale(2)));
+    } else unit.stopMoving();
+    unit.holdHeading(m.yaw);
+    if (!m.attack || !unit.hasCapability("attack", now) || !unit.canAttack(now)) return;
+    const support = attackProfile.type === AttackType.Support;
+    const melee = attackProfile.type === AttackType.Melee;
+    const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
+    let best: RuntimeUnit | null = null, bestScore = Infinity;
+    for (const man of this._units) {
+      if (man === unit || man.isDead || !man.isTargetable || man.isAnchoredActor) continue;
+      if (support ? man.team !== unit.team || man.currentHealth >= man.maxHealth : man.team === unit.team) continue;
+      const dx = man.position.x - unit.position.x, dz = man.position.z - unit.position.z;
+      const d = Math.hypot(dx, dz);
+      const reach = Math.max(
+        unit.definition.engageRange + this.attackRangePadding + Math.max(0, man.collisionBodyRadius - unit.collisionBodyRadius),
+        unit.collisionBodyRadius + man.collisionBodyRadius + this.touchReach,
+      );
+      if (d > reach) continue;
+      // in front of him: a blade's arc is wide, a shot is aimed
+      const along = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
+      if (along < (melee ? 0.35 : 0.85)) continue;
+      const score = d * (2 - along);
+      if (score < bestScore) { bestScore = score; best = man; }
+    }
+    if (!best) return;
+    if (support) { this._handleSupportAction(unit, best, attackProfile, now); unit.holdHeading(m.yaw); return; }
+    unit.faceTarget(best.position);
+    this._tryAttack(unit, best, attackProfile, now);
   }
 
   private _selectEnemyTarget(requester: RuntimeUnit, aiProfile: AIProfile): RuntimeUnit | null {

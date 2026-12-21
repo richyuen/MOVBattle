@@ -262,6 +262,24 @@
       background: rgba(30,20,30,0.5); touch-action: manipulation;
     }
     body.touch-device.in-battle #btnStopBattle { display: inline-flex; align-items: center; justify-content: center; }
+    /* ...and a Pause tab beside it, as Space is on a keyboard */
+    #btnPauseBattle {
+      display: none; position: absolute; top: 0; left: 50%; transform: translateX(calc(-50% + 96px)); z-index: 17;
+      background: rgba(30,20,30,0.5); touch-action: manipulation;
+    }
+    body.touch-device.in-battle #btnPauseBattle { display: inline-flex; align-items: center; justify-content: center; }
+    #settingsPanel {
+      display: none; position: absolute; top: 56px; right: 12px; z-index: 40; min-width: 260px; padding: 14px 16px;
+      border-radius: 10px; background: rgba(24,16,10,0.92); color: #f6e7c8; font: 14px/1.5 system-ui, sans-serif;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    #settingsPanel.visible { display: block; }
+    #settingsPanel .settings-title { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+    #settingsPanel fieldset { border: 1px solid rgba(246,231,200,0.25); border-radius: 8px; margin: 0 0 10px; padding: 6px 10px 8px; }
+    #settingsPanel legend { padding: 0 4px; font-size: 12px; opacity: 0.8; }
+    #settingsPanel label { display: block; cursor: pointer; padding: 2px 0; }
+    #settingsPanel .settings-keys { font-size: 12px; opacity: 0.75; margin-bottom: 10px; }
+    body.capture-mode #settingsPanel { display: none; }
     .btn-clear {
       padding: 6px 12px 10px;
       font-size: 12px;
@@ -569,6 +587,7 @@
     body.capture-mode #touchCameraControls,
     body.capture-mode #controls-help,
     body.capture-mode #btnStopBattle,
+    body.capture-mode #btnPauseBattle,
     body.capture-mode #titleIntro {
       display: none !important;
     }
@@ -766,6 +785,7 @@
       <div class="hud-side right">
         <button class="btn btn-corner" id="btnCampaign">Levels</button>
         <button class="btn btn-corner" id="btnHealthBars" type="button" title="Show unit health bars (H)">HP Bars: Off</button>
+        <button class="btn btn-corner" id="btnSettings" type="button" title="Settings">Settings</button>
       </div>
     </div>
     <div id="hudInfo">
@@ -785,6 +805,18 @@
     </div>
 
   <button class="btn btn-start" id="btnStopBattle" type="button">Stop</button>
+  <button class="btn btn-start" id="btnPauseBattle" type="button">Pause</button>
+
+  <div id="settingsPanel" role="dialog" aria-label="Settings">
+    <div class="settings-title">Settings</div>
+    <fieldset>
+      <legend>Controlling a unit (click one in the battle)</legend>
+      <label><input type="radio" name="manualView" value="first" /> First-person</label>
+      <label><input type="radio" name="manualView" value="third" /> Third-person</label>
+    </fieldset>
+    <div class="settings-keys">Space pauses &middot; Tab starts or stops the battle, or lets a unit go</div>
+    <button class="btn" id="btnSettingsClose" type="button">Close</button>
+  </div>
 
   <div id="resultOverlay">
     <div class="result-band result-band-top">

@@ -48,6 +48,9 @@ export interface ShotBody { x: number; z: number; y: number; r: number; h: numbe
 
 const shakeRandom = seededRandom(0xca3e7a);
 
+/** The placement view's zoom: the key pan's pace is in proportion to the zoom from here out, and to its square root closer in */
+const PAN_REF_RADIUS = 88;
+
 export class CameraController {
   readonly camera: ArcRotateCamera;
   readonly isTouchDevice: boolean;
@@ -158,7 +161,14 @@ export class CameraController {
     // Keyboard rotation (Q/E) handled via game input
 
     // Every frame, once the camera has taken its input (drag, inertia), the aim point is held on the ground the bounds allow
-    this.camera.onAfterCheckInputsObservable.add(() => this._clampTarget());
+    this.camera.onAfterCheckInputsObservable.add(() => {
+      this._clampTarget();
+      // the right-drag's forward pan, foreshortened as the keys' was (_forwardScale), and once more: Babylon maps the drag's up onto the
+      // camera's up, whose ground share is cos(beta), so its forward pan covered cos(beta) of the ground a sideways one did before the view
+      // foreshortened it again (measured: equal ground with one correction)
+      const f = this._forwardScale();
+      this.camera.panningAxis.set(1, f * f, 0);
+    });
   }
 
   /** Where the aim point may go: given a ground spot, the nearest allowed one. Null leaves it free. */
@@ -180,9 +190,18 @@ export class CameraController {
     this.camera.inertialPanningX = 0;
     this.camera.inertialPanningY = 0;
   }
+  /**
+   * How much farther a forward or back pan must go on the ground to cross the screen as fast as a sideways one: from a tilted view the ground
+   * toward the horizon is foreshortened by cos(beta), so an even ground speed looked half as fast forward as sideways in the battle view.
+   */
+  private _forwardScale(): number {
+    return 1 / Math.max(0.35, Math.cos(this.camera.beta));
+  }
+
   private _applyPanOffsets(offsetX: number, offsetY: number): void {
     const cosA = Math.cos(this.camera.alpha);
     const sinA = Math.sin(this.camera.alpha);
+    offsetY *= this._forwardScale();
 
     this.camera.target.x += offsetX * sinA + offsetY * cosA;
     this.camera.target.z += -offsetX * cosA + offsetY * sinA;
@@ -191,6 +210,49 @@ export class CameraController {
   panByScreenDelta(dx: number, dy: number): void {
     const speed = this.camera.radius * 0.003;
     this._applyPanOffsets(dx * speed, dy * speed);
+  }
+
+  /** The limits the camera had before the player took a unit (holdManual), to give back when he lets it go */
+  private _manualLimits: { lowerR: number | null; upperR: number | null; lowerB: number | null; upperB: number | null; minZ: number } | null = null;
+
+  get manual(): boolean { return this._manualLimits !== null; }
+
+  /**
+   * Manual control (main.ts): the camera stands where it is told each frame, at the unit's eye looking out (first person) or behind and above
+   * him (third person). Its limits are opened for it while it does, and anything easing it elsewhere is dropped.
+   */
+  holdManual(target: Vector3, alpha: number, beta: number, radius: number): void {
+    const c = this.camera;
+    if (!this._manualLimits) {
+      this._manualLimits = { lowerR: c.lowerRadiusLimit, upperR: c.upperRadiusLimit, lowerB: c.lowerBetaLimit, upperB: c.upperBetaLimit, minZ: c.minZ };
+      this._transition = null;
+      this._battleAim = null;
+      this._resultDrift = 0;
+      c.lowerRadiusLimit = 0.05;
+      c.upperRadiusLimit = 60;
+      c.lowerBetaLimit = 0.05;
+      c.upperBetaLimit = Math.PI - 0.05;
+      c.minZ = 0.1;
+    }
+    c.inertialAlphaOffset = c.inertialBetaOffset = c.inertialRadiusOffset = c.inertialPanningX = c.inertialPanningY = 0;
+    c.target.copyFrom(target);
+    c.alpha = alpha;
+    c.beta = beta;
+    c.radius = radius;
+  }
+
+  releaseManual(): void {
+    const l = this._manualLimits;
+    if (!l) return;
+    const c = this.camera;
+    c.lowerRadiusLimit = l.lowerR;
+    c.upperRadiusLimit = l.upperR;
+    c.lowerBetaLimit = l.lowerB;
+    c.upperBetaLimit = l.upperB;
+    c.minZ = l.minZ;
+    c.beta = Math.min(l.upperB ?? c.beta, Math.max(l.lowerB ?? c.beta, c.beta));
+    c.radius = Math.max(l.lowerR ?? 0, Math.min(l.upperR ?? Infinity, Math.max(14, c.radius)));
+    this._manualLimits = null;
   }
 
   setMotionIntent(intent: Partial<{ panX: number; panY: number; rotate: number; vertical: number }>): void {
@@ -600,7 +662,10 @@ export class CameraController {
     }
 
     if (this._motionIntent.panX !== 0 || this._motionIntent.panY !== 0) {
-      const heldPanScale = this.camera.radius * this._panSpeed * _dt;
+      // As far out as the placement view (PAN_REF_RADIUS) the keys cross the field as before; closer in they slow by the square root of the
+      // zoom, not in proportion to it, so a close view still moves at a useful pace (at the battle's 8-20 m it was 3-8 m/s)
+      const r = this.camera.radius;
+      const heldPanScale = (r < PAN_REF_RADIUS ? Math.sqrt(r * PAN_REF_RADIUS) : r) * this._panSpeed * _dt;
       this._applyPanOffsets(
         this._motionIntent.panX * heldPanScale,
         this._motionIntent.panY * heldPanScale,

@@ -1,4 +1,4 @@
-// The worker's battle as a player starts it: units put down with the mouse, Space to begin, on a bare address. For each case prints whether the
+// The worker's battle as a player starts it: units put down with the mouse, Tab to begin (Space pauses), on a bare address. For each case prints whether the
 // worker fought it, what differed, and whether the units came back as they stood. Each case is a page of its own, and takes under a minute.
 //   node mirror-play.mjs [case ...]     cases: click replay stop stage hill broken; none is all of them, JOBS=2 at a time
 //   URL=... a running build, else SNAP=1 builds one (server.mjs)
@@ -41,7 +41,7 @@ async function run(name) {
     const before = await units();
     must(before.length > before0, `placed by mouse: ${before.length - before0}, on the field ${before.length}`);
     await page.screenshot({ path: `loop/out/mirror-play/${name}-placed.png` });
-    const begin = async () => { const f0 = (await stats()).frames; await page.keyboard.press("Space"); await page.waitForFunction((f) => { const m = window.game.mirrorStats(); return m.frames > f + 5 || m.why; }, f0, { polling: 100, timeout: 30000 }); };
+    const begin = async () => { const f0 = (await stats()).frames; await page.keyboard.press("Tab"); await page.waitForFunction((f) => { const m = window.game.mirrorStats(); return m.frames > f + 5 || m.why; }, f0, { polling: 100, timeout: 30000 }); };
     await begin();
     let s = await stats();
     must(s.mine && !s.why, `the worker fights it${s.why ? ` (no: ${s.why})` : ""}`);
@@ -51,7 +51,7 @@ async function run(name) {
       s = await stats();
       must(!s.mine, "the battle is called off");
       must(JSON.stringify(await units()) === JSON.stringify(before), "the units stand where they were placed");
-      await page.keyboard.press("Space");
+      await page.keyboard.press("Tab");
       await page.waitForTimeout(6000);
       s = await stats();
       const after = await units();
@@ -61,6 +61,24 @@ async function run(name) {
       await page.screenshot({ path: `loop/out/mirror-play/${name}-fight.png` });
       const mid = await units();
       must(mid.some((u, i) => before[i] && Math.hypot(u.x - before[i].x, u.z - before[i].z) > 0.3), "the units move");
+      if (name === "click") {
+        // Space pauses the worker's battle and starts it again
+        const clock = () => page.evaluate(() => window.game.mirrorStats().worldTime);
+        await page.keyboard.press("Space");
+        await page.waitForTimeout(300);
+        const p0 = await clock();
+        await page.waitForTimeout(800);
+        must((await clock()) === p0, "Space pauses it");
+        await page.keyboard.press("Space");
+        await page.waitForTimeout(600);
+        must((await clock()) > p0, "Space starts it again");
+        // a unit held by hand (the harness's hold, as a click on him takes him) faces where he is told in the worker's battle
+        const held = await page.evaluate(() => window.game.manualHold(0, { yaw: 2.5, attack: false }));
+        await page.waitForTimeout(600);
+        const yaw = await page.evaluate(() => window.game.listLiveUnits().filter((u) => !u.linkedParent)[0].body.root.rotation.y);
+        must(held && Math.abs(yaw - 2.5) < 0.05, `a held unit turns as he is told (${yaw.toFixed(2)})`);
+        await page.evaluate(() => window.game.manualHold(null));
+      }
       if (name === "replay") {
         await page.waitForFunction(() => window.game.mirrorStats().result, undefined, { polling: 200, timeout: 60000 });
         must(await page.evaluate(() => document.getElementById("resultOverlay").classList.contains("visible")), "the result is shown");
@@ -74,10 +92,10 @@ async function run(name) {
         s = await stats();
         must(s.mine && !s.why, `the worker fights the second battle${s.why ? ` (no: ${s.why})` : ""}`);
       } else {
-        await page.keyboard.press("Space");
+        await page.keyboard.press("Tab");
         await page.waitForTimeout(400);
         s = await stats();
-        must(!s.mine, "Space stops it");
+        must(!s.mine, "Tab stops it");
         if (name !== "stage") must(JSON.stringify(await units()) === JSON.stringify(before), "the units stand as placed, whole");
         await page.screenshot({ path: `loop/out/mirror-play/${name}-stopped.png` });
       }
