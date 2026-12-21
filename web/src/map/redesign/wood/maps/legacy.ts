@@ -1,5 +1,5 @@
-// Legacy, Turned wood: "the village under the Christmas tree". The round glade is a deep-navy felt Christmas-tree skirt with a scalloped
-// snow-white trim and big embroidered snowflakes, laid on a round board of cotton-snow felt. Round it stands a putz village by night: a ring
+// Legacy, Turned wood: "the village under the Christmas tree". The round glade is a candle-cream felt Christmas-tree skirt with a pine-green
+// border, a scalloped snow-white trim and big embroidered snowflakes (pale, so both armies show on it by night), laid on a round board of cotton-snow felt. Round it stands a putz village by night: a ring
 // of flocked bottle-brush pines on turned feet strung with glowing fairy lights, a little glitter church with lit amber windows and a snowy
 // spire at the back, its graveyard of snow-capped headstones, a half-eaten gingerbread house where the ruin stood (bites out of its walls,
 // icing piped along the edges, gumdrops and mint candy canes), felt tents with lanterns glowing in their doors at both ends, and a wooden toy
@@ -10,7 +10,7 @@
 import { Matrix, Vector3 } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import type { Obstacle } from "../../../obstacles";
-import { tube } from "../../../../units/redesign/wood/shop";
+import { facing, tube } from "../../../../units/redesign/wood/shop";
 import {
   DEG, Profile, SetShop, at, backdrop, ballGeo, block, box, cap, cutout, hash, housePaints, paintBackdrop, plyWall, rgb, room, sheet, turn,
   workbench, type Geo, type HousePaints, type Paint, type Pt, type RoomLook,
@@ -35,7 +35,7 @@ const NIGHT: RoomLook = {
 };
 
 interface Paints extends HousePaints {
-  skirt: Paint; flake: Paint; trim: Paint; snow: Paint; flock: Paint; pine: Paint; pineDeep: Paint; lacquer: Paint; plumLacquer: Paint;
+  skirt: Paint; border: Paint; flake: Paint; trim: Paint; snow: Paint; flock: Paint; pine: Paint; pineDeep: Paint; lacquer: Paint; plumLacquer: Paint;
   amber: Paint; glowPool: Paint; bulbs: Paint[]; wall: Paint; stone: Paint; ginger: Paint; icing: Paint; mint: Paint; gum: Paint[];
   tents: Paint[]; slate: Paint; papers: Paint[]; ribbon: Paint; glass: Paint[]; cookie: Paint;
 }
@@ -44,8 +44,9 @@ function villagePaints(shop: SetShop): Paints {
   const h = housePaints(shop);
   return {
     ...h,
-    skirt: shop.paint("skirtFelt", rgb(0.085, 0.095, 0.2), { rough: 0.7, texture: h.felt, tile: 3.5, glow: 0.12 }),
-    flake: shop.paint("flakeFelt", rgb(0.17, 0.19, 0.36), { rough: 0.7, texture: h.felt, tile: 3, glow: 0.14 }),
+    skirt: shop.paint("skirtFelt", rgb(1, 0.88, 0.68), { rough: 0.9, texture: h.felt, tile: 3.5, glow: 0.2 }),
+    border: shop.paint("borderFelt", rgb(0.07, 0.36, 0.22), { rough: 0.9, texture: h.felt, tile: 3, glow: 0.14 }),
+    flake: shop.paint("flakeFelt", rgb(1, 0.95, 0.84), { rough: 0.9, texture: h.felt, tile: 3, glow: 0.24 }),
     trim: shop.paint("trimFelt", rgb(0.92, 0.93, 1), { rough: 0.8, texture: h.felt, tile: 2.5, glow: 0.18 }),
     snow: shop.paint("snowFelt", rgb(0.76, 0.79, 0.96), { rough: 0.9, texture: h.felt, tile: 3.5, glow: 0.22 }),
     flock: shop.paint("flock", rgb(0.9, 0.92, 1), { rough: 0.7, glow: 0.14 }),
@@ -300,9 +301,18 @@ const design: MapDesign = {
     shop.put(p.ply, plyWall(rim, 0, BENCH_Y, { ply: 0.9 }));
     shop.put(p.walnut, plyWall(outlineAt(0.1), 0.1, -0.3, { ply: 99 }));
 
-    // ---- the tree skirt: navy felt, a scalloped white trim, a running stitch and big embroidered snowflakes
+    // ---- the tree skirt: cream felt, a green border, a scalloped white trim, a running stitch and big embroidered snowflakes
     if (flat) {
-      shop.put(p.skirt, cap(circle(0, 0, SKIRT_R - 2.2, 96), 0.03), undefined, { pick: true });
+      // the cream field, and round it the green border the running stitch is sewn along
+      const FIELD_R = SKIRT_R - 6.2;
+      shop.put(p.skirt, cap(circle(0, 0, FIELD_R, 96), 0.03), undefined, { pick: true });
+      const band: Geo = { p: [], i: [] };
+      for (let k = 0; k <= 96; k++) {
+        const a = (k / 96) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        band.p.push(c * FIELD_R, 0.03, s * FIELD_R, c * (SKIRT_R - 2.2), 0.03, s * (SKIRT_R - 2.2));
+        if (k) { const e = (k - 1) * 2; band.i.push(e, e + 2, e + 1, e + 1, e + 2, e + 3); }
+      }
+      shop.put(p.border, facing(band, () => [0, 1, 0]), undefined, { pick: true });
       const N = 40;
       for (let k = 0; k < N; k++) {
         const a0 = (k / N) * Math.PI * 2, a1 = ((k + 1) / N) * Math.PI * 2, seg: Pt[] = [];
@@ -322,7 +332,7 @@ const design: MapDesign = {
         [-8, 22, 3], [10, -12, 2.6], [-12, -4, 2.4], [30, 28, 3], [-30, -30, 3.2],
       ];
       flakes.forEach(([x, z, L], k) => {
-        if (Math.hypot(x, z) + L > SKIRT_R - 5) return;
+        if (Math.hypot(x, z) + L > FIELD_R - 0.5) return;
         snowflake(shop, p.flake, x, 0.04, z, L, hash(k, 601) * Math.PI);
       });
     }

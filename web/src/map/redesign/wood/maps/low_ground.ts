@@ -1,4 +1,4 @@
-// Low Ground, Turned wood: "the lino cut". On the model-maker's mint cutting mat lies a printmaker's lino block: a long slab of grey lino
+// Low Ground, Turned wood: "the lino cut". On the model-maker's mint cutting mat lies a printmaker's lino block: a long slab of pale buff lino
 // glued on a plywood mount, its middle carved away with a gouge into a sunken floor between two straight-cut slopes, the uncut ends still
 // wet with the sunflower ink the brayer just rolled over them. The gouge furrows run down the carved floor, curls of lino lie round the
 // block's foot, the brayer rests on its inking plate with the ink rolled out, the gouges lie by the near right corner, and two proofs pulled
@@ -70,7 +70,7 @@ function gougeTexture(scene: Scene, name: string): DynamicTexture {
     const w = 22 + Math.floor(hash(k, 501) * 26);
     const h = Math.min(w, S - y);
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    const dark = 0.1 + hash(k, 502) * 0.08;
+    const dark = 0.05 + hash(k, 502) * 0.05;
     g.addColorStop(0, `rgba(255,255,255,0.5)`);
     g.addColorStop(0.35, `rgba(255,255,255,0.1)`);
     g.addColorStop(0.75, `rgba(80,80,80,${dark})`);
@@ -271,13 +271,16 @@ const design: MapDesign = {
     testMat(shop, matTop, matEdge, matCore, -MX, MX, -MZ, MZ, MAT_Y);
     matPrint(shop, ink, -MX, MX, -MZ, MZ, MAT_Y);
 
-    // ---- the lino block: grey lino on hessian, glued to a plywood mount -------------------------------------------------
+    // ---- the lino block: buff lino on hessian, glued to a plywood mount -------------------------------------------------
     const gouge = gougeTexture(scene, "lowwood_gougeTex");
     const rolled = inkTexture(scene, "lowwood_inkTex");
-    const yellowInk = shop.paint("yellowInk", rgb(1, 0.72, 0.1), { rough: 0.16, texture: rolled, tile: 40, glow: 0.1 });
-    const linoFloor = shop.paint("linoFloor", rgb(0.45, 0.42, 0.4), { rough: 0.8, texture: gouge, tile: 16, glow: 0.08 });
-    const linoBank = shop.paint("linoBank", rgb(0.39, 0.37, 0.36), { rough: 0.8, texture: gouge, tile: 16, glow: 0.08 });
-    const linoSide = shop.paint("linoSide", rgb(0.36, 0.34, 0.34), { rough: 0.7, glow: 0.07 });
+    const yellowInk = shop.paint("yellowInk", rgb(1, 0.76, 0.2), { rough: 0.16, texture: rolled, tile: 40, glow: 0.1 });
+    const linoFloor = shop.paint("linoFloor", rgb(0.93, 0.83, 0.68), { rough: 0.8, texture: gouge, tile: 16, glow: 0.09 });
+    const linoBank = shop.paint("linoBank", rgb(0.86, 0.72, 0.54), { rough: 0.8, texture: gouge, tile: 16, glow: 0.08 });
+    // bare lino is matt and pale, so the fight on the sunken floor shows; the ink keeps its wet shine but not the lamp's whole glare
+    for (const q of [linoFloor, linoBank]) q.mat.roughness = 0.9;
+    yellowInk.mat.roughness = 0.55;
+    const linoSide = shop.paint("linoSide", rgb(0.5, 0.34, 0.2), { rough: 0.7, glow: 0.07 });
     const hessian = shop.paint("hessian", rgb(0.72, 0.56, 0.34), { rough: 1, texture: hessianTexture(scene, "lowwood_hessianTex"), tile: 1.2, glow: 0.05 });
     const mount = shop.paint("mountPly", rgb(1, 1, 1), { rough: 0.7, texture: p.grain, tile: 6, glow: 0.05 });
 
@@ -324,7 +327,7 @@ const design: MapDesign = {
     digitsWith((au, av, bu, bv, t) => strokeV(shop, pencil, au, av, bu, bv, t, NZ, -1), "0", 0, -2.2, 2.0);
 
     // ---- lino curls round the block's foot (on the mat, off the field) -------------------------------------------------
-    const curlPaint = shop.paint("curl", rgb(0.45, 0.42, 0.4), { rough: 0.7, glow: 0.08 });
+    const curlPaint = shop.paint("curl", rgb(0.9, 0.76, 0.58), { rough: 0.7, glow: 0.08 });
     for (let k = 0; k < 30; k++) {
       const side = k % 2 ? 1 : -1;
       // heaped thickest below the carved middle

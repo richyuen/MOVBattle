@@ -17,6 +17,7 @@ sim_b: defend_the_castle ++++ D | high_ground ++++ D | low_ground ++++ D
 home: tribal_hills ++++ D
 
 ## Focus
+- 2026-12-20, outside the loop: user-asked polish of eight maps (simulation, defend_the_castle, hill, low_ground, corridor, legacy, fantasy_evil, fantasy_good): plain ground made richer, ground made paler so armies show. Layout and battle kept, pairs 3/3 vs the old version each (hill and fantasy_evil on a second round). Settings, match and craft judges not run. Thumbnails re-rendered.
 - 685: user-asked tortoise pass on tribal_hills (5af15848): opaque joined head, scute rim, legs, tail; settings, match 3/3, pairs 3/3 vs 684, kept. Thumbnail re-rendered.
 - 684: wood made the default map art; the sandbox picker in faction order; Tribal Hills (sandbox.tribal, key tribal_hills) wired into dressMap and designed: ff2d6bbe kept (settings, match, pairs 3/3). Picker thumbnails re-rendered in wood.
 - 683: BASE 936d09da; defend_the_castle (A) 7c48cf30, high_ground (B) a0ab2fa4, low_ground (C) b86c8c72, all kept. sim_b batch done: every map is D. STOP written (step 7).

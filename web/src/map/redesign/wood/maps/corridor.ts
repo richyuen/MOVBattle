@@ -277,8 +277,9 @@ const design: MapDesign = {
       foil: shop.paint("foil", rgb(0.95, 0.7, 0.24), { rough: 0.25, metal: 0.55, glow: 0.08 }),
     };
     // the pads' covers: pale and calm so both armies read on them
-    const padRight = cloth("padButter", [0.97, 0.87, 0.62], 0.1);
-    const padLeft = cloth("padSage", [0.8, 0.92, 0.66], 0.1);
+    const padRight = cloth("padButter", [1, 0.89, 0.68], 0.1);
+    const padLeft = cloth("padIvory", [0.96, 0.93, 0.8], 0.1);
+    for (const q of [padRight, padLeft]) q.mat.roughness = 0.85;
     // the shelf's cloths: lively, never the teams' red or blue
     const covers = [
       cloth("bottle", [0.14, 0.46, 0.3]), cloth("mustard", [0.9, 0.66, 0.16]), cloth("plumCloth", [0.46, 0.22, 0.42]),
@@ -303,6 +304,15 @@ const design: MapDesign = {
       stroke(shop, bp.foil, X(f0), g1, X(f1), g1, 0.2, 0);
       stroke(shop, bp.foil, X(f0), g0, X(f0), g1, 0.2, 0);
       stroke(shop, bp.foil, X(f1), g0, X(f1), g1, 0.2, 0);
+      // quarter binding: coloured cloth corners and a band inlaid outside the frame, so each book is its own without tinting the field
+      const trim = covers[side > 0 ? 0 : 2], k = 4.6, lie = 0.014;
+      for (const [x, z, sx, sz] of [[PAD.x1, PAD.z0, -1, 1], [PAD.x1, PAD.z1, -1, -1]] as const) {
+        const tri: Pt[] = [[X(x), z], [X(x + sx * k), z], [X(x), z + sz * k]];
+        shop.put(trim, cap(tri, lie));
+        stroke(shop, bp.foil, X(x + sx * (k + 0.2)), z, X(x), z + sz * (k + 0.2), 0.16, lie);
+      }
+      for (const z of [PAD.z0 + 0.8, PAD.z1 - 0.8]) stroke(shop, trim, X(PAD.x0 + 0.4), z, X(PAD.x1 - k), z, 0.55, 0);
+      stroke(shop, trim, X(PAD.x1 - 0.8), PAD.z0 + k, X(PAD.x1 - 0.8), PAD.z1 - k, 0.55, 0);
     }
 
     // ---- the wall: a row of books on end, spines out, one pulled from the middle ------------------------------------
@@ -321,7 +331,7 @@ const design: MapDesign = {
     // the short paperback left in the gap: its page-tops are the slot floor, level with the pads
     const paper = shop.paint("paperback", rgb(0.98, 0.5, 0.2), { rough: 0.4, glow: 0.08 });
     // its page edges sprayed lemon, so the gap shows from above as a bright strip between the dark book ends
-    const spray = shop.paint("sprayEdge", rgb(0.98, 0.9, 0.5), { rough: 0.6, texture: pagesTexture(scene, "corwood_pagesS", true), tile: 2.4, glow: 0.12 });
+    const spray = shop.paint("sprayEdge", rgb(1, 0.93, 0.7), { rough: 0.6, texture: pagesTexture(scene, "corwood_pagesS", true), tile: 2.4, glow: 0.12 });
     shop.put(spray, box(WALL.half * 2, -MY, WALL.slot * 2 - 0.5), at(0, MY, 0), { pick: true });
     for (const e of [-1, 1]) shop.put(paper, box(WALL.half * 2, -MY, 0.25), at(0, MY, e * (WALL.slot - 0.125)), { pick: true });
 

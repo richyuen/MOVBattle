@@ -1,5 +1,5 @@
 // Fantasy Good, Turned wood: "the pearly gates". Heaven is an open ivory jewellery box standing on a heap of cotton-wool clouds on the
-// workbench. Its floor is quilted champagne satin buttoned in gold, the four sunken wells are its velvet-lined compartments (a gold
+// workbench. Its floor is softly quilted ivory satin, the four sunken wells are its velvet-lined compartments (a gold
 // jewellery tree hung with pearls and rings in each of the two tree wells, a cut-glass perfume bottle in the obelisk well, a giant ring and a
 // coiled pearl necklace in the open well), the ring rolls along its edge fill the notches, and the two gate towers are pearly gates: ivory
 // arches strung with pearls, crowned by a big pearl and a gold halo. Turquoise water spills over each gate, runs across the satin in
@@ -52,26 +52,27 @@ interface Paints extends HousePaints {
   water: Paint; fall: Paint; foam: Paint; glass: Paint; perfume: Paint; gem: Paint; ink: Paint; roll: Paint;
 }
 
-/** Quilted satin: soft pillowed diamonds with stitched seams and a gold button at every crossing (a 4 m tile, 2 m diamonds) */
-function quiltTexture(scene: Scene): DynamicTexture {
+/** Quilted satin: soft pillowed diamonds with stitched seams and a gold button at every crossing (a 4 m tile, 2 m diamonds); `soft`: the same
+ * quilting barely pressed in, its buttons covered in the satin, for the floor the armies fight on */
+function quiltTexture(scene: Scene, name: string, soft = false): DynamicTexture {
   const S = 512, h = S / 4;
-  const tex = new DynamicTexture("fgWood_quilt", { width: S, height: S }, scene, true);
+  const tex = new DynamicTexture(name, { width: S, height: S }, scene, true);
   const c = tex.getContext() as CanvasRenderingContext2D;
-  c.fillStyle = "#c8c8c8";
+  c.fillStyle = soft ? "#ececec" : "#c8c8c8";
   c.fillRect(0, 0, S, S);
   const diamond = (x: number, y: number, k: number) => { c.beginPath(); c.moveTo(x, y - k); c.lineTo(x + k, y); c.lineTo(x, y + k); c.lineTo(x - k, y); c.closePath(); };
   for (let j = -1; j <= 4; j++) for (let i = -1; i <= 2; i++) {
     const x = i * 2 * h + (j % 2 ? h : 0), y = j * h;
     const g = c.createRadialGradient(x - h * 0.25, y - h * 0.3, 0, x, y, h);
     g.addColorStop(0, "#ffffff");
-    g.addColorStop(0.55, "#f2f2f2");
-    g.addColorStop(1, "#a8a8a8");
+    g.addColorStop(0.55, soft ? "#fcfcfc" : "#f2f2f2");
+    g.addColorStop(1, soft ? "#e6e6e6" : "#a8a8a8");
     diamond(x, y, h - 2);
     c.fillStyle = g;
     c.fill();
   }
   // stitches along the seams
-  c.strokeStyle = "rgba(120,100,70,0.45)";
+  c.strokeStyle = soft ? "rgba(150,125,85,0.16)" : "rgba(120,100,70,0.45)";
   c.lineWidth = 2;
   c.setLineDash([7, 6]);
   for (let k = -4; k <= 8; k++) {
@@ -84,9 +85,9 @@ function quiltTexture(scene: Scene): DynamicTexture {
     const x = i * h + (j % 2 ? 0 : 0), y = j * h;
     if ((i + j) % 2) continue;
     const g = c.createRadialGradient(x - 3, y - 3, 1, x, y, 11);
-    g.addColorStop(0, "#fff4c0");
-    g.addColorStop(0.6, "#e0a630");
-    g.addColorStop(1, "#8a5a10");
+    g.addColorStop(0, soft ? "#ffffff" : "#fff4c0");
+    g.addColorStop(0.6, soft ? "#f4e6c4" : "#e0a630");
+    g.addColorStop(1, soft ? "#d8c49a" : "#8a5a10");
     c.fillStyle = g;
     c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.fill();
   }
@@ -98,10 +99,10 @@ function quiltTexture(scene: Scene): DynamicTexture {
 
 function paints(shop: SetShop): Paints {
   const h = housePaints(shop);
-  const quilt = quiltTexture(shop.scene);
+  const quilt = quiltTexture(shop.scene, "fgWood_quilt"), softQuilt = quiltTexture(shop.scene, "fgWood_quiltSoft", true);
   return {
     ...h,
-    satin: shop.paint("satin", rgb(0.93, 0.82, 0.62), { rough: 0.5, texture: quilt, tile: 4, glow: 0.07 }),
+    satin: shop.paint("satin", rgb(1, 0.92, 0.77), { rough: 0.5, texture: softQuilt, tile: 6, glow: 0.09 }),
     velvet: shop.paint("velvet", rgb(0.08, 0.6, 0.6), { rough: 1, texture: h.felt, tile: 3, glow: 0.08 }),
     velvetDeep: shop.paint("velvetDeep", rgb(0.03, 0.27, 0.31), { rough: 1, texture: quilt, tile: 3, glow: 0.06 }),
     roll: shop.paint("ringRoll", rgb(0.1, 0.55, 0.56), { rough: 1, texture: h.felt, tile: 2, glow: 0.08 }),
@@ -230,6 +231,7 @@ const design: MapDesign = {
     const shop = new SetShop(scene, "fgWood");
     const p = paints(shop);
     // velvet and cotton are matt (the house gloss would put a lamp glint on them)
+    p.satin.mat.roughness = 0.7;
     for (const soft of [p.velvet, p.velvetDeep, p.roll, p.cotton, p.cottonShade]) soft.mat.roughness = 0.9;
     const undo = room(shop, LOOK);
 
@@ -317,14 +319,15 @@ const design: MapDesign = {
       }
     }
 
-    // ---- the cameo let into the middle of the floor: a gold ring, an ivory disc, a gold star (flush; units walk over it)
+    // ---- the cameo let into the middle of the floor: a gold ring, an ivory disc, a satin star (flush; units walk over it)
     {
       const disc = (r: number, n = 48): Pt[] => Array.from({ length: n }, (_, j) => [Math.cos((j / n) * Math.PI * 2) * r, Math.sin((j / n) * Math.PI * 2) * r]);
       shop.put(p.gold, cap(disc(4.6), 0.02));
       shop.put(p.pearl, cap(disc(4.0), 0.035));
       const star: Pt[] = [];
       for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, r = k % 2 ? 1.2 : 3.4; star.push([Math.cos(a) * r, Math.sin(a) * r]); }
-      shop.put(p.gold, cap(star, 0.05));
+      // the star in champagne satin: in gold it was the loudest thing under the middle of the fight
+      shop.put(p.sand, cap(star, 0.05));
     }
 
     // ---- the compartments' treasures

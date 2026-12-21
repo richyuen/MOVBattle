@@ -100,7 +100,7 @@ function runeTexture(scene: Scene): DynamicTexture {
     c.fillStyle = g;
     c.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  c.strokeStyle = "rgba(60,40,30,0.28)";
+  c.strokeStyle = "rgba(60,40,30,0.13)"; // faint: full-strength ink read as clutter under the figures
   c.lineWidth = 2;
   for (let row = 0; row < 26; row++) {
     const y = 14 + row * 19.2;
@@ -120,7 +120,7 @@ function runeTexture(scene: Scene): DynamicTexture {
   for (const [x, y, r] of [[128, 360, 58], [384, 120, 44]] as const) {
     c.fillStyle = "#ffffff";
     c.beginPath(); c.arc(x, y, r + 8, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "rgba(50,30,25,0.4)";
+    c.strokeStyle = "rgba(50,30,25,0.2)";
     c.lineWidth = 3;
     c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
     c.beginPath(); c.arc(x, y, r * 0.72, 0, Math.PI * 2); c.stroke();
@@ -162,11 +162,11 @@ function paints(shop: SetShop): Paints {
   const runes = runeTexture(scene), lines = pageLines(scene);
   return {
     ...h,
-    parchment: shop.paint("parchment", rgb(0.76, 0.66, 0.46), { rough: 0.8, texture: runes, tile: 8, glow: 0.08 }),
-    hollow: shop.paint("hollowPage", rgb(0.6, 0.72, 0.5), { rough: 0.8, texture: runes, tile: 8, glow: 0.22 }),
+    parchment: shop.paint("parchment", rgb(1, 0.87, 0.67), { rough: 0.8, texture: runes, tile: 8, glow: 0.15 }),
+    hollow: shop.paint("hollowPage", rgb(0.76, 0.96, 0.62), { rough: 0.8, texture: runes, tile: 8, glow: 0.22 }),
     pages: shop.paint("pageEdges", rgb(1, 1, 1), { rough: 0.7, texture: lines, tile: 1.2, glow: 0.08 }),
     seam: shop.paint("coverSeam", rgb(0.2, 0.12, 0.14), { rough: 0.5, glow: 0.04 }),
-    shade: shop.paint("gutterShade", rgb(0.64, 0.55, 0.4), { rough: 0.8, glow: 0.08 }),
+    shade: shop.paint("gutterShade", rgb(0.88, 0.75, 0.55), { rough: 0.8, glow: 0.13 }),
     ink: shop.paint("ink", rgb(0.06, 0.04, 0.05), { rough: 0.6, glow: 0 }),
     gilt: shop.paint("gilt", rgb(1, 0.75, 0.28), { rough: 0.25, metal: 0.6, glow: 0.1 }),
     wax: shop.paint("blackWax", rgb(0.16, 0.1, 0.18), { rough: 0.3, glow: 0.06 }),
@@ -323,6 +323,8 @@ const design: MapDesign = {
   build({ scene, layout, height }) {
     const shop = new SetShop(scene, "feWood");
     const p = paints(shop);
+    // the pages are matt bone: the one pale thing in a dark room, so red and blue both stand out on them
+    for (const q of [p.parchment, p.hollow, p.shade]) q.mat.roughness = 0.9;
     const undo = room(shop, LOOK);
 
     // ---- the room: a painted night library behind, the bench

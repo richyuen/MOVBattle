@@ -197,10 +197,12 @@ const design: MapDesign = {
     // ---- the foam hill -----------------------------------------------------------------------------------------------
     const foamSideTex = foamTexture(scene, "hillwood_foamSideTex", 1);
     const foamTopTex = foamTexture(scene, "hillwood_foamTopTex", 0.45);
-    const foamTop = shop.paint("foamTop", rgb(1, 0.91, 0.6), { rough: 0.8, texture: foamTopTex, tile: 5, glow: 0.1 });
+    const foamTop = shop.paint("foamTop", rgb(1, 0.92, 0.7), { rough: 0.8, texture: foamTopTex, tile: 5, glow: 0.1 });
     // the slopes a shade warmer than the flats: the hot wire leaves its cut faces a touch glazed
-    const foamCut = shop.paint("foamCut", rgb(1, 0.86, 0.52), { rough: 0.6, texture: foamTopTex, tile: 5, glow: 0.1 });
-    const foamSide = shop.paint("foamSide", rgb(0.98, 0.8, 0.36), { rough: 0.8, texture: foamSideTex, tile: 3.2, glow: 0.08 });
+    const foamCut = shop.paint("foamCut", rgb(1, 0.86, 0.6), { rough: 0.8, texture: foamTopTex, tile: 5, glow: 0.1 });
+    // the skin the armies fight on is pale cream, its yolk-yellow body showing only at the cut sides, and matt: the lamp laid a pale glare on it
+    for (const q of [foamTop, foamCut]) q.mat.roughness = 0.9;
+    const foamSide = shop.paint("foamSide", rgb(1, 0.74, 0.2), { rough: 0.8, texture: foamSideTex, tile: 3.2, glow: 0.08 });
     // the top: one flat panel per stretch between breaks, so each crease stays crisp; every corner from the layout's height
     for (let k = 0; k < BREAKS.length - 1; k++) {
       const a = BREAKS[k], b = BREAKS[k + 1];
@@ -226,16 +228,18 @@ const design: MapDesign = {
 
     // ---- pencil: contour lines across the cut faces, a metre of height apart, the 5 m ones heavier ---------------------
     const pencil = shop.paint("pencil", rgb(0.36, 0.33, 0.3), { rough: 0.5, glow: 0.02 });
+    // the lines on the fighting ground are a warm brown, bold enough to sell the ruler but no match for the figures; only the sides keep the dark pencil
+    const faint = shop.paint("faintPencil", rgb(0.48, 0.34, 0.22), { rough: 0.9, glow: 0.05 });
     const slopeAt = (x: number) => (h(x + 0.05) - h(x - 0.05)) / 0.1;
     const contour = (x: number, w: number) => {
-      shop.put(pencil, box(w, 0.03, 2 * SZ - 1.2), at(x, h(x) + 0.014, 0, 0, 1, 1, 1, 0, Math.atan(slopeAt(x))));
+      shop.put(faint, box(w, 0.03, 2 * SZ - 1.2), at(x, h(x) + 0.014, 0, 0, 1, 1, 1, 0, Math.atan(slopeAt(x))));
     };
     const contourXs: [number, number][] = [];
     for (let k = 1; k < 10; k++) contourXs.push([-24 + (k / 10) * 46, k]);
     for (let k = 9; k > 4; k--) contourXs.push([28 + ((10 - k) / 6) * 12, k]);
-    for (const [x, k] of contourXs) contour(x, k % 5 === 0 ? 0.5 : 0.3);
+    for (const [x, k] of contourXs) contour(x, k % 5 === 0 ? 0.5 : 0.24);
     // the height pencilled on each flat, near its front edge
-    const flatDigits = (text: string, x: number, size: number) => digitsWith((au, av, bu, bv, t) => stroke(shop, pencil, au, av, bu, bv, t, h(x) + 0.014), text, x, -SZ + 2.4, size);
+    const flatDigits = (text: string, x: number, size: number) => digitsWith((au, av, bu, bv, t) => stroke(shop, faint, au, av, bu, bv, t, h(x) + 0.014), text, x, -SZ + 2.4, size);
     flatDigits("10", 25, 2.2);
     flatDigits("4", 58, 2.2);
     flatDigits("0", -42, 2.2);
@@ -250,6 +254,20 @@ const design: MapDesign = {
     strokeV(shop, pencil, SX0 + 1, BASE_Y + 1.2, SX1 - 1, BASE_Y + 1.2, 0.14, NZ, -1);
     digitsWith((au, av, bu, bv, t) => strokeV(shop, pencil, au, av, bu, bv, t, NZ, -1), "10", 25, 6.6, 1.9);
     for (const [ax, ay, bx, by] of [[22.6, 5.2, 27.4, 5.2], [27.4, 5.2, 27.4, 8], [27.4, 8, 22.6, 8], [22.6, 8, 22.6, 5.2]] as const) strokeV(shop, pencil, ax, ay, bx, by, 0.18, NZ, -1);
+
+    // a grass-green flock border along the top of both long faces, following the hill, so its outline reads as a hill from far off
+    const turf = shop.paint("turf", rgb(0.36, 0.66, 0.2), { rough: 0.9, texture: p.felt, tile: 3, glow: 0.07 });
+    const turfStrip: Pt[] = [...BREAKS.map((x): Pt => [x, h(x) - 0.9]), ...[...BREAKS].reverse().map((x): Pt => [x, h(x)])];
+    for (const s of [-1, 1]) shop.put(turf, uprightFace(turfStrip, s * (SZ + 0.015), s));
+    // paper pennants on pins stuck in the base board behind the hill, one at each flat and the halfway line, flying at its height
+    const pennantA = shop.paint("pennantA", rgb(0.6, 0.32, 0.72), { rough: 0.8, glow: 0.08 });
+    const pennantB = shop.paint("pennantB", rgb(0.2, 0.7, 0.6), { rough: 0.8, glow: 0.08 });
+    [-56, -40, -24, -1, 22, 40, 56, 72].forEach((x, k) => {
+      const top = h(x) + 5.5, z = SZ + 0.9;
+      shop.put(p.walnut, box(0.26, top - BASE_Y, 0.26), at(x, BASE_Y, z));
+      shop.put(p.brass, ballGeo(0.4, 10), at(x, top, z));
+      shop.put(k % 2 ? pennantA : pennantB, cutout([[0, 0], [4.4, 1.2], [0, 2.4]], 0.12), at(x + 0.1, top - 2.8, z));
+    });
 
     // ---- masking tape across the ramp at the divide (pickable: units stand on it) --------------------------------------
     const tape = shop.paint("tape", rgb(0.97, 0.86, 0.52), { rough: 0.9, glow: 0.1 });
