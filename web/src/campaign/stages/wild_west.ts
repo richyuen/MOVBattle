@@ -159,7 +159,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Spooky Army",
     tabsLevel: 34,
     mapId: "map.spooky_2",
-    budget: 12000, // was 7200: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
+    budget: 13200, // was 12000: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed after melee was mended on raised ground)
     playerUnits: { units: ["secret.ball_n_chain","secret.bank_robbers","secret.gatling_gun"] },
     enemy: [
       // Six Candleheads stand in the middle, just past the grated court (card Survey; ref).

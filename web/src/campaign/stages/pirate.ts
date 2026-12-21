@@ -155,7 +155,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Boom and the Units Go Down",
     tabsLevel: 24,
     mapId: "map.renaissance",
-    budget: 4200,
+    budget: 4900, // was 4200: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
     playerUnits: { factions: ["pirate"] },
     enemy: [
       ["renaissance.fencer", 22, -20],

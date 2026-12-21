@@ -704,12 +704,15 @@ export class Ragdolls {
     doll.stepX = (doll.stepX ?? 0) + dx; doll.stepZ = (doll.stepZ ?? 0) + dz;
   }
 
-  /** Point `k` of his soft body into `out` (x y z); false when he has none, or it is fading out */
+  /**
+   * Point `k` of his soft body into `out` (x y z), where the battle has him: the soft bodies stand on the drawn ground and the battle is flat
+   * (a fist left up on its hill swung over everyone's head); false when he has none, or it is fading out
+   */
   softPoint(unit: RuntimeUnit, k: number, out: Float64Array): boolean {
     const doll = this.soft ? this.softDolls.get(unit) : undefined;
     if (!doll || doll.fade) return false;
     this.softWorld.readPoints(doll.slot, this.points);
-    out[0] = this.points[k * 3]; out[1] = this.points[k * 3 + 1]; out[2] = this.points[k * 3 + 2];
+    out[0] = this.points[k * 3]; out[1] = this.points[k * 3 + 1] - groundHeightAt(unit.body.root.position.x, unit.body.root.position.z); out[2] = this.points[k * 3 + 2];
     return true;
   }
 
@@ -730,10 +733,10 @@ export class Ragdolls {
     if (v > SOFT_KICK_MAX) { kick[0] *= SOFT_KICK_MAX / v; kick[1] *= SOFT_KICK_MAX / v; kick[2] *= SOFT_KICK_MAX / v; }
   }
 
-  /** ...and where on him it landed, when the battle knows */
+  /** ...and where on him it landed, when the battle knows (in the flat battle: raised to where his soft body stands) */
   softKickAt(unit: RuntimeUnit, x: number, y: number, z: number): void {
     const kick = this.softDolls.get(unit)?.kick;
-    if (kick) { kick[3] = x; kick[4] = y; kick[5] = z; }
+    if (kick) { kick[3] = x; kick[4] = y + groundHeightAt(unit.body.root.position.x, unit.body.root.position.z); kick[5] = z; }
   }
 
   softFadeTune(seconds: number): void { SOFT_FADE = seconds; }

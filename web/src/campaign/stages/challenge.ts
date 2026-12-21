@@ -63,7 +63,7 @@ export const STAGES: TabsStageDef[] = [
     title: "A Warm Welcome",
     tabsLevel: 13,
     mapId: "map.tribal_2",
-    budget: 2200,
+    budget: 2450, // was 2200: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
     playerUnits: "all",
     enemy: [
       ["tribal.clubber", 24.4, 1.6],

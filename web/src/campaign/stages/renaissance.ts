@@ -142,7 +142,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Renaissance vs Farmer 1",
     tabsLevel: 19,
     mapId: "map.farmer_1",
-    budget: 750, // was 500: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
+    budget: 850, // was 750: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed after melee was mended on raised ground)
     playerUnits: { factions: ["renaissance"] },
     enemy: [
       ["farmer.halfling", 8.6, -5.4],
@@ -164,7 +164,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Renaissance vs Ancient 2",
     tabsLevel: 26,
     mapId: "map.ancient_2",
-    budget: 8000,
+    budget: 8800, // was 8000: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
     playerUnits: { factions: ["renaissance"] },
     enemy: [
       ["ancient.shield_bearer", 29, 14.5],

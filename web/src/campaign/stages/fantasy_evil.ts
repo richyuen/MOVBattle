@@ -103,7 +103,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Storm the Fortress",
     tabsLevel: 16,
     mapId: "map.medieval_2",
-    budget: 7400, // was 6400: 10% over the best army found to win (stage-budget.mjs, Dec 2026 refit)
+    budget: 8550, // was 7400: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
     playerUnits: { factions: ["evil", "secret"] },
     enemy: [
       // The army holds the open ground before the castle gate (-10, 25), the gate and curtain wall straight behind it

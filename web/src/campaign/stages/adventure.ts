@@ -8,7 +8,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Tree Tribe",
     tabsLevel: 1,
     mapId: "map.tribal_1",
-    budget: 3000,
+    budget: 4000, // was 3000: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed after melee was mended on raised ground)
     playerUnits: "all",
     enemy: [
       ["tribal.clubber", 21.7, -13.3],

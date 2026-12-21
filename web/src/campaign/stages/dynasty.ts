@@ -136,7 +136,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Viking Army",
     tabsLevel: 32,
     mapId: "map.viking",
-    budget: 7300, // was 6000: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
+    budget: 8450, // was 7300: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
     playerUnits: { factions: ["dynasty"] },
     enemy: [
       ["viking.berserker", 23.4, 8.1],

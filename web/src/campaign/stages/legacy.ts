@@ -94,7 +94,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Thor's Battle",
     tabsLevel: 12,
     mapId: "map.legacy",
-    budget: 5000,
+    budget: 5500, // was 5000: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
     playerUnits: { factions: ["tribal","farmer","medieval","ancient","viking","dynasty","renaissance","pirate","spooky","wild_west"] },
     enemy: [
       // Peasants forward and widely spaced, level with Thor (x 6..7), the nearest two just off his shoulders, a clear
