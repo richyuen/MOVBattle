@@ -145,7 +145,8 @@ function farmPaints(shop: SetShop): Paints {
   skirt.mat.backFaceCulling = false;
   return {
     ...h,
-    meadow: h.meadow,
+    // the cloth: a lighter, softer spring green than the house felt, so both armies show on it from the picker's height
+    meadow: felt("clothMeadow", rgb(0.6, 0.74, 0.42)),
     wheatFelt: felt("wheatFelt", rgb(0.93, 0.72, 0.34)),
     stubble: felt("stubbleFelt", rgb(0.86, 0.8, 0.52)),
     track: felt("trackFelt", rgb(0.66, 0.48, 0.3)),
@@ -227,6 +228,22 @@ const design: MapDesign = {
       if (poly.length < 3) continue;
       shop.put(paint, cap(poly, g0 + y), undefined, { pick: true });
       stitches(shop, p.thread, poly, g0 + y, true);
+    }
+    // the middle paddock, where the armies meet, is a patch of pale green gingham: soft checks, the one woven cloth on the hoop
+    {
+      const gBase = shop.paint("ginghamBase", rgb(0.86, 0.89, 0.72), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+      const gBand = shop.paint("ginghamBand", rgb(0.74, 0.82, 0.58), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+      const gCross = shop.paint("ginghamCross", rgb(0.62, 0.74, 0.46), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+      for (const q of [gBase, gBand, gCross, p.meadow]) q.mat.roughness = 0.9;
+      const X0 = -25.4, X1 = 4.4, Z0 = -19.4, Z1 = 23.4, P = 3, W = 1.5, y = g0 + 0.03;
+      const patch: Pt[] = rect(X0, Z0, X1, Z1);
+      shop.put(gBase, cap(patch, y), undefined, { pick: true });
+      for (let x = X0 + 0.75; x + W <= X1; x += P) shop.put(gBand, cap(rect(x, Z0, x + W, Z1), y + 0.004), undefined, { pick: true });
+      for (let z = Z0 + 0.75; z + W <= Z1; z += P) {
+        shop.put(gBand, cap(rect(X0, z, X1, z + W), y + 0.004), undefined, { pick: true });
+        for (let x = X0 + 0.75; x + W <= X1; x += P) shop.put(gCross, cap(rect(x, z, x + W, z + W), y + 0.008), undefined, { pick: true });
+      }
+      stitches(shop, p.thread, patch, y + 0.01, true);
     }
 
     // ---- the cart track: a brown felt ribbon down the left side, its ruts two lines of stitching

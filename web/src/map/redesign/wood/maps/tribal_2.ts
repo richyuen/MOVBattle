@@ -316,15 +316,34 @@ const design: MapDesign = {
     // the board: spring felt on thick plywood cut to the island's round outline
     const outline: Pt[] = Array.from({ length: 144 }, (_, k) => rim((k / 144) * 360));
     const [top, edge] = board(outline, 0, BENCH_Y, 0.9);
-    shop.put(p.meadow, top, undefined, { pick: true });
+    // the field: a light, matt spring felt (the house meadow was dark and loud enough to swallow both armies at a distance)
+    const field = shop.paint("t2Field", rgb(0.54, 0.72, 0.35), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+    const buttercup = shop.paint("t2Buttercup", rgb(0.67, 0.8, 0.4), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+    for (const q of [field, buttercup]) q.mat.roughness = 0.9;
+    shop.put(field, top, undefined, { pick: true });
     shop.put(p.ply, edge);
+    // felt daisies sewn flat on the field in loose drifts: a cream petal star with an ochre button, never more than a few together
+    {
+      const petals: Pt[] = Array.from({ length: 20 }, (_, j): Pt => { const a = (j / 20) * Math.PI * 2, r = j % 2 ? 0.32 : 0.62; return [Math.cos(a) * r, Math.sin(a) * r]; });
+      const button: Pt[] = Array.from({ length: 10 }, (_, j): Pt => { const a = (j / 10) * Math.PI * 2; return [Math.cos(a) * 0.24, Math.sin(a) * 0.24]; });
+      for (let c = 0; c < 26; c++) {
+        const cx = -44 + hash(c, 61) * 72, cz = -40 + hash(c, 62) * 80;
+        for (let k = 0; k < 4; k++) {
+          const x = cx + (hash(c * 5 + k, 63) - 0.5) * 4, z = cz + (hash(c * 5 + k, 64) - 0.5) * 4;
+          if (Math.hypot(x, z) > rimR(x, z) - 4 || x > footX(z) - 2) continue;
+          const m = at(x, 0.035, z, hash(c * 5 + k, 65) * 3, 0.8 + hash(c * 5 + k, 66) * 0.5);
+          shop.put(p.cream, cap(petals, 0), m);
+          shop.put(p.ochre, cap(button, 0.012), m);
+        }
+      }
+    }
     // appliqué: buttercup patches over the open field, a sand apron fanning out of the cave mouth
     for (let k = 0; k < 14; k++) {
       const x = -40 + hash(k, 41) * 66, z = -36 + hash(k, 42) * 72, r = 2.5 + hash(k, 43) * 4;
       if (Math.hypot(x, z) + r > rimR(x, z) - 6 || x > footX(z) - r - 1) continue;
       const blob: Pt[] = [];
       for (let j = 0; j < 14; j++) { const a = (j / 14) * Math.PI * 2, e = r * (1 + 0.18 * Math.sin(a * 3 + k) + 0.1 * Math.sin(a * 5 + k * 2)); blob.push([x + Math.cos(a) * e, z + Math.sin(a) * e * 0.8]); }
-      shop.put(p.moss, cap(blob, 0.03), undefined, { pick: true });
+      shop.put(buttercup, cap(blob, 0.03), undefined, { pick: true });
     }
     const apron: Pt[] = [];
     for (let j = 0; j <= 16; j++) { const a = Math.PI / 2 + (j / 16) * Math.PI, e = 1 + 0.12 * Math.sin(j * 1.7); apron.push([31.5 + Math.cos(a) * 9 * e, CAVE.z + Math.sin(a) * 11 * e]); }

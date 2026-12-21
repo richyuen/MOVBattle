@@ -435,6 +435,13 @@
       stroke-linecap: round; stroke-linejoin: round;
     }
     .unit-btn svg path.solid { fill: #fff; fill-rule: evenodd; }
+    /* A unit's portrait from the sheet (loop/scripts/unit-portraits.mjs), a painted tile on the shelf */
+    .unit-portrait {
+      display: block; width: 40px; height: 40px; border-radius: 8px; background-image: url("units/portraits.webp"); background-repeat: no-repeat;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.25); transition: transform 0.12s;
+    }
+    .unit-btn:hover .unit-portrait { transform: translateY(-1px) scale(1.06); }
+    .unit-btn.selected .unit-portrait { box-shadow: 0 0 0 2px #fff, 0 2px 4px rgba(0,0,0,0.5); }
     /* The whole name, on two lines when it needs them (every button keeps the two lines' height, so a row's icons stay level) */
     .unit-btn span {
       max-width: 100%; min-height: 2.3em; line-height: 1.15; white-space: normal; overflow-wrap: anywhere;
@@ -711,6 +718,7 @@
     body.skin-wood .unit-btn { color: var(--cream); }
     body.skin-wood .unit-btn svg { stroke: var(--cream); }
     body.skin-wood .unit-btn svg path.solid { fill: var(--cream); }
+    body.skin-wood .unit-btn.selected .unit-portrait { box-shadow: 0 0 0 2px var(--brass), 0 2px 4px rgba(0,0,0,0.5); }
     body.skin-wood .unit-btn.selected { border-bottom-color: var(--brass); background: rgba(60,30,8,0.28); border-radius: 6px 6px 0 0; }
     body.skin-wood .result-band { background: var(--plank-dark); color: var(--cream); box-shadow: inset 0 0 0 2px rgba(241,207,138,0.55); }
     body.skin-wood .result-actions .btn:hover { color: #ffe27a; }
@@ -787,6 +795,7 @@
       <div class="result-actions">
         <button class="btn" id="btnResultPrimary">Continue</button>
         <button class="btn" id="btnResultSecondary">Reset</button>
+        <button class="btn" id="btnResultHighlights" type="button" style="display:none">Watch highlights</button>
       </div>
     </div>
   </div>

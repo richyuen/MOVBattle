@@ -13,11 +13,14 @@
 //   carry        long weapons carried upright out of a fight and lifted over a friend ahead (render/unitLife.ts)
 //   heads        a great beast turns its head aside at another big body (render/unitLife.ts)
 //   faces        painted eyes that blink, start wide at a blow and shut in death (render/unitLife.ts)
+//   marks        the felt pressed by feet, rutted by wheels and scuffed where men fell, through the battle (render/battleMarks.ts)
+//   blocks       a siege blast beside the scenery knocks painted toy blocks off it (render/blockDebris.ts)
+//   highlights   after a worker battle, its key moments fought again with the camera cut to each (render/highlights.ts)
 //   wear         chips of bare wood knocked out of a unit as it loses health (render/unitLife.ts)
 // ?polish=0 turns all of them off (a capture that must match an older shot passes it); ?polish=-miniature,-motes turns those off.
 // Headless and in the battle worker there is no picture, and all are off.
 
-export type Polish = "reflections" | "miniature" | "bases" | "motes" | "shimmer" | "finale" | "wheels" | "sway" | "cheer" | "nock" | "gear" | "wear" | "faces" | "carry" | "heads";
+export type Polish = "reflections" | "miniature" | "bases" | "motes" | "shimmer" | "finale" | "wheels" | "sway" | "cheer" | "nock" | "gear" | "wear" | "faces" | "carry" | "heads" | "marks" | "blocks" | "highlights";
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const spec = params.get("polish") ?? "";

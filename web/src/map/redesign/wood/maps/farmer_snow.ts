@@ -56,11 +56,13 @@ const WINTER_DAY: RoomLook = {
   wallTop: rgb(0.42, 0.66, 0.94),
   wallLow: rgb(0.84, 0.92, 1),
   lamp: rgb(1.0, 0.96, 0.9),
-  lampPower: 1.05,
+  lampPower: 1.25,
   fill: rgb(0.86, 0.94, 1.1),
   fillGround: rgb(0.46, 0.42, 0.4),
   fillPower: 0.6,
   haze: 3,
+  // a low winter sun
+  sun: { up: 30, turn: -20 },
 };
 
 interface Paints extends HousePaints {
@@ -282,6 +284,41 @@ const design: MapDesign = {
     const ringTop = (a: Pt[], b: Pt[], y: number): Geo =>
       facing(grid([a.map(([x, z]) => new Vector3(x, y, z)), b.map(([x, z]) => new Vector3(x, y, z))], true), () => [0, 1, 0]);
     shop.put(p.snow, cap(field, 0), undefined, { pick: true });
+    p.snow.mat.roughness = 0.9;
+    // ---- what the children left in the snow: snow angels, and a sled's twin runner tracks looping over each field, pressed in a faint
+    // blue shade of the snow
+    {
+      const pressed = shop.paint("pressedSnow", rgb(0.64, 0.74, 0.92), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+      pressed.mat.roughness = 0.9;
+      const fan = (cx: number, cz: number, r: number, a0: number, a1: number, n = 10): Pt[] =>
+        [[cx, cz] as Pt, ...Array.from({ length: n + 1 }, (_, j): Pt => { const a = (a0 + ((a1 - a0) * j) / n) * DEG; return [cx + Math.cos(a) * r, cz + Math.sin(a) * r]; })];
+      const blob = (cx: number, cz: number, rx: number, rz: number, n = 12): Pt[] =>
+        Array.from({ length: n }, (_, j): Pt => { const a = (j / n) * Math.PI * 2; return [cx + Math.cos(a) * rx, cz + Math.sin(a) * rz]; });
+      const ANGELS: Array<[number, number, number]> = [[-31, 8, 0.3], [-19, -9, -0.2], [15, 3, 0.5], [31, -7, -0.4], [-8, -19, 0.1], [8, 17, -0.3]];
+      for (const [x, z, yaw] of ANGELS) {
+        const m = at(x, 0.02, z, yaw, 1.5);
+        // the wings swept by the arms either side, the skirt swept by the legs, the body between, the head apart at the top
+        shop.put(pressed, cap(fan(-0.35, 0.9, 1.7, 105, 195, 8), 0), m);
+        shop.put(pressed, cap(fan(0.35, 0.9, 1.7, -15, 75, 8), 0), m);
+        shop.put(pressed, cap(fan(0, 0.1, 2, 236, 304, 8), 0), m);
+        shop.put(pressed, cap([[-0.42, -0.4], [0.42, -0.4], [0.42, 1.2], [-0.42, 1.2]], 0.002), m);
+        shop.put(pressed, cap(blob(0, 1.85, 0.45, 0.5), 0.004), m);
+      }
+      const runner = (cx: number, cz: number, rx: number, rz: number, a0: number, a1: number) => {
+        for (const off of [-0.45, 0.45]) {
+          const g: Geo = { p: [], i: [] };
+          const n = 48;
+          for (let j = 0; j <= n; j++) {
+            const a = (a0 + ((a1 - a0) * j) / n) * DEG, c = Math.cos(a), s = Math.sin(a);
+            for (const w of [-0.16, 0.16]) g.p.push(cx + c * (rx + off + w), 0.022, cz + s * (rz + off + w));
+          }
+          for (let j = 0; j < n; j++) { const b = j * 2; g.i.push(b, b + 1, b + 3, b, b + 3, b + 2); }
+          shop.put(pressed, facing(g, () => [0, 1, 0]));
+        }
+      };
+      runner(-24, -2, 13, 17, 100, 330);
+      runner(25, 0, 12, 16, -80, 150);
+    }
     shop.put(p.maple, solid(plyWall(field, LID_Y, -0.2, { inward: true })));
     shop.put(p.cherry, ringTop(lidOut, field, LID_Y));
     // a maple stringing line inlaid round the lid's edge, and a second round the opening

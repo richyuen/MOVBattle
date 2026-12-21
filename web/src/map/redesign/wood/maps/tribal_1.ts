@@ -238,6 +238,45 @@ const design: MapDesign = {
         }));
       }
       shop.put(p.straw, facing(grid(rows, true), () => [0, 1, 0]), undefined, { pick: true });
+      p.straw.mat.roughness = 0.9;
+    }
+    // ---- the drumhead's painting: a sun in a ring of teeth, brushed on in a deeper straw so the fight over it still reads; every
+    // vertex sits on the layout's own height
+    {
+      const paintD = shop.paint("drumPaint", rgb(0.86, 0.64, 0.38), { rough: 1, texture: p.felt, tile: 3, glow: 0.08 });
+      paintD.mat.roughness = 0.9;
+      const lift = (g: Geo): Geo => { for (let q = 0; q < g.p.length; q += 3) g.p[q + 1] = height(g.p[q], g.p[q + 2]) + 0.035; return g; };
+      const pt = (deg: number, t: number): [number, number] => { const [x, z] = rim(deg); return [x * t, z * t]; };
+      const ringGeo = (t0: number, t1: number, n = 120): Geo => {
+        const g: Geo = { p: [], i: [] };
+        for (let j = 0; j <= n; j++) { const d = (j / n) * 360, [ax, az] = pt(d, t0), [bx, bz] = pt(d, t1); g.p.push(ax, 0, az, bx, 0, bz); }
+        for (let j = 0; j < n; j++) { const b = j * 2; g.i.push(b, b + 1, b + 3, b, b + 3, b + 2); }
+        return facing(g, () => [0, 1, 0]);
+      };
+      // two thin rings with a band of teeth between them, as on the shell
+      shop.put(paintD, lift(ringGeo(0.52, 0.535)));
+      shop.put(paintD, lift(ringGeo(0.62, 0.635)));
+      const teeth: Geo = { p: [], i: [] };
+      const TEETH = 44;
+      for (let j = 0; j < TEETH; j++) {
+        const d0 = (j / TEETH) * 360, d1 = ((j + 1) / TEETH) * 360, dm = (d0 + d1) / 2;
+        const tri = [pt(d0, 0.535), pt(dm, 0.62), pt(d1, 0.535)];
+        const b = teeth.p.length / 3;
+        for (const [x, z] of tri) teeth.p.push(x, 0, z);
+        teeth.i.push(b, b + 1, b + 2);
+      }
+      shop.put(paintD, lift(facing(teeth, () => [0, 1, 0])));
+      // the sun in the middle: a disc and short rays
+      shop.put(paintD, lift(ringGeo(0, 0.07, 48)));
+      const rays: Geo = { p: [], i: [] };
+      for (let j = 0; j < 12; j++) {
+        const d = (j / 12) * 360, w = 4;
+        const tri = [pt(d - w, 0.09), pt(d, 0.16), pt(d + w, 0.09)];
+        const b = rays.p.length / 3;
+        for (const [x, z] of tri) rays.p.push(x, 0, z);
+        rays.i.push(b, b + 1, b + 2);
+      }
+      shop.put(paintD, lift(facing(rays, () => [0, 1, 0])));
     }
 
     // ---- the drum's shell: a counterhoop, zigzag bands, cord lacing between two walnut hoops

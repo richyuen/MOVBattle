@@ -167,7 +167,11 @@ export class ImpactPresentation {
     return tier;
   }
 
+  /** Told of every blast, where it is drawn (render/blockDebris.ts) or sent to be drawn (the worker's cue): nothing of the battle hangs on it */
+  onBlast: ((x: number, y: number, z: number, scale: number) => void) | null = null;
+
   presentExplosion(position: Vector3, scale = 1, shot?: Color3): void {
+    this.onBlast?.(position.x, position.y, position.z, scale);
     if (!this.visualEffects) return;
     this.visualEffects.spawnExplosionBurst(position, scale, shot);
     this.visualEffects.spawnGroundScorch(position);

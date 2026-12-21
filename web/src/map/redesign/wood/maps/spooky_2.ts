@@ -42,11 +42,13 @@ const MOON_NIGHT: RoomLook = {
   wallTop: rgb(0.02, 0.03, 0.1),
   wallLow: rgb(0.06, 0.09, 0.24),
   lamp: rgb(0.66, 0.76, 1.15),
-  lampPower: 0.7,
+  lampPower: 0.92,
   fill: rgb(0.5, 0.58, 1.15),
   fillGround: rgb(0.12, 0.12, 0.3),
   fillPower: 0.42,
   haze: 2.4,
+  // a low moon off to one side: long shadows across the board
+  sun: { up: 26, turn: -35 },
 };
 
 // ---- shapes of my own ------------------------------------------------------------------------------------------

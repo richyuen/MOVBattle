@@ -138,7 +138,7 @@ function medalPaints(shop: SetShop): Paints {
     roofTeal: shop.paint("roofTeal", rgb(0.2, 0.6, 0.56), { rough: 0.3, texture: h.grain, tile: 3, glow: 0.07 }),
     frieze: shop.paint("frieze", rgb(0.22, 0.5, 0.56), { rough: 0.3, glow: 0.07 }),
     door: shop.paint("doorway", rgb(0.24, 0.14, 0.08), { rough: 0.4, glow: 0.02 }),
-    path: shop.paint("pathFelt", rgb(0.66, 0.76, 0.4), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.08 }),
+    path: shop.paint("pathFelt", rgb(0.86, 0.82, 0.62), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.08 }),
     velvet: shop.paint("velvet", rgb(0.36, 0.16, 0.32), { rough: 1, texture: h.felt, tile: 2, glow: 0.06 }),
     ribbonA, ribbonB,
     amphora: shop.paint("amphora", rgb(0.86, 0.5, 0.24), { rough: 0.25, glow: 0.08 }),
@@ -194,7 +194,41 @@ function amphora(shop: SetShop, p: Paints, x: number, z: number, scale: number, 
 
 /** The medal: felt field, the raised gold rim with its gap at the gate, the milled edge, the laurel wreath on the rim's top */
 function medal(shop: SetShop, p: Paints): void {
-  shop.put(p.meadow, cap(arc(RIM_IN + 0.2, 0, Math.PI * 2, 160).slice(0, -1), 0), undefined, { pick: true });
+  // the medal's face: a light, matt spring felt (red and blue both stand out on it), mown in broad rings round the centre like a medal's
+  // turned guilloche, a hair lighter every other ring; a Greek key band in pale ochre felt runs round inside the flower drifts
+  const field = shop.paint("medalFelt", rgb(0.55, 0.73, 0.36), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+  const ring = shop.paint("medalRing", rgb(0.66, 0.81, 0.46), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+  const key = shop.paint("meanderFelt", rgb(0.9, 0.8, 0.54), { rough: 1, texture: p.felt, tile: 3, glow: 0.08 });
+  for (const q of [field, ring, key]) q.mat.roughness = 0.9;
+  shop.put(field, cap(arc(RIM_IN + 0.2, 0, Math.PI * 2, 160).slice(0, -1), 0), undefined, { pick: true });
+  const up = () => [0, 1, 0] as [number, number, number];
+  for (let r = 6; r < 38; r += 8) shop.put(ring, facing(sweep([[r, 0.006], [r + 4, 0.006]], 0, Math.PI * 2, 120), up), undefined, { pick: true });
+  shop.put(ring, facing(sweep([[0, 0.006], [1.6, 0.006]], 0, Math.PI * 2, 24), up), undefined, { pick: true });
+  // the key: a base line and one hooked spiral every 3.2 m round the ring, skipped behind the acropolis and at the gate
+  {
+    const R0 = 40.2, U = 3.2, W = 0.36;
+    const strokes: Array<[number, number, number, number]> = [[0, 0, 0, 2.4], [0, 2.4, 2.4, 2.4], [2.4, 2.4, 2.4, 0.8], [2.4, 0.8, 1.2, 0.8], [1.2, 0.8, 1.2, 1.6]];
+    const units = Math.floor((Math.PI * 2 * R0) / U);
+    const toWorld = (u: number, v: number): Pt => { const a = u / R0, r = R0 - v; return [Math.cos(a) * r, Math.sin(a) * r]; };
+    const geo: Geo = { p: [], i: [] };
+    const quad = (u0: number, v0: number, u1: number, v1: number) => {
+      // a strip from (u0, v0) to (u1, v1), W wide, as a flat quad in world space
+      const du = u1 - u0, dv = v1 - v0, l = Math.hypot(du, dv) || 1, nu = (-dv / l) * W / 2, nv = (du / l) * W / 2;
+      const ex = (du / l) * W / 2, ev = (dv / l) * W / 2;
+      const pts = [toWorld(u0 - ex + nu, v0 - ev + nv), toWorld(u1 + ex + nu, v1 + ev + nv), toWorld(u1 + ex - nu, v1 + ev - nv), toWorld(u0 - ex - nu, v0 - ev - nv)];
+      const b = geo.p.length / 3;
+      for (const [x, z] of pts) geo.p.push(x, 0.012, z);
+      geo.i.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    for (let k = 0; k < units; k++) {
+      const u = k * U, [cx, cz] = toWorld(u + U / 2, 1.2);
+      const ga = Math.atan2(cz, cx) - GATE_DEG * DEG;
+      if (cz > 20 || Math.abs(Math.atan2(Math.sin(ga), Math.cos(ga))) < 9 * DEG) continue;
+      quad(u, 0, u + U, 0);
+      for (const [a, b, c, d] of strokes) quad(u + a, b, u + c, d);
+    }
+    shop.put(key, facing(geo, up), undefined, { pick: true });
+  }
   const gap = 4.7 * DEG, g = GATE_DEG * DEG;
   const section: Pt[] = [[RIM_IN, -0.05], [RIM_IN, RIM_TOP - 0.45], [RIM_IN + 0.45, RIM_TOP], [EDGE - 0.45, RIM_TOP], [EDGE, RIM_TOP - 0.45], [EDGE, -0.2]];
   shop.put(p.gold, sweep(section, g + gap, g - gap + Math.PI * 2, 240));

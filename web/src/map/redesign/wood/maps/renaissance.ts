@@ -38,8 +38,9 @@ function modelPaints(shop: SetShop): Paints {
   const h = housePaints(shop);
   const water = shop.paint("resinWater", rgb(0.1, 0.72, 0.74), { rough: 0.06, glow: 0.12, alpha: 0.82 });
   water.mat.metallic = 0.05;
-  const field = shop.paint("pavingGrey", rgb(0.54, 0.57, 0.54), { glow: 0.05 });
-  const cell = shop.paint("pavingLight", rgb(0.6, 0.63, 0.59), { glow: 0.05 });
+  // a warm pale stone grey (Istrian stone), light enough that blue reads on it as well as red
+  const field = shop.paint("pavingGrey", rgb(0.72, 0.69, 0.63), { glow: 0.06 });
+  const cell = shop.paint("pavingLight", rgb(0.79, 0.77, 0.71), { glow: 0.06 });
   // the square's paint is matt (past the house gloss cap), so the floor shows its own grey and not the lamp's sheen
   field.mat.roughness = cell.mat.roughness = 0.95;
   return {
@@ -461,6 +462,20 @@ const design: MapDesign = {
       if ((i + j) % 2) continue;
       const x0 = PAVE.x0 + i * cw, z0 = PAVE.z0 + j * ch;
       shop.put(p.cell, cap([[x0, z0], [x0 + cw, z0], [x0 + cw, z0 + ch], [x0, z0 + ch]], 0.022), undefined, { pick: true });
+    }
+    // in every darker flagstone a lozenge of thin ivory strips, corner to corner of the cell's middle, as the palace front's lozenges
+    const lozenge = (cx: number, cz: number, rx: number, rz: number, w: number) => {
+      const pts: Pt[] = [[cx + rx, cz], [cx, cz + rz], [cx - rx, cz], [cx, cz - rz]];
+      for (let e = 0; e < 4; e++) {
+        const [ax, az] = pts[e], [bx, bz] = pts[(e + 1) % 4], l = Math.hypot(bx - ax, bz - az), nx2 = (-(bz - az) / l) * w, nz2 = ((bx - ax) / l) * w;
+        shop.put(p.inlay, cap([[ax + nx2, az + nz2], [ax - nx2, az - nz2], [bx - nx2, bz - nz2], [bx + nx2, bz + nz2]], 0.028), undefined, { pick: true });
+      }
+    };
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (!((i + j) % 2)) continue;
+      const cx = PAVE.x0 + (i + 0.5) * cw, cz = PAVE.z0 + (j + 0.5) * ch;
+      if (Math.hypot(cx, cz) < 6) continue;
+      lozenge(cx, cz, cw * 0.36, ch * 0.36, 0.06);
     }
     for (let k = 0; k <= nx; k++) { const x = PAVE.x0 + k * cw; strip(x - 0.13, PAVE.z0, x + 0.13, PAVE.z1); }
     for (let k = 0; k <= nz; k++) { const z = PAVE.z0 + k * ch; strip(PAVE.x0, z - 0.13, PAVE.x1, z + 0.13); }

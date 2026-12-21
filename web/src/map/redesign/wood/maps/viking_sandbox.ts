@@ -116,6 +116,34 @@ const design: MapDesign = {
       }
       shop.put(frost, cap([...inner, ...outer.reverse()], 0.03));
     }
+    // the rink's painted marks under the gloss: a centre ring with a rune-knot dot, a line across from gate side to the far side, and
+    // a figure-eight a skater cut on each half; pale and thin, so a fight on them still reads
+    {
+      const mark = shop.paint("rinkMark", rgb(0.38, 0.7, 0.8), { rough: 0.3, glow: 0.12 });
+      const ring = (cx: number, cz: number, r: number, w: number, n = 64): Geo => {
+        const inner: Pt[] = [], outer: Pt[] = [];
+        for (let j = 0; j <= n; j++) { const a = (j / n) * Math.PI * 2; inner.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); outer.push([cx + Math.cos(a) * (r + w), cz + Math.sin(a) * (r + w)]); }
+        const g: Geo = { p: [], i: [] };
+        for (let j = 0; j <= n; j++) g.p.push(inner[j][0], 0, inner[j][1], outer[j][0], 0, outer[j][1]);
+        for (let j = 0; j < n; j++) { const b = j * 2; g.i.push(b, b + 1, b + 3, b, b + 3, b + 2); }
+        return facing(g, () => [0, 1, 0]);
+      };
+      shop.put(mark, ring(0, 0, 7, 0.32), at(0, 0.032, 0));
+      shop.put(mark, ring(0, 0, 1.1, 0.5, 24), at(0, 0.032, 0));
+      for (const [x0, x1] of [[-30, -8.2], [8.2, 30]]) shop.put(mark, cap([[x0, -0.16], [x1, -0.16], [x1, 0.16], [x0, 0.16]], 0.032));
+      // figure-eights: two touching rings of frost each side
+      for (const s of [-1, 1]) for (const dz of [-4.2, 4.2]) shop.put(frost, ring(s * 18, dz, 4, 0.14, 48), at(0, 0.034, 0));
+      // little frozen fish caught in the pour near its rim, all swimming the same way round
+      const fish = shop.paint("frozenFish", rgb(0.34, 0.62, 0.74), { rough: 0.3, glow: 0.12 });
+      const body: Pt[] = Array.from({ length: 14 }, (_, j): Pt => { const a = (j / 14) * Math.PI * 2; return [Math.cos(a) * 1.1, Math.sin(a) * 0.42]; });
+      const tail: Pt[] = [[-0.95, 0], [-1.8, 0.5], [-1.6, 0], [-1.8, -0.5]];
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2 + 0.3, R = 25 + hash(k, 77) * 3;
+        const m = at(Math.cos(a) * R, 0.033, Math.sin(a) * R, -a - Math.PI / 2 + (hash(k, 78) - 0.5) * 0.6, 1 + hash(k, 79) * 0.3);
+        shop.put(fish, cap(body, 0), m);
+        shop.put(fish, cap(tail, 0), m);
+      }
+    }
 
     // ---- ice cubes
     const shell = roundCube(0.32);

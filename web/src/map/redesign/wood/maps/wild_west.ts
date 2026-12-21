@@ -9,14 +9,16 @@
 import { Matrix } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import type { Obstacle } from "../../../obstacles";
+import { facing } from "../../../../units/redesign/wood/shop";
 import {
   DEG, Profile, SetShop, WORKSHOP_DAY, at, backdrop, ballGeo, block, box, cap, cutout, hash, housePaints, paintBackdrop, plyWall, resin,
-  rgb, room, sheet, turn, workbench, type HousePaints, type Paint, type Pt, type RoomLook,
+  rgb, room, sheet, turn, workbench, type Geo, type HousePaints, type Paint, type Pt, type RoomLook,
 } from "../set";
 
 const BENCH_Y = -10;
 const FLOOR_R = 55.5;
-const LOOK: RoomLook = { ...WORKSHOP_DAY, lampPower: 1.45, fillPower: 0.45, haze: 8 };
+// late afternoon: a warm, low sun from the side
+const LOOK: RoomLook = { ...WORKSHOP_DAY, lamp: rgb(1.0, 0.86, 0.7), lampPower: 1.75, fillPower: 0.45, haze: 9, sun: { up: 28, turn: 40 } };
 
 interface Paints extends HousePaints {
   ground: Paint; rut: Paint; scrub: Paint; ink: Paint; white: Paint; target: Paint; rust: Paint; rustTop: Paint; rustBand: Paint;
@@ -29,7 +31,7 @@ function galleryPaints(shop: SetShop): Paints {
   return {
     ...h,
     // the desert floor: a pale bleached felt, cool enough that neither army's enamel sinks into it
-    ground: shop.paint("desertFelt", rgb(0.98, 0.88, 0.6), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.1 }),
+    ground: shop.paint("desertFelt", rgb(0.98, 0.87, 0.6), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.1 }),
     rut: shop.paint("rutFelt", rgb(0.86, 0.68, 0.44), { rough: 1, texture: h.felt, tile: 3, glow: 0.08 }),
     scrub: shop.paint("scrubFelt", rgb(0.6, 0.76, 0.38), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.07 }),
     ink: shop.paint("ink", rgb(0.1, 0.07, 0.05), { rough: 0.3, glow: 0 }),
@@ -304,6 +306,37 @@ const design: MapDesign = {
     // the street: wagon ruts and hoof-trodden patches along the middle, sage scrub felt round the edge
     for (const rz of [-2.6, -1.2, 1.2, 2.6]) {
       shop.put(p.rut, cap([[-44, rz - 0.22], [44, rz - 0.22], [44, rz + 0.22], [-44, rz + 0.22]], 0.015), undefined, { pick: true });
+    }
+    // the ground is matt, past the house gloss: under the strong desert lamp a glossy pale felt washed out to a glare round the armies
+    p.ground.mat.roughness = p.rut.mat.roughness = 0.9;
+    // hoofprints: a horse's trail down the street between the ruts and out round the town, little felt horseshoes in pairs
+    {
+      const shoe: Geo = { p: [], i: [] };
+      const n = 8;
+      for (let j = 0; j <= n; j++) {
+        const a = -0.2 * Math.PI + (j / n) * 1.4 * Math.PI;
+        shoe.p.push(Math.cos(a) * 0.34, 0, Math.sin(a) * 0.38, Math.cos(a) * 0.52, 0, Math.sin(a) * 0.56);
+      }
+      for (let j = 0; j < n; j++) { const b = j * 2; shoe.i.push(b, b + 1, b + 3, b, b + 3, b + 2); }
+      const up = facing(shoe, () => [0, 1, 0]);
+      for (let k = 0; k < 46; k++) {
+        const t = k / 45, x = -46 + t * 92, z = Math.sin(t * Math.PI * 3) * 4.2 - 0.4;
+        const dx = 92 / 45, dz = Math.cos(t * Math.PI * 3) * 4.2 * Math.PI * 3 / 45, yaw = Math.atan2(dx, dz) + Math.PI / 2;
+        const side = k % 2 ? 0.55 : -0.55, nx = (-dz / Math.hypot(dx, dz)) * side, nz = (dx / Math.hypot(dx, dz)) * side;
+        if (!onBoard(x, z, 4)) continue;
+        shop.put(p.rut, up, at(x + nx, 0.02, z + nz, yaw, 1.5));
+      }
+    }
+    // the gallery's own mark painted in the middle of the street, where the armies meet: a big faint bullseye in rut-brown rings
+    {
+      const ringGeo = (r: number, w: number, n = 72): Geo => {
+        const g: Geo = { p: [], i: [] };
+        for (let j = 0; j <= n; j++) { const a = (j / n) * Math.PI * 2; g.p.push(Math.cos(a) * r, 0, Math.sin(a) * r, Math.cos(a) * (r + w), 0, Math.sin(a) * (r + w)); }
+        for (let j = 0; j < n; j++) { const b = j * 2; g.i.push(b, b + 1, b + 3, b, b + 3, b + 2); }
+        return facing(g, () => [0, 1, 0]);
+      };
+      for (const r of [3.2, 6.6, 10]) shop.put(p.rut, ringGeo(r, 0.55), at(0, 0.018, 0));
+      shop.put(p.rut, ringGeo(0, 1.3, 24), at(0, 0.018, 0));
     }
     const scrub: Array<[number, number, number, number, number]> = [
       [-46, -10, 5, 7, 0.2], [47, 2, 4, 6, -0.1], [-20, 46, 6, 3, 0.1], [22, 44, 5, 3, -0.2], [-48, 30, 3, 4, 0.3], [12, -50, 6, 3, 0],

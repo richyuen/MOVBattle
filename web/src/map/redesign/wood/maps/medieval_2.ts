@@ -68,8 +68,9 @@ function chessPaints(shop: SetShop): Paints {
   const h = housePaints(shop);
   return {
     ...h,
-    grass: shop.paint("meadowGrass", rgb(0.34, 0.66, 0.2), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.07 }),
-    patch: shop.paint("meadowPatch", rgb(0.44, 0.72, 0.24), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.07 }),
+    // the meadow, matt so the lamp lays no glare over it; the patch is its mown chequer, a shade lighter
+    grass: shop.paint("meadowGrass", rgb(0.34, 0.66, 0.2), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.08 }),
+    patch: shop.paint("meadowPatch", rgb(0.44, 0.72, 0.24), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.08 }),
     path: shop.paint("pathFelt", rgb(0.93, 0.83, 0.62), { rough: 1, texture: h.felt, tile: 3, glow: 0.08 }),
     shore: shop.paint("shoreFelt", rgb(0.95, 0.88, 0.66), { rough: 1, texture: h.felt, tile: 3, glow: 0.08 }),
     deep: shop.paint("pondDeep", rgb(0.04, 0.42, 0.5), { rough: 0.8, glow: 0.06 }),
@@ -435,15 +436,18 @@ const design: MapDesign = {
     shop.put(p.ply, plyWall(rim, 0, CHESS_Y, { ply: 1.1 }));
     shop.put(p.walnut, plyWall(outlineAt(0.1), 0.08, -0.3, { ply: 99 }));
 
-    // ---- lighter felt patches round the edge of the lawn, the middle left even
-    const patches: Array<[number, number, number, number, number]> = [
-      [-40, -14, 5, 8, 0.2], [42, 4, 4.5, 7, -0.1], [-30, 14, 6, 3.5, 0.3], [30, 32, 6, 4, 0.2], [-36, 34, 5, 3.5, -0.2], [44, -36, 4, 3, 0.4],
-      [-46, 18, 3, 5, 0], [10, 42, 6, 3, 0],
-    ];
-    patches.forEach(([cx, cz, rx, rz, yaw], k) => {
-      const o = ellipse(0, 0, rx, rz, 20, 0.07, k).map(([x, z]): Pt => [cx + x * Math.cos(yaw) - z * Math.sin(yaw), cz + x * Math.sin(yaw) + z * Math.cos(yaw)]);
-      shop.put(p.patch, cap(o, 0.012), undefined, { pick: true });
-    });
+    // ---- the lawn mown in a chequer of 6 m squares, every other one a hair lighter: the board under the board, faint enough to fight on
+    p.grass.mat.roughness = p.patch.mat.roughness = 0.9;
+    if (flat) {
+      const S = 6, shoreOf = (x: number, z: number) => ((x - POND.x) / (POND.rx + 4)) ** 2 + ((z - POND.z) / (POND.rz + 4)) ** 2 < 1;
+      for (let i = -10; i < 10; i++) for (let j = -9; j < 9; j++) {
+        if ((i + j) & 1) continue;
+        const x0 = i * S, z0 = j * S, x1 = x0 + S, z1 = z0 + S;
+        const corners: Pt[] = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        if (corners.some(([x, z]) => !onBoard(x, z, 1.2) || shoreOf(x, z))) continue;
+        shop.put(p.patch, cap(corners, 0.008), undefined, { pick: true });
+      }
+    }
 
     // ---- the dirt paths: pale sand felt, straight runs with round joints
     PATHS.forEach((line, n) => {

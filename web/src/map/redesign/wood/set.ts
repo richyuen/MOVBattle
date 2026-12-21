@@ -520,6 +520,11 @@ export interface RoomLook {
   fillPower: number;
   /** how far the haze is pushed back (1 = the game's own aerial perspective) */
   haze: number;
+  /**
+   * Where the lamp stands, if not where the game's sun does (42 degrees up, across the field from the battle lens): .up degrees above the
+   * table and .turn degrees round from the game's own bearing. A low lamp throws long shadows (an evening, a moon); the light's colour is .lamp.
+   */
+  sun?: { up: number; turn: number };
 }
 
 /** How strongly the room shows in the lacquer (studioCube) */
@@ -615,9 +620,19 @@ export function room(shop: SetShop, look: RoomLook): () => void {
   const hemi = scene.getLightByName("hemi") as import("@babylonjs/core").HemisphericLight | null;
   const dir = scene.getLightByName("dir") as import("@babylonjs/core").DirectionalLight | null;
   const h = hemi ? { i: hemi.intensity, d: hemi.diffuse.clone(), g: hemi.groundColor.clone() } : null;
-  const d = dir ? { i: dir.intensity, d: dir.diffuse.clone() } : null;
+  const d = dir ? { i: dir.intensity, d: dir.diffuse.clone(), dir: dir.direction.clone(), pos: dir.position.clone() } : null;
   if (hemi) { hemi.intensity = look.fillPower; hemi.diffuse = look.fill.clone(); hemi.groundColor = look.fillGround.clone(); }
-  if (dir) { dir.intensity = look.lampPower; dir.diffuse = look.lamp.clone(); }
+  if (dir) {
+    dir.intensity = look.lampPower;
+    dir.diffuse = look.lamp.clone();
+    if (look.sun) {
+      // the game's bearing, turned; the height set; the shadow camera stood off along it as main.ts stands it
+      // the bearing from the game's own sun (main.ts), not from the light as found: a set built while another's lamp still stood would turn it twice
+      const base = Math.atan2(-0.53, -0.52) + (look.sun.turn * Math.PI) / 180, up = (look.sun.up * Math.PI) / 180;
+      dir.direction.set(Math.cos(base) * Math.cos(up), -Math.sin(up), Math.sin(base) * Math.cos(up));
+      dir.position = dir.direction.scale(-100);
+    }
+  }
   const priorEnv = scene.environmentTexture, priorShine = scene.environmentIntensity;
   const env = polishOn("reflections") ? studioCube(scene, look) : null;
   if (env) { scene.environmentTexture = env; scene.environmentIntensity = ROOM_SHINE; }
@@ -632,7 +647,7 @@ export function room(shop: SetShop, look: RoomLook): () => void {
     scene.clearColor.copyFrom(clear);
     scene.fogColor = fog;
     if (hemi && h) { hemi.intensity = h.i; hemi.diffuse = h.d; hemi.groundColor = h.g; }
-    if (dir && d) { dir.intensity = d.i; dir.diffuse = d.d; }
+    if (dir && d) { dir.intensity = d.i; dir.diffuse = d.d; dir.direction.copyFrom(d.dir); dir.position = d.pos; }
   };
 }
 
