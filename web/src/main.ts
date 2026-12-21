@@ -544,7 +544,7 @@ if (mirrorRole !== "worker") document.body.appendChild(hudBadge);
 type ManualView = "first" | "third";
 const MANUAL_VIEW_KEY = "movbattle.manualView";
 let manualView: ManualView = (() => { try { return localStorage.getItem(MANUAL_VIEW_KEY) === "third" ? "third" : "first"; } catch { return "first"; } })();
-const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, used: false, sent: "", hits: 0, lastHit: null as object | null, flashUntil: 0 };
+const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, queued: 0, phase: 0, used: false, sent: "", hits: 0, lastHit: null as object | null, flashUntil: 0 };
 // The held unit's panel at the foot of the screen (his name, his health, the blows he has landed) and a mark at the screen's centre that
 // flashes as each of his blows lands (SimulationSystem.hitLog entries marked `mine`)
 const manualHud = document.createElement("div");
@@ -557,6 +557,8 @@ if (mirrorRole !== "worker") { document.body.appendChild(manualHud); document.bo
 const MANUAL_LOOK = 0.0025, MANUAL_TURN = 2.4;
 /** The first-person lens, radians up and down: at the battle lens a man at striking distance filled the frame */
 const MANUAL_EYE_FOV = 1.15;
+/** How long a click waits for the held man to be ready to swing, ms */
+const MANUAL_CLICK_WAIT_MS = 1500;
 
 function setManualView(view: ManualView): void {
   manualView = view;
@@ -579,7 +581,7 @@ function setBattlePaused(paused: boolean): void {
   if (paused === battlePaused) return;
   battlePaused = paused;
   if (mirrored && handed) battleWorker?.postMessage({ type: "pause", id: handed.id, paused });
-  if (paused) manual.attack = false;
+  if (paused) { manual.attack = false; manual.queued = 0; }
   syncHud();
 }
 
@@ -617,6 +619,7 @@ function takeUnit(unit: RuntimeUnit): void {
   manual.yaw = unit.body.root.rotation.y;
   manual.pitch = 0;
   manual.attack = false;
+  manual.queued = 0;
   manual.used = true;
   manual.sent = "";
   manual.hits = 0;
@@ -631,6 +634,7 @@ function letGoUnit(): void {
   if (!manual.unit) return;
   manual.unit = null;
   manual.attack = false;
+  manual.queued = 0;
   simulation.manual = null;
   if (mirrored && handed) battleWorker?.postMessage({ type: "manual", id: handed.id, control: null });
   manual.sent = "";
@@ -658,7 +662,16 @@ function steerManual(dt: number): void {
   let moveX = fx * fwd + fz * side, moveZ = fz * fwd - fx * side;
   const l = Math.hypot(moveX, moveZ);
   if (l > 1) { moveX /= l; moveZ /= l; }
-  const control = { moveX, moveZ, yaw: manual.yaw, attack: manual.attack && !battlePaused };
+  // a queued click holds the button down until his swing has started and finished
+  const now = performance.now();
+  if (manual.queued) {
+    const striking = u.isStriking;
+    if (manual.phase === 0 && !striking) manual.phase = 1;
+    else if (manual.phase === 1 && striking) manual.phase = 2;
+    else if (manual.phase === 2 && !striking) manual.queued = 0;
+    if (manual.queued && manual.phase < 2 && now > manual.queued) manual.queued = 0;
+  }
+  const control = { moveX, moveZ, yaw: manual.yaw, attack: (manual.attack || manual.queued > 0) && !battlePaused };
   if (mirrored) {
     const index = unitMirror?.indexOf(u) ?? -1;
     const key = `${index}|${moveX.toFixed(2)}|${moveZ.toFixed(2)}|${manual.yaw.toFixed(3)}|${control.attack}`;
@@ -691,8 +704,10 @@ function updateManualHud(): void {
   const fill = manualHud.querySelector(".mh-fill") as HTMLElement;
   fill.style.width = `${(frac * 100).toFixed(1)}%`;
   fill.style.background = frac > 0.5 ? "#6cc04a" : frac > 0.25 ? "#e0b23a" : "#d9493a";
+  // while he is down he cannot strike: say so, or a click seems to do nothing
+  const down = u.isDowned || u.isToppled ? "  \u00B7  Knocked down" : "";
   (manualHud.querySelector(".mh-hits") as HTMLElement).textContent =
-    `${Math.ceil(u.currentHealth)} / ${Math.round(u.maxHealth)}  \u00B7  ${manual.hits} hit${manual.hits === 1 ? "" : "s"} landed`;
+    `${Math.ceil(u.currentHealth)} / ${Math.round(u.maxHealth)}  \u00B7  ${manual.hits} hit${manual.hits === 1 ? "" : "s"} landed${down}`;
 }
 
 /** After the steps, before the frame is drawn: the camera at the held unit's eyes, or behind him */
@@ -727,8 +742,14 @@ if (mirrorRole !== "worker") {
   document.getElementById("btnSettings")?.addEventListener("click", () => settingsPanel?.classList.toggle("visible"));
   document.getElementById("btnSettingsClose")?.addEventListener("click", () => settingsPanel?.classList.remove("visible"));
   document.getElementById("btnPauseBattle")?.addEventListener("click", () => setBattlePaused(!battlePaused));
+  // Chrome's first move after the pointer locks can carry the jump from where the cursor stood (hundreds of pixels): it and any move that
+  // large are dropped, so taking a unit does not throw his aim at the sky
+  let freshLock = false;
+  document.addEventListener("pointerlockchange", () => { freshLock = document.pointerLockElement === canvas; });
   document.addEventListener("mousemove", (e) => {
     if (!manual.unit || document.pointerLockElement !== canvas || battlePaused) return;
+    if (freshLock) { freshLock = false; return; }
+    if (Math.abs(e.movementX) > 150 || Math.abs(e.movementY) > 150) return;
     manual.yaw += e.movementX * MANUAL_LOOK;
     manual.pitch = Math.min(1.0, Math.max(-1.2, manual.pitch - e.movementY * MANUAL_LOOK));
   });
@@ -4588,6 +4609,10 @@ scene.onPointerObservable.add((pointerInfo) => {
     if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
       if (manual.unit) {
         manual.attack = true;
+        // a click is one blow even if the button is up again before the battle's next step, or the man is still between swings: it waits
+        // until his swing starts (or gives up after a while)
+        manual.queued = performance.now() + MANUAL_CLICK_WAIT_MS;
+        manual.phase = manual.unit.isStriking ? 0 : 1; // a swing already under way is not this click's
         if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
       } else {
         const unit = unitUnderPointer(scene.pointerX, scene.pointerY);
@@ -4937,6 +4962,17 @@ const gameApi = {
   },
   setBattlePaused: (paused: boolean) => setBattlePaused(paused),
   /** Harness: the hold as the battle on this page sees it */
+  /** Harness: where the root unit at this index of placedUnits stands on the page (CSS pixels, his chest), for a script's real click on him */
+  unitScreenPoint: (index: number) => {
+    const u = placedUnits.filter((p) => !p.linkedParent)[index];
+    if (!u) return null;
+    const h = Math.max(0.8, u.body.metrics.overallHeight);
+    const at = new Vector3(u.position.x, groundHeightAt(u.position.x, u.position.z) + u.position.y + h * 0.6, u.position.z);
+    const w = engine.getRenderWidth(), hh = engine.getRenderHeight();
+    const p = Vector3.Project(at, Matrix.Identity(), scene.getTransformMatrix(), camCtrl.camera.viewport.toGlobal(w, hh));
+    const rect = canvas.getBoundingClientRect();
+    return { x: rect.left + (p.x / w) * rect.width, y: rect.top + (p.y / hh) * rect.height };
+  },
   manualState: () => {
     const m = simulation.manual;
     return { gallery: !!galleryCaptureSession, director: director.active, role: mirrorRole, page: manual.unit ? manual.unit.definition.id : null, sim: m ? { id: m.unit.definition.id, team: m.unit.team, moveX: m.moveX, moveZ: m.moveZ, yaw: m.yaw, attack: m.attack } : null, paused: battlePaused, mirrored };

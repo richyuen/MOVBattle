@@ -8183,7 +8183,8 @@ export class SimulationSystem {
     let moveX = m.moveX, moveZ = m.moveZ;
     if (unit.swingsAtMan) {
       for (const man of this._units) {
-        if (man.isDead || man.team === unit.team || !man.isTargetable) continue;
+        // a man down is walked up to: he is struck from a stoop, nearer than a standing man
+        if (man.isDead || man.team === unit.team || !man.isTargetable || man.isDowned || man.isToppled) continue;
         const dx = man.position.x - unit.position.x, dz = man.position.z - unit.position.z, d = Math.hypot(dx, dz);
         // (half a metre early: a man at a run carries on a step after he is told to stop)
         if (d < 1e-3 || d > unit.collisionBodyRadius + man.collisionBodyRadius + this.meleePressGap + STRIKE_STAND + 0.5) continue;
