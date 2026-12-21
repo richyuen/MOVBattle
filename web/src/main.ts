@@ -4994,6 +4994,8 @@ const gameApi = {
     const rect = canvas.getBoundingClientRect();
     return { x: rect.left + (p.x / w) * rect.width, y: rect.top + (p.y / hh) * rect.height };
   },
+  /** Harness: missiles spawned on this page so far (a battle fought here, not in the worker) */
+  shotsFired: () => projectileSystem.spawnCount,
   manualState: () => {
     const m = simulation.manual;
     return { gallery: !!galleryCaptureSession, director: director.active, role: mirrorRole, page: manual.unit ? manual.unit.definition.id : null, sim: m ? { id: m.unit.definition.id, team: m.unit.team, moveX: m.moveX, moveZ: m.moveZ, yaw: m.yaw, attack: m.attack } : null, paused: battlePaused, mirrored };

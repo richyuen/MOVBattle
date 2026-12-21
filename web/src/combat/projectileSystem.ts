@@ -529,6 +529,9 @@ export class ProjectileSystem {
     delay = 0,
     options: ProjectileSpawnOptions = {},
   ): void {
+    // a shot fired by hand at no one (SimulationSystem._airShot) comes down on the point ahead of the shooter, not on its nominal man
+    const aimed = options.at ? null : this.aimOverride?.(target, attackerTeam, origin) ?? null;
+    if (aimed) options = { ...options, at: aimed };
     const targetPos = (options.at ?? target.position).clone();
     const launchOrigin = originOffset ? origin.add(originOffset) : origin;
     this.onLaunch?.(shape, launchOrigin);
@@ -719,6 +722,8 @@ export class ProjectileSystem {
    */
   /** Set by the simulation: records a mechanic a missile set off (a balloon arrow's float) in its ability log, under the shooter's unit id. */
   abilityHook: ((unitId: string, kind: string, at: Vector3, part?: PartTag) => void) | null = null;
+  /** Set by the battle while a held unit's shot at no one is in the air: the ground point a missile of his comes down on, or null */
+  aimOverride: ((target: RuntimeUnit, team: number, origin: Vector3) => Vector3 | null) | null = null;
   /** Part hits (?physics=hits, physics/hits.ts): set by main.ts; does nothing while not enabled */
   partHits: PartHits | null = null;
   /** [S] 535 a Necromancer skull struck this man (SimulationSystem._necroCurse) */

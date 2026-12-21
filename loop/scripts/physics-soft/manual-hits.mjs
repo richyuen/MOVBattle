@@ -4,14 +4,16 @@
 //   node manual-hits.mjs [unit id] [--clicks]     URL=... a running build, else SNAP=1 builds one (server.mjs)
 //   --clicks: in a visible Chrome window, the unit is taken with a real click on him, walked with the real W key, and strikes with single
 //   clicks (pressed and let go at once), each of which must be one blow even when let go between two of the battle's steps
-//   --air (with --clicks): his man is far off and he stands still; each click must still swing (at the air), and nothing lands
+//   --air (with --clicks): his man is far off behind him and he stands still; each click must still swing (at the air), and nothing lands
+//   --shoots (with --air): a man who shoots must fire at the ground ahead all the same (counted on the page, where the battle is fought)
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { gameServer } from "./server.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const args = process.argv.slice(2);
-const air = args.includes("--air");
+const shoots = args.includes("--shoots");
+const air = args.includes("--air") || shoots;
 const clicks = args.includes("--clicks") || air;
 const unitId = args.find((a) => !a.startsWith("--")) ?? "tribal.clubber";
 const { url, close } = await gameServer();
@@ -39,7 +41,7 @@ for (const where of ["worker", "page"]) {
   if (clicks) {
     // (with his man far off he is taken by the harness: the low follow shot of a battle across the field has him off the screen; the take
     // by a real click on him is the --clicks run's)
-    if (air) await page.evaluate(() => window.game.manualHold(0, { yaw: 0 }));
+    if (air) await page.evaluate(() => window.game.manualHold(0, { yaw: Math.PI })); // his back to his man
     else {
       const at = await page.evaluate(() => window.game.unitScreenPoint(0));
       await page.mouse.click(at.x, at.y);
@@ -51,6 +53,7 @@ for (const where of ["worker", "page"]) {
   } else held = await page.evaluate(() => window.game.manualHold(0, { keys: ["KeyW"], yaw: 0, attack: true }));
   must(!!held, `Space started it and the ${held?.id} is held${clicks && !air ? " (by a click on him)" : ""}`);
   let clicked = 0;
+  const shots0 = await page.evaluate(() => window.game.shotsFired());
   let last = "", flashes = 0, mine = 0, swinging = 0;
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(150);
@@ -66,6 +69,9 @@ for (const where of ["worker", "page"]) {
   if (clicks && !air) await page.keyboard.up("KeyW");
   const hits = +(last.match(/(\d+) hits? landed/)?.[1] ?? 0);
   if (clicks) console.log(`     ${clicked} single clicks`);
+  const shots = (await page.evaluate(() => window.game.shotsFired())) - shots0;
+  if (air) console.log(`     ${shots} missiles fired${where === "worker" ? " on the page (the worker's are not counted)" : ""}`);
+  if (shoots && where === "page") must(shots >= 2, `he fires at the ground ahead: ${shots} missiles`);
   if (air) {
     must(swinging >= 4, `he swings at the air (striking in ${swinging} of 40 samples)`);
     must(hits === 0 && mine === 0 && flashes === 0, `nothing lands: ${hits} counted, ${mine} in the log, the mark flashed ${flashes} times`);

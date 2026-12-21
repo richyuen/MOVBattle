@@ -1526,6 +1526,7 @@ export class SimulationSystem {
     }
     this._isRunning = false;
     this.manual = null;
+    this._airShot = null;
     this._clearSnakes();
     // a summoned Paladin hammer is a free node: it goes with the battle, or a reset leaves it hanging in the next scene
     for (const h of this._hammers) h.hinge.dispose(false, true);
@@ -8174,6 +8175,19 @@ export class SimulationSystem {
    */
   manual: ManualControl | null = null;
 
+  /** The held unit's shot at no one: whom it was nominally made at, the ground point its missiles come down on, and until when */
+  private _airShot: { unit: RuntimeUnit; target: RuntimeUnit; at: Vector3; until: number } | null = null;
+
+  /** ProjectileSystem.aimOverride: a missile of the held unit's shot at no one (his side, its nominal man, launched from beside him) */
+  private _airAim(target: RuntimeUnit, team: number, origin: Vector3): Vector3 | null {
+    const a = this._airShot;
+    if (!a || a.target !== target || a.unit.team !== team) return null;
+    if (RuntimeUnit.timeNowSeconds() > a.until || a.unit.isDead) { this._airShot = null; return null; }
+    const dx = origin.x - a.unit.position.x, dz = origin.z - a.unit.position.z;
+    if (Math.hypot(dx, dz) > a.unit.collisionBodyRadius + 4) return null;
+    return a.at.clone();
+  }
+
   private _steerManual(unit: RuntimeUnit, m: ManualControl, now: number): void {
     const attackProfile = getAttackProfile(unit.definition.attackProfileId);
     this._clearPathState(unit);
@@ -8222,7 +8236,36 @@ export class SimulationSystem {
     }
     // no one in reach in front of him: he swings at the air all the same (the swing's animation runs from its cooldown, and no blow or
     // missile is queued, so it is a miss), so the button always answers
-    if (!best) { unit.setAttackCooldown(now, attackProfile.cooldown * (unit.definition.cooldownMultiplier ?? 1)); return; }
+    if (!best) {
+      // a man who shoots fires all the same, at the ground ahead of him at his range: the attack is made at the nearest foe anywhere, and every
+      // missile of it, launched now or later in the shot, is turned to that point (ProjectileSystem.aimOverride); it strikes whoever it
+      // meets on the way, or its blast whoever is where it comes down
+      const shoots = attackProfile.type === AttackType.Ranged || attackProfile.type === AttackType.Siege;
+      let nominal: RuntimeUnit | null = null, nd = Infinity;
+      if (shoots && this.projectileSystem) {
+        for (const man of this._units) {
+          if (man.isDead || man.team === unit.team || !man.isTargetable || man.isAnchoredActor) continue;
+          const d = Vector3.DistanceSquared(man.position, unit.position);
+          if (d < nd) { nd = d; nominal = man; }
+        }
+      }
+      if (!nominal) {
+        unit.setAttackCooldown(now, attackProfile.cooldown * (unit.definition.cooldownMultiplier ?? 1));
+        // the Tank has no arm to swing: its barrel bash is the turret swung round (TANK_BASH), here at the air
+        if (getBehaviorPreset(unit) === "iconic_legacy_tank") {
+          const turret = unit.body.root.getDescendants(false, (n) => n.name === "mbtTurret")[0] as TransformNode | undefined;
+          if (turret) this._tankSwings.set(turret, { at: now, side: 1 });
+        }
+        return;
+      }
+      const range = Math.max(4, unit.definition.engageRange);
+      const at = new Vector3(unit.position.x + fx * range, 0, unit.position.z + fz * range);
+      this._airShot = { unit, target: nominal, at, until: now + attackProfile.cooldown * (unit.definition.cooldownMultiplier ?? 1) + 2 };
+      this.projectileSystem!.aimOverride ??= (target, team, origin) => this._airAim(target, team, origin);
+      this._tryAttack(unit, nominal, attackProfile, now);
+      unit.holdHeading(m.yaw);
+      return;
+    }
     if (support) { this._handleSupportAction(unit, best, attackProfile, now); unit.holdHeading(m.yaw); return; }
     unit.faceTarget(best.position);
     this._tryAttack(unit, best, attackProfile, now);
