@@ -2416,6 +2416,7 @@ function steerReplay(dt: number): void {
   if (rate !== replayRate && handed) { replayRate = rate; battleWorker?.postMessage({ type: "rate", id: handed.id, rate }); }
   replayBadge.textContent = director.racing(t) ? "REPLAY  \u25B6\u25B6" : rate < 1 ? "REPLAY  SLOW" : "REPLAY";
   director.update(t, dt, computeBattleFocus());
+  camCtrl.markOwn();
 }
 
 function endReplay(): void {

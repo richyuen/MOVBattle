@@ -1,5 +1,5 @@
 import {
-  Scene, MeshBuilder, Vector3, StandardMaterial, Color3, Mesh, TransformNode, VertexData, Quaternion, MaterialPluginBase, RegisterClass, type Material, type UniformBuffer, type ShadowGenerator,
+  Scene, MeshBuilder, Vector3, StandardMaterial, Color3, Mesh, TransformNode, VertexData, Quaternion, MaterialPluginBase, RegisterClass, type AbstractMesh, type Material, type UniformBuffer, type ShadowGenerator,
 } from "@babylonjs/core";
 import type { PlacementZone } from "./placementValidator";
 import type { Obstacle } from "./obstacles";
@@ -7,7 +7,7 @@ import type { HazardKind, HazardRegion } from "./hazards";
 import { TABS_MAPS, type TabsMapId } from "./tabsMaps";
 import { markStatic, type HeightField } from "./terrain";
 import { TABS_MAP_BUILDERS } from "./tabs";
-import { dressMap, mapUnseen } from "./redesign/kit";
+import { dressMap, GUIDES, mapUnseen } from "./redesign/kit";
 
 const MAP_WIDTH = 160;  // full X extent (placement/navigation bounds)
 const MAP_DEPTH = 120;  // full Z extent (placement/navigation bounds)
@@ -1125,12 +1125,19 @@ export class TribalSandboxMapBuilder {
 }
 
 /**
+ * Guides that a map's own builder put away as it built: strips cut for the bare island, which on that map run past its rim, over its water and through its
+ * houses. They stay away: switched on with the rest, they lay on fourteen maps after every battle, though not when the map was first opened.
+ */
+const putAway = new WeakSet<AbstractMesh>();
+
+/**
  * Show or hide the placement-only guides: the centre divider and every team tint (the sandbox halves and a campaign's zone fills and borders). Once the battle
- * starts the field is the biome's own ground (tabs_screenshot_09: a spooky fight on navy ground, no team colour on it); placement brings the tints back.
+ * starts the field is the biome's own ground (tabs_screenshot_09: a spooky fight on navy ground, no team colour on it); placement brings the tints back,
+ * where the map has them.
  */
 export function setPlacementGuidesVisible(scene: Scene, visible: boolean): void {
   for (const mesh of scene.meshes) {
-    if (mesh.name === "border" || mesh.name.startsWith("zone_overlay_") || mesh.name.startsWith("campaign_zone_")) mesh.setEnabled(visible);
+    if (GUIDES.test(mesh.name) && !putAway.has(mesh)) mesh.setEnabled(visible);
   }
 }
 
@@ -1258,6 +1265,7 @@ function trackMapBuild(scene: Scene, id: BattleMapId, displayName: string, build
   const priorNodes = new Set(scene.transformNodes);
   const result = build();
   const createdMeshes = scene.meshes.filter((mesh) => !priorMeshes.has(mesh));
+  for (const mesh of createdMeshes) if (GUIDES.test(mesh.name) && !mesh.isEnabled(false)) putAway.add(mesh);
   // The map's own geometry is drawn where it was built: never lifted onto the height field
   markStatic(createdMeshes);
   markStatic(scene.transformNodes.filter((node) => !priorNodes.has(node)));

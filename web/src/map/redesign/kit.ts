@@ -67,8 +67,8 @@ export function sceneryStats() {
   return lastStats;
 }
 
-// The placement guides stay: setPlacementGuidesVisible() switches them by name during placement.
-const GUIDES = /^(border$|zone_overlay_|campaign_zone_)/;
+/** The placement guides, by name: they stay when a map is dressed, and setPlacementGuidesVisible() (mapBuilder.ts) shows them in placement */
+export const GUIDES = /^(border$|zone_overlay_|campaign_zone_)/;
 
 let unseen = false;
 /**

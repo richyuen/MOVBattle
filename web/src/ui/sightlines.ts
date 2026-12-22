@@ -18,6 +18,8 @@ const clamp = (i: number, n: number): number => (i < 0 ? 0 : i >= n ? n - 1 : i)
 
 export class Sightlines {
   private _cells: Uint8Array | null = null;
+  /** The ground's height over each column of cells, m; null where it is level */
+  private _ground: Float32Array | null = null;
   private _building: Generator<void, Uint8Array> | null = null;
   /** How long the last build took, ms, and how many triangles it read */
   lastBuild = { ms: 0, triangles: 0 };
@@ -56,7 +58,7 @@ export class Sightlines {
     for (let k = 0; k < NZ; k++) for (let i = 0; i < NX; i++) ground[k * NX + i] = groundHeightAt((i + 0.5) * cell - halfX, (k + 0.5) * cell - halfZ);
     const under = (x: number, z: number): number => ground[clamp(Math.floor((z + halfZ) / cell), NZ) * NX + clamp(Math.floor((x + halfX) / cell), NX)];
     yield;
-    const rolls = groundRolls(), lies = (x: number, y: number, z: number): boolean => y <= under(x, z) + 0.35;
+    const uneven = ground.some((h) => h !== ground[0]), rolls = groundRolls();
     let read = 0, laid = 0;
     const lay = (x: number, y: number, z: number, a: number): void => {
       laid++;
@@ -70,8 +72,14 @@ export class Sightlines {
       // the ground itself, what lies flat on it and what is under it stand in no one's way
       if (top - foot < 0.3 && top <= under((ax + bx + cx) / 3, (az + bz + cz) / 3) + 0.35) return;
       if (ay < under(ax, az) - 0.2 && by < under(bx, bz) - 0.2 && cy < under(cx, cz) - 0.2) return;
-      // nor, where the ground rolls, does the side of a hill: taken for walls, the slopes kept the lens up off a tenth of the field
-      if (rolls && lies(ax, ay, az) && lies(bx, by, bz) && lies(cx, cy, cz)) return;
+      // nor does the side of a hill: taken for a wall, it kept the lens up off four tenths of the field on Hill. It is known by following the ground, as a
+      // ledge's face does not (that is in the way, and without it one could see through half of them); where the ground rolls there are no ledges, only the
+      // sides of the boards it is made of
+      if (uneven && ay < under(ax, az) + 1 && by < under(bx, bz) + 1 && cy < under(cx, cz) + 1) {
+        const a = ay - groundHeightAt(ax, az), b = by - groundHeightAt(bx, bz), c = cy - groundHeightAt(cx, cz), mid = (ay + by + cy) / 3 - groundHeightAt((ax + bx + cx) / 3, (az + bz + cz) / 3);
+        const most = Math.max(a, b, c, mid);
+        if (most < 0.35 && (rolls || most - Math.min(a, b, c, mid) < 0.3)) return;
+      }
       read++;
       const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
       const a = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
@@ -116,12 +124,13 @@ export class Sightlines {
       if (k % 32 === 31) yield;
     }
     this.lastBuild.triangles = read;
+    this._ground = uneven ? ground : null;
     return cells;
   }
 
   /** How much of the sight from one place gets to another, 1 with nothing between to 0 shut out; the last `short` metres are not asked about */
   clear(ax: number, ay: number, az: number, bx: number, by: number, bz: number, short = 0): number {
-    const cells = this._ready(), { cell } = AIR;
+    const cells = this._ready(), ground = this._ground, { cell } = AIR;
     let dx = bx - ax, dy = by - ay, dz = bz - az;
     const long = Math.hypot(dx, dy, dz);
     if (long < 0.01) return 1;
@@ -131,12 +140,14 @@ export class Sightlines {
     const si = dx > 0 ? 1 : -1, sj = dy > 0 ? 1 : -1, sk = dz > 0 ? 1 : -1;
     const ex = dx ? Math.abs(1 / dx) : Infinity, ey = dy ? Math.abs(1 / dy) : Infinity, ez = dz ? Math.abs(1 / dz) : Infinity;
     let tx = dx ? (dx > 0 ? i + 1 - x : x - i) * ex : Infinity, ty = dy ? (dy > 0 ? j + 1 - y : y - j) * ey : Infinity, tz = dz ? (dz > 0 ? k + 1 - z : z - k) * ez : Infinity;
-    let through = 1;
+    let through = 1, at = 0;
     for (;;) {
-      if (tx <= ty && tx <= tz) { if (tx >= end) return through; i += si; tx += ex; }
-      else if (ty <= tz) { if (ty >= end) return through; j += sj; ty += ey; }
-      else { if (tz >= end) return through; k += sk; tz += ez; }
+      if (tx <= ty && tx <= tz) { if (tx >= end) return through; i += si; at = tx; tx += ex; }
+      else if (ty <= tz) { if (ty >= end) return through; j += sj; at = ty; ty += ey; }
+      else { if (tz >= end) return through; k += sk; at = tz; tz += ez; }
       if (i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ) continue;
+      // over the crest of a hill by its own height: the last half metre of it fills no cell
+      if (ground && (y + dy * at) * cell + AIR.low < ground[k * NX + i] - 0.05) return 0;
       const o = cells[(k * NX + i) * NY + j];
       if (o === 0) continue;
       through *= 1 - o / 255;

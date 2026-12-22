@@ -148,6 +148,20 @@ export class CameraController {
 
   /** Where the aim point may go: given a ground spot, the nearest allowed one. Null leaves it free. */
   private _groundBounds: ((x: number, z: number) => [number, number]) | null = null;
+  /**
+   * The bounds are for the player's hand. Where the game itself last put the aim point (the shake left out), and how far past them that was: on most maps men
+   * may stand past them, and a fight out there, its winners, a replay's moment and a man held by hand were all seen from the bounds instead. The battle's view
+   * was told so and took it for the player's move: it let go within two seconds. A hand that takes the camera from out there may go as far out, and no farther.
+   */
+  private readonly _own = { x: NaN, z: NaN };
+  private _past = 0;
+
+  /** The camera is where the game wants it: whatever of ours moves the aim point says so (see _own) */
+  markOwn(): void {
+    const t = this.camera.target, s = this._shakeOffset;
+    this._own.x = t.x - s.x;
+    this._own.z = t.z - s.z;
+  }
 
   setGroundBounds(bounds: ((x: number, z: number) => [number, number]) | null): void {
     this._groundBounds = bounds;
@@ -157,11 +171,12 @@ export class CameraController {
   /** Holds the aim point to the ground allowed; true if it had left it */
   private _clampTarget(): boolean {
     if (!this._groundBounds || this._byTouch) return false;
-    const t = this.camera.target;
-    const [x, z] = this._groundBounds(t.x, t.z);
-    if (x === t.x && z === t.z) return false;
-    t.x = x;
-    t.z = z;
+    const t = this.camera.target, s = this._shakeOffset, ax = t.x - s.x, az = t.z - s.z;
+    const [x, z] = this._groundBounds(ax, az), past = Math.hypot(ax - x, az - z);
+    if (Math.hypot(ax - this._own.x, az - this._own.z) < 0.01) { this._past = past; return false; }
+    if (past <= this._past + 1e-6) return false;
+    t.x = x + ((ax - x) * this._past) / past + s.x;
+    t.z = z + ((az - z) * this._past) / past + s.z;
     // Stop the drag's glide too, or it keeps pressing against the edge
     this.camera.inertialPanningX = 0;
     this.camera.inertialPanningY = 0;
@@ -232,6 +247,7 @@ export class CameraController {
     }
     c.inertialAlphaOffset = c.inertialBetaOffset = c.inertialRadiusOffset = c.inertialPanningX = c.inertialPanningY = 0;
     c.target.copyFrom(target);
+    this.markOwn();
     c.alpha = alpha;
     c.beta = beta;
     c.radius = radius;
@@ -293,6 +309,8 @@ export class CameraController {
     this.camera.target.set(view.target.x, view.target.y, view.target.z);
     this._shakeOffset.setAll(0);
     this._shakeIntensity = 0;
+    this._own.x = this._own.z = NaN;
+    this._past = 0;
   }
 
   applyGalleryPreset(presetId: GalleryCameraPresetId, override?: GalleryCameraOverride): CameraViewState {
@@ -425,6 +443,7 @@ export class CameraController {
     cam.beta = to.beta;
     cam.radius = to.radius;
     cam.target.set(to.target.x + s.x, to.target.y + s.y, to.target.z + s.z);
+    this.markOwn();
   }
 
   // ─── Victory shot ───
@@ -654,6 +673,7 @@ export class CameraController {
     aim.target.z += dz * step;
     cam.target.x += dx * step;
     cam.target.z += dz * step;
+    this.markOwn();
   }
 
   /** Undo the battle swoop: restore the placement view, its pitch limits and its zoom floor. */
@@ -703,6 +723,7 @@ export class CameraController {
       lerp(t.from.target.y, t.to.target.y),
       lerp(t.from.target.z, t.to.target.z),
     );
+    this.markOwn();
     if (u >= 1) this._transition = null;
   }
 
