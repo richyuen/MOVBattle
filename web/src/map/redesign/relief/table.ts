@@ -1,6 +1,6 @@
 // What every carved map has in common: how a board of its land is laid, the sea's boards stepping down from its coast into the deep, the round table they
-// all lie on with the panel of sky behind it, and where a thing's foot stands on ground that rolls. A map of its own (relief/tribal_hills.ts and the
-// rest) says what its land is, how it lies (relief/*_land.ts) and what stands on it.
+// all lie on with the panel of sky behind it, and where a thing's foot stands on ground that rolls. A map of its own (relief/maps/tribal_hills.ts and the
+// rest) says what its land is, how it lies (relief/land/*.ts) and what stands on it.
 import type { Color3, ShadowGenerator } from "@babylonjs/core";
 import { GROUND } from "../../../render/floor";
 import type { HeightField } from "../../terrain";

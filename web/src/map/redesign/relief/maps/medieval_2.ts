@@ -2,18 +2,18 @@
 // castle on a plinth of stone, built of sawn blocks: a gate between two towers, curtain walls with their teeth, a hall under a roof of boards and the keep
 // over it all. A bay of the sea comes in where the old pond lay, a watchtower toppled into it; two cottages stand by it, and a windmill behind.
 // Layout (kept): the colliders and the water come from map/tabs/medieval_2.ts, the same list the Turned wood set dresses (wood/maps/medieval_2.ts). Only the
-// ground's height is this look's own (relief/medieval_2_land.ts).
+// ground's height is this look's own (relief/land/medieval_2.ts).
 import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
-import type { MapDesign } from "../kit";
-import { floorBeingLaid } from "../../../render/floor";
-import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../wood/set";
-import { BROWN, CREAM, HONEY, RIGHT, by, cask, door, pane, pitched, planks, standing, strut, tone, well } from "./joinery";
-import { noise } from "./lay";
-import { PALE, archedLight, banner, battlements, cone, courses, pennant, roundTower, slit, stone } from "./masonry";
-import { COTTAGES, GATE, GRID, HALL, KEEP, LEVEL, LINES, TOWERS, WALLS, inland, land } from "./medieval_2_land";
-import { BARK, BURNT, ballTree, boardRock, firTree, peak } from "./scenery";
-import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "./table";
-import { ReliefShop, Sheet, between, sawn, stain, under } from "./veneer";
+import type { MapDesign } from "../../kit";
+import { floorBeingLaid } from "../../../../render/floor";
+import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
+import { BROWN, CREAM, HONEY, RIGHT, by, cask, door, pane, pitched, planks, standing, strut, tone, well } from "../joinery";
+import { noise } from "../lay";
+import { PALE, archedLight, banner, battlements, cone, courses, pennant, roundTower, slit, stone } from "../masonry";
+import { COTTAGES, GATE, GRID, HALL, KEEP, LEVEL, LINES, TOWERS, WALLS, inland, land } from "../land/medieval_2";
+import { BARK, BURNT, ballTree, boardRock, firTree, peak } from "../scenery";
+import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "../table";
+import { ReliefShop, Sheet, between, sawn, stain, under } from "../veneer";
 
 /** The lamp stands before the castle and to its left, a morning's: its front is lit, and its shade falls behind it */
 const LOOK: RoomLook = { ...WORKSHOP_DAY, lamp: rgb(1, 0.92, 0.78), lampPower: 1.3, fill: rgb(0.88, 0.95, 1.1), fillPower: 0.66, sun: { up: 36, turn: 158 } };
@@ -273,3 +273,4 @@ const design: MapDesign = {
   },
 };
 export default design;
+export { ground } from "../land/medieval_2";

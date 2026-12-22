@@ -1,10 +1,10 @@
 // The lie of the castle's land as it is carved: a thick board of turf on a board of sand, the roads let into the turf as boards of their own that go with
 // it over its low hills, a plinth of stone under the castle, and the old pond a bay of the sea. The castle, the cottages and the bay's shore stand level.
-// Worked out once, on grids, as Tribal Hills' is (relief/tribal_land.ts): what the set is cut by (relief/medieval_2.ts) and how high the ground stands,
+// Worked out once, on grids, as Tribal Hills' is (relief/land/tribal_hills.ts): what the set is cut by (relief/maps/medieval_2.ts) and how high the ground stands,
 // for the men and the worker's battle.
-import type { HeightField } from "../../terrain";
-import type { Pt } from "../wood/set";
-import { Lay, ease, melt, noise, outside, rough } from "./lay";
+import type { HeightField } from "../../../terrain";
+import type { Pt } from "../../wood/set";
+import { Lay, ease, melt, noise, outside, rough } from "../lay";
 
 /** How high the tops of the boards lie, m: the sea's uppermost, the sand's and the plinth's; the turf's edge is at 0, and a road lies `road` under the turf beside it */
 export const LEVEL = { sea: -1.5, sand: -0.45, stone: 0.22, road: 0.13 };
@@ -144,4 +144,4 @@ export function land(): CastleLand {
 }
 
 let table: Lay | null = null;
-export const castleGround: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });
+export const ground: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });

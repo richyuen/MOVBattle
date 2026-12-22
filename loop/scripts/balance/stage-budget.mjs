@@ -27,7 +27,7 @@ async function freshPage() {
   page.on("pageerror", (e) => console.error("PAGE ERROR", e.message));
   await page.addInitScript(() => { window.requestAnimationFrame = () => 1; window.cancelAnimationFrame = () => {}; });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`${url}?art=none&mapart=none&physics=full`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${url}?art=none&mapart=none&ground=relief&physics=full`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.evaluate(async () => { await window.artReady; window.game.skipTitleIntro(); });
   return page;

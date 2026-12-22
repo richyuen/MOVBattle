@@ -71,7 +71,7 @@ async function freshPage() {
   page.on("pageerror", (e) => console.error("PAGE ERROR", e.message));
   page.on("console", (m) => { if (m.text().startsWith("trace ")) console.error(new Date().toISOString().slice(11, 19), m.text()); });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`${BASE}?art=wood`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${BASE}?art=wood&mapart=wood`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.evaluate(async () => { await window.artReady; window.game.skipTitleIntro(); });
   await page.evaluate((t) => { for (const [id, patch] of Object.entries(t)) if (!window.game.tuneUnit(id, patch)) throw new Error("no unit " + id); }, tune);

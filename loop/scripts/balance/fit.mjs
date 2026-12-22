@@ -38,7 +38,7 @@ async function base(id) {
   const { chromium } = createRequire(import.meta.url)("playwright");
   const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe" });
   const page = await browser.newPage();
-  await page.goto(`${opt("--url", "http://localhost:4173/MOVBattle/")}?art=none`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${opt("--url", "http://localhost:4173/MOVBattle/")}?art=none&mapart=wood`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game, undefined, { timeout: 600000 });
   const d = await page.evaluate((id) => window.game.listUnitDefinitions().find((u) => u.id === id), id);
   await browser.close();

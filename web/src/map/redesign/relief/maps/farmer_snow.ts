@@ -2,19 +2,19 @@
 // winter: cabins of logs with their windows lit, the mill and its wheel, a humped bridge, firs and rocks iced over, a tree with baubles on it, haystacks,
 // sledges of logs, a snowman; and out on the ice, where no one walks, an igloo and its penguins.
 // Layout (kept): the colliders come from map/tabs/farmer_snow.ts, the same list the Turned wood set dresses (wood/maps/farmer_snow.ts); men may be set down
-// where they always could, in the field's oval. Only the ground's height is this look's own (relief/farmer_snow_land.ts).
+// where they always could, in the field's oval. Only the ground's height is this look's own (relief/land/farmer_snow.ts).
 import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
-import type { MapDesign } from "../kit";
-import type { Obstacle } from "../../obstacles";
-import { floorBeingLaid } from "../../../render/floor";
-import { facing, grid, tube } from "../../../units/redesign/wood/shop";
-import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, cap, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../wood/set";
-import { BRIDGE, GRID, LEVEL, RIVER, deckAt, inland, land, riverAt } from "./farmer_snow_land";
-import { BROWN, CREAM, HONEY, along, by, door, pane, pitched, planks, standing, strata, strut, tone } from "./joinery";
-import { noise } from "./lay";
-import { BARK, BURNT, peak, sawnBoard, sawnRound } from "./scenery";
-import { GRAIN, SIDE, SPAN, cut, finishSet, fleet, footing, landGrain, rolledEdge, seaAndTable, seaRose } from "./table";
-import { ReliefShop, Sheet, between, sawn, stain, under } from "./veneer";
+import type { MapDesign } from "../../kit";
+import type { Obstacle } from "../../../obstacles";
+import { floorBeingLaid } from "../../../../render/floor";
+import { facing, grid, tube } from "../../../../units/redesign/wood/shop";
+import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, cap, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
+import { BRIDGE, GRID, LEVEL, RIVER, deckAt, inland, land, riverAt } from "../land/farmer_snow";
+import { BROWN, CREAM, HONEY, along, by, door, pane, pitched, planks, standing, strata, strut, tone } from "../joinery";
+import { noise } from "../lay";
+import { BARK, BURNT, peak, sawnBoard, sawnRound } from "../scenery";
+import { GRAIN, SIDE, SPAN, cut, finishSet, fleet, footing, landGrain, rolledEdge, seaAndTable, seaRose } from "../table";
+import { ReliefShop, Sheet, between, sawn, stain, under } from "../veneer";
 
 /** A low winter sun from where the lamp stands on Tribal Hills, and a bluer room */
 const LOOK: RoomLook = { ...WORKSHOP_DAY, lamp: rgb(1, 0.92, 0.8), lampPower: 1.2, fill: rgb(0.82, 0.92, 1.14), fillPower: 0.66, sun: { up: 31, turn: 90 }, flowers: 0 };
@@ -382,3 +382,4 @@ const design: MapDesign = {
   },
 };
 export default design;
+export { ground } from "../land/farmer_snow";

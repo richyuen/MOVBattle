@@ -1,10 +1,10 @@
 // The lie of the snow farm's land as it is carved: two boards of snow with the frozen river between them, both on one board of ice that runs out past them
 // into a cold sea. The snow drifts into low hills behind each army; the river's banks, the farm, the mill and the bridge's ends are level, and the
-// bridge is humped. Worked out once, on grids, as Tribal Hills' is (relief/tribal_land.ts): what the set is cut by (relief/farmer_snow.ts) and how high
+// bridge is humped. Worked out once, on grids, as Tribal Hills' is (relief/land/tribal_hills.ts): what the set is cut by (relief/maps/farmer_snow.ts) and how high
 // the ground stands, for the men and the worker's battle.
-import type { HeightField } from "../../terrain";
-import type { Pt } from "../wood/set";
-import { Lay, ease, melt, noise, outside, rough } from "./lay";
+import type { HeightField } from "../../../terrain";
+import type { Pt } from "../../wood/set";
+import { Lay, ease, melt, noise, outside, rough } from "../lay";
 
 /** How high the tops of the boards lie, m: the sea's uppermost and the ice's; the snow's edge is at 0 */
 export const LEVEL = { sea: -1.5, ice: -0.42 };
@@ -81,4 +81,4 @@ export function land(): SnowLand {
 }
 
 let table: Lay | null = null;
-export const snowGround: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });
+export const ground: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });

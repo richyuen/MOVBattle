@@ -1,10 +1,10 @@
 // The lie of Tribal Hills' land as it is carved: three boards one on another, the sand's lowest, the turf's on it and the rock's on that, each with an edge
 // of its own. The turf swells into low hills, a long one behind each army and a knoll under each of the tents, with a level vale between, where the title
-// stands. All of it is worked out once, on grids: what the set is cut by (relief/tribal_hills.ts) and how high the ground stands, which the men, the fallen
+// stands. All of it is worked out once, on grids: what the set is cut by (relief/maps/tribal_hills.ts) and how high the ground stands, which the men, the fallen
 // and the worker's battle stand on (map/redesign/kit.ts `ground`).
-import type { HeightField } from "../../terrain";
-import type { Pt } from "../wood/set";
-import { Lay, ease, melt, noise, outside, rough } from "./lay";
+import type { HeightField } from "../../../terrain";
+import type { Pt } from "../../wood/set";
+import { Lay, ease, melt, noise, outside, rough } from "../lay";
 
 /** How high the tops of the boards lie, m: the sea's uppermost, the sand's, the rock's; the turf's edge is at 0 */
 export const LEVEL = { sea: -1.5, sand: -0.45, rock: 0.55 };
@@ -82,4 +82,4 @@ export function land(): Land {
 
 let table: Lay | null = null;
 /** How high the ground stands: a table read, since every joint of every fallen man asks at every step */
-export const tribalGround: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });
+export const ground: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });

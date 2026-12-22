@@ -2,19 +2,19 @@
 // of boards: false fronts with their signs sawn out, a white chapel, a water tower and a wind pump; round it stand mesas, arches and hoodoos of level
 // beds, saguaros in bloom and a corral.
 // Layout (kept): the colliders come from map/tabs/wild_west.ts, the same list the Turned wood set dresses (wood/maps/wild_west.ts). Only the ground's height
-// is this look's own (relief/wild_west_land.ts).
+// is this look's own (relief/land/wild_west.ts).
 import { Vector3, type Color3, type Matrix } from "@babylonjs/core";
-import type { MapDesign } from "../kit";
-import type { Obstacle } from "../../obstacles";
-import { floorBeingLaid } from "../../../render/floor";
-import { tube } from "../../../units/redesign/wood/shop";
-import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, hash, housePaints, rgb, room, turn, type Paint, type Pt, type RoomLook } from "../wood/set";
-import { BROWN, CREAM, HONEY, along, by, cask, door, lettering, pane, pitched, planks, ribbed, slab, standing, strata, strut, tone, trestle, well } from "./joinery";
-import { noise } from "./lay";
-import { BURNT, sawnRound } from "./scenery";
-import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "./table";
-import { GRID, LEVEL, inland, land } from "./wild_west_land";
-import { ReliefShop, Sheet, between, stain, under } from "./veneer";
+import type { MapDesign } from "../../kit";
+import type { Obstacle } from "../../../obstacles";
+import { floorBeingLaid } from "../../../../render/floor";
+import { tube } from "../../../../units/redesign/wood/shop";
+import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, hash, housePaints, rgb, room, turn, type Paint, type Pt, type RoomLook } from "../../wood/set";
+import { BROWN, CREAM, HONEY, along, by, cask, door, lettering, pane, pitched, planks, ribbed, slab, standing, strata, strut, tone, trestle, well } from "../joinery";
+import { noise } from "../lay";
+import { BURNT, sawnRound } from "../scenery";
+import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "../table";
+import { GRID, LEVEL, inland, land } from "../land/wild_west";
+import { ReliefShop, Sheet, between, stain, under } from "../veneer";
 
 /** As on Tribal Hills the lamp stands low behind the field's left end; a warmer one */
 const LOOK: RoomLook = { ...WORKSHOP_DAY, lamp: rgb(1, 0.88, 0.68), lampPower: 1.36, fill: rgb(0.88, 0.94, 1.1), fillPower: 0.62, sun: { up: 33, turn: 90 } };
@@ -261,3 +261,4 @@ const design: MapDesign = {
   },
 };
 export default design;
+export { ground } from "../land/wild_west";

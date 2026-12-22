@@ -38,7 +38,7 @@ async function freshPage() {
   const page = await context.newPage();
   page.on("pageerror", (e) => console.error("PAGE ERROR", e.message));
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`${BASE}?art=wood`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${BASE}?art=wood&mapart=wood`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.evaluate(async () => { await window.artReady; window.game.skipTitleIntro(); });
   return page;

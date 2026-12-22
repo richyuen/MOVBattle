@@ -20,7 +20,7 @@ const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
 await page.addInitScript(() => { window.requestAnimationFrame = () => 1; window.cancelAnimationFrame = () => {}; });
 page.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
 await page.routeWebSocket(/.*/, () => {});
-await page.goto(`${BASE}?art=wood`, { waitUntil: "load", timeout: 600000 });
+await page.goto(`${BASE}?art=wood&mapart=wood`, { waitUntil: "load", timeout: 600000 });
 await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
 const r = await page.evaluate(async ([id, countArg, vsId, vsCount, esc, secs]) => {
   await window.artReady;

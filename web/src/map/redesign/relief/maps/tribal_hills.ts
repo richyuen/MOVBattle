@@ -2,18 +2,18 @@
 // a board of sand, both in a sea of blue boards with a brass compass let into it. The camp of the hill tribes stands on it: tents on the knolls, totem
 // poles, palisades of stakes with burnt points, drums of straw, groves of balls and tiered firs.
 // Layout (kept): the colliders come from TribalSandboxMapBuilder in map/mapBuilder.ts, the same list the Turned wood set dresses (wood/maps/tribal_hills.ts);
-// the placement zones are x +-54, z +-48, all of it land here. Only the ground's height is this look's own (relief/tribal_land.ts).
+// the placement zones are x +-54, z +-48, all of it land here. Only the ground's height is this look's own (relief/land/tribal_hills.ts).
 import { Vector3 } from "@babylonjs/core";
-import type { MapDesign } from "../kit";
-import type { Obstacle } from "../../obstacles";
-import { floorBeingLaid } from "../../../render/floor";
-import { tube } from "../../../units/redesign/wood/shop";
-import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../wood/set";
-import { BARK, BURNT, ballTree, boardRock, cutBoard, firTree, peak, stoneRing } from "./scenery";
-import { noise } from "./lay";
-import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "./table";
-import { GRID, LEVEL, inland, land } from "./tribal_land";
-import { ReliefShop, Sheet, between, stain } from "./veneer";
+import type { MapDesign } from "../../kit";
+import type { Obstacle } from "../../../obstacles";
+import { floorBeingLaid } from "../../../../render/floor";
+import { tube } from "../../../../units/redesign/wood/shop";
+import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
+import { BARK, BURNT, ballTree, boardRock, cutBoard, firTree, peak, stoneRing } from "../scenery";
+import { noise } from "../lay";
+import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "../table";
+import { GRID, LEVEL, inland, land } from "../land/tribal_hills";
+import { ReliefShop, Sheet, between, stain } from "../veneer";
 
 const HILLS: Pt[] = [[-40, 30], [40, -30], [-35, -25], [35, 25]];
 const BOULDERS: Pt[] = [[-15, 15], [18, -12], [-25, -8], [28, 10], [0, 20], [5, -18], [-45, 5], [45, -5], [-45, 31], [45, -31], [-43, -34], [43, 34]];
@@ -169,3 +169,4 @@ const design: MapDesign = {
   },
 };
 export default design;
+export { ground } from "../land/tribal_hills";

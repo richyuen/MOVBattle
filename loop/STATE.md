@@ -31,7 +31,7 @@ home: tribal_hills ++++ D
 - checks: defend_the_castle 40 meshes 71k (78 hits), high_ground 40 meshes 96k (83 hits), low_ground 31 meshes 34k (83 hits); all same layout and battle
 
 ## Notes for next iteration (max 5 lines)
-- Loop v13 is finished: all 30 sandbox maps (29 TABS + Tribal Hills) have a Turned wood diorama, and wood is the default map art (user, 2026-12-06; ?mapart=none for the old look). Re-run map-thumbs.mjs after any map change.
+- Loop v13 is finished: all 30 sandbox maps (29 TABS + Tribal Hills) have a Turned wood diorama. It was the default map art until 2026-12-22, when the user made the carved relief the default (AGENTS.md); ?mapart=wood shows these, ?mapart=none the old look. Re-run map-thumbs.mjs after any map change.
 - Polish candidates from craft notes (charm 2/5): simulation (empty mat, teal grid hides blue), defend_the_castle (plain pleats, ground camera into a wall); armies weak on hill, corridor, low_ground, legacy, fantasy_evil, fantasy_good.
 - Helper promotion into set.ts is overdue (mat kit copied across 7 sim maps; along(), rayExit, stick, uprightFace, drawers, gridGeo); it needs someone allowed to read design files.
 - map-shots' battle and ground cameras can be blocked by tall walls or pleats (corridor, defend_the_castle): a camera pass like 680.0's groundView for the battle shot would help any re-judging.

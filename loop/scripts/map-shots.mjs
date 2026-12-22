@@ -1,6 +1,7 @@
 // Map redesign shots: each map under one map style, from the picker's high oblique, at ground level and mid-battle, and a dump of its layout and of a
 // fixed battle's hit log, so two styles can be compared shot for shot and shown to keep the same layout and the same battle.
-//   node loop/scripts/map-shots.mjs --mapart wood|none --maps medieval_1,pirate --out output/maps/<run>/<style> [--url http://localhost:5173/MOVBattle/]
+//   node loop/scripts/map-shots.mjs --mapart relief|wood|none --maps medieval_1,pirate --out output/maps/<run>/<style> [--url http://localhost:5173/MOVBattle/]
+// (a relief map may stand on ground of its own, which the fallen lie on: --mapart none --ground relief is the old look on that ground, to compare it with)
 //   node loop/scripts/map-shots.mjs --compare output/maps/<run>/none output/maps/<run>/wood
 // Renders from its own build snapshot on its own port (or --url), so designers editing other files at the same time never reload its page.
 // Writes <map>_overview.png, _ground.png, _battle.png, _plan.png (straight down, colliders drawn on) and <map>_layout.json (layout, battle
@@ -85,7 +86,7 @@ if (args[0] === "--compare") {
   process.exit(bad ? 1 : 0);
 }
 
-const style = opt("--mapart", "wood");
+const style = opt("--mapart", "relief"), ground = opt("--ground", "");
 const maps = opt("--maps", "").split(",").map((s) => s.trim()).filter(Boolean);
 const out = path.resolve(opt("--out", `output/maps/${style}`));
 const units = opt("--units", "medieval.squire,medieval.archer").split(",");
@@ -114,7 +115,7 @@ async function openMap(map) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   });
-  await page.goto(`${url}?mapart=${style}`, { waitUntil: "networkidle" });
+  await page.goto(`${url}?mapart=${style}${ground && `&ground=${ground}`}`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => window.game && typeof window.game.loadMapForCapture === "function", undefined, { polling: 100, timeout: 90_000 });
   await page.evaluate(() => window.artReady);
   const layout = await page.evaluate((mapId) => {

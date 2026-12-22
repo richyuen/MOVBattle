@@ -1,9 +1,9 @@
 // The lie of the Wild West's land as it is carved: a thick board of orange timber on a board of sand, with dunes on it at either end of the town, their
 // windward sides long and their lee sides short. The town, the street and the ground under every mesa are level. Worked out once, on grids, as Tribal
-// Hills' is (relief/tribal_land.ts): what the set is cut by (relief/wild_west.ts) and how high the ground stands, for the men and the worker's battle.
-import type { HeightField } from "../../terrain";
-import type { Pt } from "../wood/set";
-import { Lay, ease, melt, noise, outside, rough } from "./lay";
+// Hills' is (relief/land/tribal_hills.ts): what the set is cut by (relief/maps/wild_west.ts) and how high the ground stands, for the men and the worker's battle.
+import type { HeightField } from "../../../terrain";
+import type { Pt } from "../../wood/set";
+import { Lay, ease, melt, noise, outside, rough } from "../lay";
 
 /** How high the tops of the boards lie, m: the sea's uppermost and the sand's; the desert's edge is at 0 */
 export const LEVEL = { sea: -1.5, sand: -0.45 };
@@ -83,4 +83,4 @@ export function land(): WestLand {
 }
 
 let table: Lay | null = null;
-export const westGround: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });
+export const ground: HeightField = Object.assign((x: number, z: number) => (table ??= land().high).read(x, z), { rolls: true });

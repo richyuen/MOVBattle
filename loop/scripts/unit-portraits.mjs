@@ -29,7 +29,7 @@ await page.addInitScript(() => {
   window.__reseed = (n) => { s = n; };
 });
 await page.routeWebSocket(/.*/, () => {});
-await page.goto(`${server.url}?mirror=0&dpr=1&polish=-title,-grass,-motes,-bases,-marks,-miniature`, { waitUntil: "load", timeout: 300000 });
+await page.goto(`${server.url}?mapart=wood&mirror=0&dpr=1&polish=-title,-grass,-motes,-bases,-marks,-miniature`, { waitUntil: "load", timeout: 300000 });
 await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 300000 });
 await page.evaluate(async () => {
   await window.artReady; window.game.skipTitleIntro(); window.advanceTime(50);

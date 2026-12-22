@@ -1,11 +1,11 @@
 // The carved relief: a battlefield laid out on a table as the campaign's map is (ui/campaignMap.ts), one country of that map seen from close by. The land
 // is boards, each a piece of its own with a burnt edge, one lying on another: sand on the sea's, turf on the sand, rock on the turf. The turf swells into
-// low hills that are truly there (relief/tribal_land.ts), with the lawn of the Turned wood sets growing on it; round the land the sea steps down into the
-// deep in blue boards, and behind it all stand more boards, cut as hills and clouds.
+// low hills that are truly there (relief/land/tribal_hills.ts), with the lawn of the Turned wood sets growing on it; round the land the sea steps down into
+// the deep in blue boards, and behind it all stand more boards, cut as hills and clouds.
 //
-// A trial (`?mapart=relief`): the shapes and the finish are the Turned wood workshop's own (wood/set.ts), so nothing of that style changes and no new shader
-// is asked for. What is new is here: how a veneer is cut from its log (`Cut`), the edges of a board, and the sheet laid over veneers for their grain and
-// the scorch along a cut (`Sheet`).
+// The game's own look since December 2026. The shapes and the finish are the Turned wood workshop's (wood/set.ts), so no new shader is asked for. What is
+// new is here: how a veneer is cut from its log (`Cut`), the edges of a board, and the sheet laid over veneers for their grain and the scorch along a cut
+// (`Sheet`).
 import { Color3, DynamicTexture, Mesh, Texture, VertexData, type Scene } from "@babylonjs/core";
 import { WOOD_AT } from "../../../render/wood";
 import { floorBeingLaid } from "../../../render/floor";
