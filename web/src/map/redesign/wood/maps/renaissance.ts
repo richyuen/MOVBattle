@@ -36,13 +36,10 @@ interface Paints extends HousePaints {
 
 function modelPaints(shop: SetShop): Paints {
   const h = housePaints(shop);
-  const water = shop.paint("resinWater", rgb(0.1, 0.72, 0.74), { rough: 0.06, glow: 0.12, alpha: 0.82 });
-  water.mat.metallic = 0.05;
-  // a warm pale stone grey (Istrian stone), light enough that blue reads on it as well as red
-  const field = shop.paint("pavingGrey", rgb(0.72, 0.69, 0.63), { glow: 0.06 });
-  const cell = shop.paint("pavingLight", rgb(0.79, 0.77, 0.71), { glow: 0.06 });
-  // the square's paint is matt (past the house gloss cap), so the floor shows its own grey and not the lamp's sheen
-  field.mat.roughness = cell.mat.roughness = 0.95;
+  const water = shop.paint("resinWater", rgb(0.1, 0.72, 0.74), { rough: 0.06, glow: 0.12, alpha: 0.82, wet: "water" });
+  // polished marble in two warm greys, dark enough that the lamp leaves them their veins and light enough that blue reads on them as well as red
+  const field = shop.paint("pavingGrey", rgb(0.5, 0.455, 0.41), { rough: 0.3, stone: true, gloss: 0.8, glow: 0.05 });
+  const cell = shop.paint("pavingLight", rgb(0.7, 0.655, 0.58), { rough: 0.3, stone: true, gloss: 0.8, glow: 0.05 });
   return {
     ...h,
     // the square: a pale grey painted board, cool enough for red and light enough for blue

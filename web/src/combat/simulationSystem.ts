@@ -10,6 +10,7 @@ import {
 } from "../data/combatProfiles";
 import { ProjectileSystem, type ProjectileShape } from "./projectileSystem";
 import { VisualEffects, boneSpikeRowNear } from "./visualEffects";
+import { JET } from "../render/cotton";
 import type { ImpactPresentation } from "./impactPresentation";
 import type { LinkedRelation, RuntimeSpawnRole } from "../units/runtimeUnit";
 import type { UnitVisualConfig } from "../units/unitVisuals";
@@ -206,7 +207,7 @@ const BARROW_BREATH = { burn: 2.5, seconds: 0.9, ahead: 0.08, chest: 0.8 };
  * light-blue fire"): in place of the bomb, a flame jet (visualEffects spawnFlameJet) from the weapon claw .ahead m in front of the fist to the man's
  * chest (.chest m up) for .seconds, a pale-cyan core in a light-blue rim, .near m round at the claw swelling to .far; the blow lands with the jet.
  */
-const MECHANIC_FIRE = { seconds: 0.8, ahead: 0.25, chest: 0.9, near: 0.08, far: 0.3, farPer: 0.1,white: new Color3(0.8, 1, 1), yellow: new Color3(0.25, 0.7, 1.15) };
+const MECHANIC_FIRE = { seconds: 0.8, ahead: 0.25, chest: 0.9, near: 0.08, far: 0.3, farPer: 0.1, of: JET.blue };
 /*
  * [S] 493 the Death Bringer's warglaive trail (audit 489 c.1: "a slow overhead greatsword chop - TABS: swift twin-blade slashes leaving pink trails";
  * evil.death_bringer.jpg): every blow leaves a hot-pink crescent (visualEffects spawnSlashArc) .radius m round and .band m wide across the man's
@@ -728,7 +729,7 @@ const GIANT_FEAR = { cooldown: 8, radius: 6, seconds: 4, dome: 3, ring: new Colo
 // [S] 535 the Banshee's hand curse (spec at SimulationSystem._tryBansheeCurse): stream s, curse s, aim height on the man, stream colours
 // kit audit (user 2026-12-18: she floats and curses from her hands at range, card Banshee Hands range 8, a curse that drains 50/s for 3-4 s):
 // her blow's damage is drained over .drain s in .tick s steps, not landed at once (logged "curse_drain" once per curse)
-const BANSHEE_CURSE = { drain: 3.5, tick: 0.25, stream: 0.55, seconds: 5, chest: 1.0, look: { white: new Color3(0.8, 0.95, 1.4), yellow: new Color3(0.25, 0.55, 1.3), near: 0.14, far: 0.4, farPer: 0.06 } };
+const BANSHEE_CURSE = { drain: 3.5, tick: 0.25, stream: 0.55, seconds: 5, chest: 1.0, look: { of: JET.ghost, near: 0.14, far: 0.4, farPer: 0.06 } };
 const BANSHEE_SCREAM = { cooldown: 10, radius: 4, damage: 45, lift: 7, push: 6, dome: 4, ring: new Color3(0.55, 0.9, 1.4), dark: new Color3(0.05, 0.16, 0.42) };
 const LASSO_DRAG = { units: new Set(["wild_west.lasso"]), low: 0.12, pull: 1.4, first: 0.3, every: 0.35, under: 0.6, most: 2.4, trample: 1.5, throwUp: 5, throwOut: 4 };
 /*
@@ -1408,6 +1409,25 @@ export class SimulationSystem {
     this._giantStomps.delete(unit);
   }
 
+  /**
+   * What the battle threw, roped and impaled with: pieces of their own in the scene, not on any unit. They lie there through the result, and go when
+   * the field is reset or the next battle begins (they went only at the next battle, and a safe or a rope's end was left standing in an empty field)
+   */
+  clearField(): void {
+    for (const h of this._safeHurls) h.mesh.dispose(false, false);
+    this._safeHurls = [];
+    for (const c of this._clamThrows) c.node?.dispose(false, false);
+    this._clamThrows = [];
+    for (const p of this._presents) p.node.dispose(false, false);
+    this._presents = [];
+    for (const held of this._presentsAway.keys()) if (!held.isDisposed()) held.setEnabled(true);
+    this._presentsAway.clear();
+    for (const imp of this._impales.values()) imp.spear.dispose();
+    this._impales.clear();
+    for (const l of this._lassos.values()) { l.rope.dispose(); l.loop.dispose(); this._showLassoCoil(l.rider, true); }
+    this._lassos.clear();
+  }
+
   beginSimulation(now: number): void {
     this._boxerDashes.clear(); this._boxerDashReady.clear();
     this._burnTickAt = 0;
@@ -1419,14 +1439,7 @@ export class SimulationSystem {
     this.weapons?.clear();
     this.partHits?.clearSwings();
     this._lashes = [];
-    for (const h of this._safeHurls) h.mesh.dispose(false, false);
-    this._safeHurls = [];
-    for (const c of this._clamThrows) c.node?.dispose(false, false);
-    this._clamThrows = [];
-    for (const p of this._presents) p.node.dispose(false, false);
-    this._presents = [];
-    for (const held of this._presentsAway.keys()) if (!held.isDisposed()) held.setEnabled(true);
-    this._presentsAway.clear();
+    this.clearField();
     this._clings.clear();
     this._spentBalloonPacks.clear();
     this._balloonLifts.clear();
@@ -1441,10 +1454,6 @@ export class SimulationSystem {
     this._hammers = [];
     this._clearChrono();
     this._tempest.clear();
-    for (const imp of this._impales.values()) imp.spear.dispose();
-    this._impales.clear();
-    for (const l of this._lassos.values()) { l.rope.dispose(); l.loop.dispose(); }
-    this._lassos.clear();
     this._cactusHp.clear();
     this._vladImpaleReady.clear();
     this._screamReady.clear();
@@ -7299,7 +7308,7 @@ export class SimulationSystem {
       };
       const end = attacker.position.add(forward.scale(F.reach));
       end.y = BARROW_BREATH.chest;
-      this.visualEffects.spawnFlameJet(mouth, () => end, BARROW_BREATH.seconds, { white: new Color3(1, 0.95, 0.7), yellow: new Color3(1, 0.55, 0.1), near: 0.14, far: 0.9, farPer: 0.18 });
+      this.visualEffects.spawnFlameJet(mouth, () => end, BARROW_BREATH.seconds, { of: JET.fire, near: 0.14, far: 0.9, farPer: 0.18 });
     }
     this._logAbility(attacker, F.kind, now, target.position);
     return true;
@@ -7322,9 +7331,7 @@ export class SimulationSystem {
     };
     const end = attacker.position.add(forward.scale(reach));
     end.y = target.position.y + 0.65;
-    this.visualEffects?.spawnFlameJet(mouth, () => end, 0.64, {
-      white: new Color3(0.82, 0.96, 1), yellow: new Color3(0.28, 0.64, 0.95), near: 0.12, far: 0.9, farPer: 0.18,
-    });
+    this.visualEffects?.spawnFlameJet(mouth, () => end, 0.64, { of: JET.frost, near: 0.12, far: 0.9, farPer: 0.18 });
     for (const other of this._units) {
       if (other.team === attacker.team || other.isDead || other.linkedParent || !other.isTargetable) continue;
       const offset = other.position.subtract(attacker.position);

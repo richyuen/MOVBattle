@@ -2,7 +2,8 @@
 // written as small JPEGs to web/public/maps/thumbs/<id>.jpg (the map id with its dot as an underscore: map.farmer_snow -> map_farmer_snow.jpg).
 // The maps keep changing under the loop, so re-run this after map work to refresh the picker:
 //   node loop/scripts/map-thumbs.mjs [--items map.a,map.b] [--port 4183]
-// Same boot as capture-world.mjs: build, vite preview, headless Chrome on swiftshader, time only through window.advanceTime.
+// Same boot as capture-world.mjs: build, vite preview, headless Chrome on swiftshader (GL="--use-angle=d3d11 --enable-gpu" draws them on the graphics
+// card instead, many times faster), time only through window.advanceTime.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, execSync } from "node:child_process";
@@ -50,7 +51,7 @@ async function main() {
   log("building web/");
   execSync("npm run build", { cwd: webDir, stdio: "inherit", shell: true });
   await startServer();
-  const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: (process.env.GL ?? "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader").split(" ") });
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));

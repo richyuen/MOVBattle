@@ -231,9 +231,9 @@ const design: MapDesign = {
     }
     // the middle paddock, where the armies meet, is a patch of pale green gingham: soft checks, the one woven cloth on the hoop
     {
-      const gBase = shop.paint("ginghamBase", rgb(0.86, 0.89, 0.72), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
-      const gBand = shop.paint("ginghamBand", rgb(0.74, 0.82, 0.58), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
-      const gCross = shop.paint("ginghamCross", rgb(0.62, 0.74, 0.46), { rough: 1, texture: p.felt, tile: 3.5, glow: 0.08 });
+      const gBase = shop.paint("ginghamBase", rgb(0.86, 0.89, 0.72), { rough: 1, turf: 0, texture: p.felt, tile: 3.5, glow: 0.08 });
+      const gBand = shop.paint("ginghamBand", rgb(0.74, 0.82, 0.58), { rough: 1, turf: 0, texture: p.felt, tile: 3.5, glow: 0.08 });
+      const gCross = shop.paint("ginghamCross", rgb(0.62, 0.74, 0.46), { rough: 1, turf: 0, texture: p.felt, tile: 3.5, glow: 0.08 });
       for (const q of [gBase, gBand, gCross, p.meadow]) q.mat.roughness = 0.9;
       const X0 = -25.4, X1 = 4.4, Z0 = -19.4, Z1 = 23.4, P = 3, W = 1.5, y = g0 + 0.03;
       const patch: Pt[] = rect(X0, Z0, X1, Z1);

@@ -5,6 +5,7 @@
 // Renders from its own build snapshot on its own port (or --url), so designers editing other files at the same time never reload its page.
 // Writes <map>_overview.png, _ground.png, _battle.png, _plan.png (straight down, colliders drawn on) and <map>_layout.json (layout, battle
 // digest, scenery stats, page errors) per map; --check-only writes the layout file alone. --compare writes <style dir>/checks.json.
+// Drawn in software unless GL="--use-angle=d3d11 --enable-gpu" puts it on the graphics card (many times faster; the battle is the same battle).
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -93,7 +94,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const { url, close } = await snapshotServer(opt("--url", ""));
 const chromePath = "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined, args: (process.env.GL ?? "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader").split(" ") });
 const errors = [];
 
 // Map keys that are not TABS maps (`map.<key>`): the sandbox's own default map

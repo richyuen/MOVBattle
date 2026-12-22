@@ -1,6 +1,7 @@
 import {
   Scene, Color3, PBRMetallicRoughnessMaterial,
 } from "@babylonjs/core";
+import { bare, timber } from "../render/wood";
 
 export type MatCategory = "metal" | "wood" | "cloth" | "skin" | "bone" | "stone" | "unlit";
 
@@ -77,6 +78,8 @@ export class MaterialFactory {
     if (category === "unlit") {
       mat.disableLighting = true;
     }
+    // turned wood shows its rings through its stain, and a little through enamel; a flame's glow is no wood
+    if (category === "wood" && alpha >= 1 && (!emissive || Math.max(emissive.r, emissive.g, emissive.b) < 0.45)) timber(mat, this._scene, { rings: bare(color) * 0.7, glare: 1.6 });
 
     this._cache.set(key, mat);
     return mat;

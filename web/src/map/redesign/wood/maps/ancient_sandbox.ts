@@ -115,8 +115,8 @@ const design: MapDesign = {
 
     const cliff = shop.paint("cliffPly", rgb(0.86, 0.36, 0.15), { rough: 0.6, texture: paints.grain, tile: 6, glow: 0.04 });
     // the lawn the armies fight on: the island's bright felt, matt so the lamp lays no pale glare over it
-    const grassFelt = shop.paint("islandFelt", rgb(0.3, 0.64, 0.16), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.08 });
-    const lawnLight = shop.paint("lawnLight", rgb(0.46, 0.74, 0.22), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.08 });
+    const grassFelt = shop.paint("islandFelt", rgb(0.33, 0.6, 0.2), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.08 });
+    const lawnLight = shop.paint("lawnLight", rgb(0.47, 0.69, 0.26), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.08 });
     for (const q of [grassFelt, lawnLight]) q.mat.roughness = 0.9;
     const shelfFelt = shop.paint("shelfFelt", rgb(0.36, 0.52, 0.12), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.05 });
     const pathFelt = shop.paint("pathFelt", rgb(0.96, 0.84, 0.56), { rough: 1, texture: paints.felt, tile: 3, glow: 0.08 });
@@ -239,7 +239,7 @@ const design: MapDesign = {
     });
 
     // ---- mown stripes across the middle: broad bands of a hair lighter felt, calm but not bare
-    const mown = shop.paint("mownFelt", rgb(0.42, 0.72, 0.22), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.08 });
+    const mown = shop.paint("mownFelt", rgb(0.41, 0.66, 0.24), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.08 });
     mown.mat.roughness = 0.9;
     for (let zc = -33; zc <= 25; zc += 12) {
       const pts: Pt[] = [];
@@ -248,15 +248,16 @@ const design: MapDesign = {
       for (let j = 6; j >= 0; j--) { const z = zc - 3 + j; pts.push([-half(z), z]); }
       shop.put(mown, cap(pts, 0.008), undefined, { pick: true });
     }
-    // a mosaic rosette in the middle of the lawn, where the armies meet: two rings of tesserae in the lawn's two light greens round a
-    // green button, tone on tone so a fight over it still reads
+    // a mosaic rosette in the middle of the lawn, where the armies meet: two rings of worn limestone tesserae inlaid in the grass round a
+    // stone button, two near tones so a fight over it still reads
+    const [stoneA, stoneB] = [shop.paint("tesseraPale", rgb(0.8, 0.75, 0.62), { rough: 0.7, grain: 0.2, glow: 0.04 }), shop.paint("tesseraDun", rgb(0.68, 0.6, 0.46), { rough: 0.7, grain: 0.2, glow: 0.04 })];
     for (const [r, n, s] of [[6.5, 36, 0.8], [4.2, 24, 0.7]] as Array<[number, number, number]>) {
       for (let k = 0; k < n; k++) {
         const a = (k / n) * Math.PI * 2;
-        shop.put(k % 2 ? lawnLight : mown, box(s, 0.04, s), at(Math.cos(a) * r, 0.01, Math.sin(a) * r, -a + Math.PI / 4));
+        shop.put(k % 2 ? stoneA : stoneB, box(s, 0.04, s), at(Math.cos(a) * r, 0.015, Math.sin(a) * r, -a + Math.PI / 4));
       }
     }
-    shop.put(lawnLight, cap(ellipse(0, 0, 1.5, 1.5, 20), 0.03), undefined, { pick: true });
+    shop.put(stoneA, cap(ellipse(0, 0, 1.5, 1.5, 20), 0.03), undefined, { pick: true });
 
     // ---- light-green felt appliqué fields round the edge of the lawn (flat, between the props), the centre left one even green
     const fields: Array<[number, number, number, number, number]> = [

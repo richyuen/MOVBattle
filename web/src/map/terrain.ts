@@ -6,7 +6,7 @@
 // With no height field (every map before the maps phase) nothing runs, so those maps draw exactly as before.
 // Limits, on purpose: no high-ground advantage, no slope slowdown, no falls off ledges; units stand upright on slopes; a cliff a unit could walk
 // into must be a wall or obstacle in the MapBuildResult, or he is drawn sliding up its face.
-import { Camera, Light, Mesh, Node, ParticleSystem, Scene, TransformNode, Vector3, VertexData, type Material } from "@babylonjs/core";
+import { Camera, Light, Mesh, Node, ParticleSystem, Scene, TransformNode, Vector3, VertexData, type AbstractMesh, type Material } from "@babylonjs/core";
 
 export type HeightField = (x: number, z: number) => number;
 
@@ -36,6 +36,19 @@ export function setActiveHeightField(field: HeightField | null): void {
 /** Nodes that are never lifted: the map's own meshes (trackMapBuild marks them) and whatever stood in the scene before any unit existed. */
 export function markStatic(nodes: Iterable<Node>): void {
   for (const n of nodes) staticNodes.add(n);
+}
+
+/** Whether a node is part of the set, or of what the page lays on it, and stands where it was built */
+export function isStatic(node: Node): boolean {
+  return staticNodes.has(node);
+}
+
+/** Drawn, but nothing a man could stand behind: the room and the sky, the grass, the guides, and what the page lays on the set */
+const NO_SCENERY = /_room$|_backdrop$|^skyDome|^standingGrass|^border$|zone_|^dustMotes|^cotton|^battleMarks|^teamBase|^title|^life/i;
+
+/** Whether a mesh is a solid piece of the set, on show */
+export function isScenery(mesh: AbstractMesh): boolean {
+  return mesh.isEnabled() && mesh.isVisible && isStatic(mesh) && !NO_SCENERY.test(mesh.name) && !(mesh.material && mesh.material.alpha < 0.5);
 }
 
 /** Once, after the scene's fixed nodes exist: marks them static and installs the draw-time lift. */

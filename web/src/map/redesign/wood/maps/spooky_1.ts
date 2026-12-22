@@ -51,6 +51,7 @@ const MOON_NIGHT: RoomLook = {
   fillGround: rgb(0.12, 0.12, 0.3),
   fillPower: 0.45,
   haze: 2.4,
+  flowers: 0,
   // a low moon off to one side: long shadows across the board
   sun: { up: 26, turn: -35 },
 };

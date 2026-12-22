@@ -5,6 +5,8 @@
 // the fallen's cost, each siege blast, the last fall). Drawn only: nothing of the battle is read but what the page already draws.
 
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import type { Body, Scout } from "../ui/battleView";
+import { groundHeightAt } from "../map/terrain";
 
 export type MomentKind = "clash" | "fall" | "blast" | "last";
 export interface Moment { t: number; x: number; z: number; score: number; kind: MomentKind }
@@ -77,6 +79,11 @@ export class Director {
   private _shot: Shot | null = null;
   private _since = 0;
   active = false;
+  /** Turns a planned shot to where its moment can be seen from, among the bodies on the field (ui/battleView.ts) */
+  scout: Scout | null = null;
+  bodies: () => Body[] = () => [];
+  /** The camera is about to be cut to a moment: whatever else was moving it lets go */
+  onCut: (() => void) | null = null;
 
   constructor(private readonly _camera: ArcRotateCamera) {}
 
@@ -122,6 +129,7 @@ export class Director {
       this._current = k;
       if (k >= 0) {
         // a cut: straight to the moment's shot, a different one each time its kind comes round
+        this.onCut?.();
         const m = this._moments[k];
         const list = SHOTS[m.kind];
         const seen = this._moments.slice(0, k).filter((o) => o.kind === m.kind).length;
@@ -130,10 +138,18 @@ export class Director {
         const s = this._shot;
         cam.upperBetaLimit = Math.max(cam.upperBetaLimit ?? s.beta, s.beta + 0.05);
         cam.lowerRadiusLimit = Math.min(cam.lowerRadiusLimit ?? s.radius, s.radius - 0.5);
-        cam.target.set(m.x, s.y, m.z);
-        cam.alpha = -Math.PI / 2 + s.alpha;
-        cam.beta = s.beta;
-        cam.radius = s.radius;
+        const y = groundHeightAt(m.x, m.z), plan = { alpha: -Math.PI / 2 + s.alpha, beta: s.beta, radius: s.radius, target: { x: m.x, y: y + s.y, z: m.z } };
+        let view = plan;
+        if (this.scout) {
+          // it is of the place, and of whoever stands about it
+          const all = this.bodies(), seen: Body[] = [{ x: m.x, y, z: m.z, h: 1.8, r: 0.6, team: 0 }, ...all.filter((b) => Math.hypot(b.x - m.x, b.z - m.z) < 4).slice(0, 7)];
+          view = this.scout.shot(plan, seen, all);
+        }
+        cam.lowerBetaLimit = Math.min(cam.lowerBetaLimit ?? view.beta, view.beta);
+        cam.target.set(view.target.x, view.target.y, view.target.z);
+        cam.alpha = view.alpha;
+        cam.beta = view.beta;
+        cam.radius = view.radius;
       } else this._shot = null;
     }
     if (k >= 0 && this._shot) {
@@ -145,7 +161,7 @@ export class Director {
     const ease = Math.min(1, dt * 1.6);
     cam.target.x += (focus.x - cam.target.x) * ease;
     cam.target.z += (focus.z - cam.target.z) * ease;
-    cam.target.y += (0.5 - cam.target.y) * ease;
+    cam.target.y += (0.5 + groundHeightAt(cam.target.x, cam.target.z) - cam.target.y) * ease;
     cam.radius += (34 - cam.radius) * ease;
     cam.beta += (0.92 - cam.beta) * ease;
     cam.alpha += (-Math.PI / 2 - cam.alpha) * ease;

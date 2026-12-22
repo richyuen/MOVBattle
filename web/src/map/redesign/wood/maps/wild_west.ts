@@ -11,7 +11,7 @@ import type { MapDesign } from "../../kit";
 import type { Obstacle } from "../../../obstacles";
 import { facing } from "../../../../units/redesign/wood/shop";
 import {
-  DEG, Profile, SetShop, WORKSHOP_DAY, at, backdrop, ballGeo, block, box, cap, cutout, hash, housePaints, paintBackdrop, plyWall, resin,
+  BACKDROP_MORE, DEG, Profile, SetShop, WORKSHOP_DAY, at, backdrop, ballGeo, block, box, cap, cutout, hash, housePaints, mesa, paintBackdrop, plyWall, resin,
   rgb, room, sheet, turn, workbench, type Geo, type HousePaints, type Paint, type Pt, type RoomLook,
 } from "../set";
 
@@ -218,15 +218,8 @@ const design: MapDesign = {
         [120, 330, 260, 110, "#c8673e"], [520, 300, 200, 140, "#b85a36"], [930, 340, 320, 90, "#cc6d42"], [1380, 290, 240, 150, "#b45434"],
         [1760, 320, 220, 120, "#c4623c"],
       ];
-      for (const [x, y, w, hh, col] of mesas) {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(x - w * 0.62, H * 0.86); ctx.lineTo(x - w * 0.5, y + hh * 0.35); ctx.lineTo(x - w * 0.42, y); ctx.lineTo(x + w * 0.4, y);
-        ctx.lineTo(x + w * 0.48, y + hh * 0.3); ctx.lineTo(x + w * 0.6, H * 0.86); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "rgba(255,220,170,0.35)";
-        ctx.fillRect(x - w * 0.44, y + hh * 0.22, w * 0.86, 6);
-        ctx.fillRect(x - w * 0.47, y + hh * 0.5, w * 0.92, 5);
-      }
+      for (let k = 0; k < 7; k++) mesa(ctx, ((k + 0.4) / 7) * W + hash(k, 601) * 90, H * (0.6 + hash(k, 602) * 0.05), H * 0.78, 110 + hash(k, 603) * 150, "#c8673e", "#ffe2b4", 0.62, 40 + k);
+      mesas.forEach(([x, y, w, , col], k) => mesa(ctx, x, y, H * 0.86, w, col, "#ffdcaa", 0.16, k * 7));
       // the sun: a painted target
       const sx = W * 0.7, sy = H * 0.24;
       for (const [r, col] of [[62, "#fff3cc"], [47, "#ffa940"], [32, "#fff3cc"], [17, "#ff8a1f"]] as const) {
@@ -245,9 +238,9 @@ const design: MapDesign = {
 
     // ---- the booth: a scalloped striped valance along the backdrop's top edge, bulbs along it, turned posts at its ends
     {
-      const n = 56, R = BD.radius - 0.8;
+      const n = 66, R = BD.radius - 0.8, first = BD.a0 - BACKDROP_MORE, last = BD.a1 + BACKDROP_MORE;
       for (let j = 0; j < n; j++) {
-        const a0 = BD.a0 + ((BD.a1 - BD.a0) * j) / n, a1 = BD.a0 + ((BD.a1 - BD.a0) * (j + 1)) / n, am = (a0 + a1) / 2;
+        const a0 = first + ((last - first) * j) / n, a1 = first + ((last - first) * (j + 1)) / n, am = (a0 + a1) / 2;
         const half = Math.sin((a1 - a0) / 2) * R + 0.05;
         // a striped panel with a scalloped lower edge
         const panel: Pt[] = [[half, 6], [-half, 6], [-half, 0]];
@@ -257,7 +250,7 @@ const design: MapDesign = {
         shop.put(j % 2 ? p.white : p.stripe, cutout(panel, 0.3), at(x, BD.y1 - 6, z, -am - Math.PI / 2));
         shop.put(p.bulb, ballGeo(0.6, 10), at(Math.cos(am) * (R - 0.6), BD.y1 - 8.4, Math.sin(am) * (R - 0.6)));
       }
-      for (const a of [BD.a0, BD.a1]) {
+      for (const a of [first, last]) {
         const x = Math.cos(a) * (BD.radius - 2), z = Math.sin(a) * (BD.radius - 2);
         shop.put(p.oak, turn(new Profile([[0, 2.2], [1.2, 2.2], [1.6, 1.4], [BD.y1 - BENCH_Y - 4, 1.2], [BD.y1 - BENCH_Y - 2, 1.8], [BD.y1 - BENCH_Y, 1.6]]), 16, 2), at(x, BENCH_Y, z));
         shop.put(p.brass, ballGeo(2, 14), at(x, BD.y1 + 1.8, z));

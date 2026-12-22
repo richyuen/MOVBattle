@@ -1,9 +1,8 @@
 import {
   Engine, Scene, HemisphericLight, DirectionalLight, Vector3, Color3, Color4,
-  PointerEventTypes, CascadedShadowGenerator, MeshBuilder, Mesh, StandardMaterial, VertexBuffer, Matrix,
+  PointerEventTypes, CascadedShadowGenerator, MeshBuilder, Mesh, StandardMaterial, VertexBuffer, Matrix, type AbstractMesh,
 } from "@babylonjs/core";
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
-import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { UnitMirror, mirrorOrder } from "./mirror/unitMirror";
@@ -12,10 +11,18 @@ import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { polishOn } from "./render/polish";
-import { addMiniature, setMiniatureOn } from "./render/miniature";
+import { Finish } from "./render/finish";
+import { LEAST, LIGHT, Pace, type PictureChoice } from "./render/pace";
 import { TeamBases } from "./render/teamBases";
 import { Ambient, setAmbientClock } from "./render/ambient";
+import { BURST, Cotton } from "./render/cotton";
+import { Spells } from "./render/spells";
+import { BattleView, Scout, type Body } from "./ui/battleView";
+import { Sightlines } from "./ui/sightlines";
+import { Title } from "./render/title";
+import { lampSide } from "./render/surfaces";
 import { BattleMarks } from "./render/battleMarks";
+import { Grass } from "./render/grass";
 import { BlockDebris } from "./render/blockDebris";
 import { HighlightRecorder, Director, type Moment } from "./render/highlights";
 
@@ -76,6 +83,8 @@ import { impact } from "./physics/impact";
 import { seededRandom, withOwnRandom } from "./physics/random";
 import { SoundEffects } from "./audio/sfx";
 import { HealthBars } from "./ui/healthBars";
+import { loadTypeface } from "./ui/typeface";
+import { CAMPAIGN_SPOTS, CampaignRelief, cordThrough } from "./ui/campaignMap";
 import { Ragdolls } from "./physics/ragdolls";
 import { PartHits } from "./physics/hits";
 import { PoseReader } from "./physics/pose";
@@ -248,8 +257,10 @@ scene.onBeforeRenderObservable.add(() => {
   const pullBack = Math.max(0, radius - 14);
   scene.fogStart = radius + HAZE_LEAD;
   scene.fogEnd = radius + HAZE_LEAD + HAZE_DEPTH;
-  // The shadow cascades reach as far as the fight and a little past it, however far back the eye is
-  shadowGen.shadowMaxZ = SHADOW_REACH + pullBack;
+  // The shadow cascades reach as far as the fight and a little past it, however far back the eye is. Written past Babylon's setter, which marks every
+  // mesh in the scene to have its shader worked out again: no shader depends on the reach, and each frame of a zoom took twice as long
+  const cascades = shadowGen as unknown as { _shadowMaxZ: number; _breaksAreDirty: boolean }, reach = SHADOW_REACH + pullBack;
+  if (cascades._shadowMaxZ !== reach) { cascades._shadowMaxZ = reach; cascades._breaksAreDirty = true; }
 });
 
 // Shadows
@@ -277,7 +288,12 @@ const defaultCameraRadiusLimit = camCtrl.camera.upperRadiusLimit;
 camCtrl.setGroundBounds(clampToIsland);
 bodyEl.classList.toggle("touch-device", camCtrl.isTouchDevice);
 // The interface in the workshop's wood and brass (index.html, body.skin-wood); ?ui=plain is the dark glass it was
-bodyEl.classList.toggle("skin-wood", new URLSearchParams(location.search).get("ui") !== "plain");
+const woodSkin = new URLSearchParams(location.search).get("ui") !== "plain";
+bodyEl.classList.toggle("skin-wood", woodSkin);
+document.documentElement?.classList?.toggle("wood", woodSkin);
+if (woodSkin && mirrorRole !== "worker" && !headless) {
+  void loadTypeface().then(() => document.documentElement.classList.add("face-ready"));
+}
 // Touch has no Space or Tab: a Stop tab stands at the top of the screen during the fight
 document.getElementById("btnStopBattle")?.addEventListener("click", () => stopBattle());
 // The tray's height changes with the width (tabs and the grid wrap): the budget badge and the touch camera buttons sit above it, never over it
@@ -380,6 +396,12 @@ bindHeldCameraButton(btnTouchRotateRightEl, "rotateRight");
 bindHeldCameraButton(btnTouchCameraDownEl, "moveDown");
 bindHeldCameraButton(btnTouchCameraUpEl, "moveUp");
 
+// What happens to a frame before the bloom and the grade: occlusion and bounced light, reflections, the lens (render/finish.ts). Made first, so the
+// pipeline below works on what it leaves.
+const EDGE_SAMPLES = engine.webGLVersion >= 2 ? 4 : 1;
+const finish = headless ? null : new Finish(scene, camCtrl.camera, { shade: polishOn("shade"), mirror: polishOn("gloss"), lens: polishOn("miniature"), samples: EDGE_SAMPLES });
+(window as any).__finish = finish; // for look scripts
+
 // Bloom post-processing
 const pipeline = new DefaultRenderingPipeline("default", true, scene, [camCtrl.camera]);
 pipeline.bloomEnabled = true;
@@ -387,39 +409,26 @@ pipeline.bloomThreshold = 0.65;
 pipeline.bloomWeight = 0.15; // slight: at 0.4 every sunlit white, clouds and snow crests first, carried a wide white rim
 pipeline.bloomKernel = 64;
 pipeline.bloomScale = 0.5;
-// Edges are smoothed by four samples a pixel where the browser can (WebGL 2): FXAA smooths by blurring, and took the crispness off every outline and
-// painted line with it (measured on the Tribal Hills overview: a third less edge contrast)
-const multisample = engine.webGLVersion >= 2;
-pipeline.samples = multisample ? 4 : 1;
-pipeline.fxaaEnabled = !multisample;
+// Edges are smoothed by four samples a pixel where the browser can (WebGL 2; the finish asks the prepass for them, which is what the scene is drawn
+// into): FXAA smooths by blurring, and took the crispness off every outline and painted line with it (measured on the Tribal Hills overview: a third
+// less edge contrast)
+pipeline.samples = 1;
+pipeline.fxaaEnabled = EDGE_SAMPLES === 1 || !finish?.able;
 
 // Color grading / tone mapping
 pipeline.imageProcessingEnabled = true;
 pipeline.imageProcessing.toneMappingEnabled = true;
-pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+// Khronos' neutral curve: a paint keeps its hue and its white however bright the lamp on it. ACES turned the reds to orange and every white grey.
+pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
 pipeline.imageProcessing.vignetteEnabled = true;
 pipeline.imageProcessing.vignetteWeight = 1.6; // at 0.3 the corners were no darker than the middle (tabs_screenshot_05 falls off toward every corner)
 pipeline.imageProcessing.vignetteStretch = 0.5;
-pipeline.imageProcessing.exposure = 1.12;
-pipeline.imageProcessing.contrast = 1.2;
-// ACES rolls colour off toward grey as it compresses the brights: a saturation lift puts the paint's colour back
+pipeline.imageProcessing.exposure = 1.02;
+pipeline.imageProcessing.contrast = 1.28;
 const grade = new ColorCurves();
-grade.globalSaturation = 25;
+grade.globalSaturation = 6;
 pipeline.imageProcessing.colorCurves = grade;
 pipeline.imageProcessing.colorCurvesEnabled = true;
-
-// SSAO — soft contact shadows in crevices
-const ssao = new SSAO2RenderingPipeline("ssao", scene, {
-  ssaoRatio: 0.5,
-  blurRatio: 0.5,
-});
-ssao.radius = 1.5;
-ssao.totalStrength = 0.8;
-ssao.samples = 16;
-ssao.maxZ = 100;
-scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline("ssao", camCtrl.camera);
-// The miniature blur goes last, over the finished picture (render/miniature.ts)
-if (polishOn("miniature")) addMiniature(camCtrl.camera);
 
 // Glow layer — FxPreset units with emissive glow
 const glowLayer = new GlowLayer("glow", scene, {
@@ -427,11 +436,23 @@ const glowLayer = new GlowLayer("glow", scene, {
   blurKernelSize: 32,
 });
 glowLayer.intensity = 0.6;
+{
+  // What the glow leaves out, by id. The engine keeps it as an array which it searches for every mesh of every frame and never shortens, so each
+  // battle's missiles and effects made every later battle draw slower.
+  const dark = new Set<number>(), thin = (glowLayer as unknown as { _thinEffectLayer: { hasMesh(m: AbstractMesh): boolean; renderingGroupId: number } })._thinEffectLayer;
+  glowLayer.addExcludedMesh = (mesh) => { dark.add(mesh.uniqueId); };
+  glowLayer.removeExcludedMesh = (mesh) => { dark.delete(mesh.uniqueId); };
+  glowLayer.hasMesh = thin.hasMesh = (mesh) => (thin.renderingGroupId === -1 || mesh.renderingGroupId === thin.renderingGroupId) && !dark.has(mesh.uniqueId);
+  scene.onMeshRemovedObservable.add((mesh) => { dark.delete(mesh.uniqueId); });
+}
 // Only what is truly self-lit glows. Nearly every material carries a faint glow of its own as fill light (paint 0.02-0.15, skin 0.3), and the layer
 // blurred all of it back over the picture: a pale veil across the whole field that greyed the colours and softened every edge. A glow under
 // GLOW_FLOOR is left out, one over GLOW_FULL blooms as before, eased between.
 const GLOW_FLOOR = 0.2, GLOW_FULL = 0.45;
-glowLayer.customEmissiveColorSelector = (_mesh, _subMesh, material, result) => {
+// The battle's magic, drawn as glass and light (render/spells.ts)
+const spells = Spells.able(scene) ? new Spells(scene) : null;
+glowLayer.customEmissiveColorSelector = (mesh, _subMesh, material, result) => {
+  if (spells?.bloom(mesh, result)) return;
   const m = material as { emissiveColor?: Color3; emissiveIntensity?: number; emissiveTexture?: { level: number } | null; alpha: number };
   const e = m.emissiveColor;
   if (!e) { result.set(0, 0, 0, 0); return; }
@@ -484,7 +505,7 @@ const sceneMirrorSink = mirrorRole === "page" ? new SceneMirrorSink(scene, (ref)
 const mirrorSpawns: { unitId: string; team: number; at: [number, number, number]; options: Record<string, unknown> }[] = [];
 let mirrorSpawnDepth = 0;
 /** Worker: the shakes and shots since the last frame, for the page's camera and speakers */
-type MirrorCue = { k: "heavy" | "explosion"; intensity: number } | { k: "blast"; at: [number, number, number]; scale: number } | { k: "launch"; shape: Parameters<SoundEffects["launch"]>[0]; at: { x: number; y: number; z: number } };
+type MirrorCue = { k: "heavy" | "explosion"; intensity: number } | { k: "blast"; at: [number, number, number]; scale: number } | { k: "cotton"; list: number[]; at: number } | { k: "launch"; shape: Parameters<SoundEffects["launch"]>[0]; at: { x: number; y: number; z: number } };
 const mirrorCues: MirrorCue[] = [];
 const impactPresentation = new ImpactPresentation();
 impactPresentation.visualEffects = visualEffects;
@@ -515,11 +536,59 @@ const teamBases = polishOn("bases") ? new TeamBases(scene, camCtrl.camera) : nul
 const NO_UNITS: readonly RuntimeUnit[] = [];
 // The felt marked by the battle: trampled, rutted and scuffed where men fell (render/battleMarks.ts), from the render loop only
 const battleMarks = polishOn("marks") ? new BattleMarks(scene) : null;
+// Static grass on every felt lawn, pressed and burnt by those marks (render/grass.ts)
+const grass = polishOn("grass") ? new Grass(scene) : null;
+(window as any).__grass = grass; // for look and timing scripts
 // Toy blocks knocked off the scenery by a siege blast (render/blockDebris.ts): on the page from its own battle or the worker's cue
 const blockDebris = polishOn("blocks") ? new BlockDebris(scene) : null;
+// The battle's dust, smoke, fire and flying shavings (render/cotton.ts): the battle's effects ask for them, here or by the worker's cue
+// How much of the picture this card is asked for (render/pace.ts): all of it, or on one that cannot keep up, less by steps
+const setPictureLevel = (level: number): void => {
+  const light = level >= LIGHT;
+  finish?.ease(level >= 1 ? 1 : EDGE_SAMPLES, !light);
+  pipeline.fxaaEnabled = level >= 1 || !finish?.able || EDGE_SAMPLES === 1;
+  if (grass) grass.shown = !light;
+  engine.setHardwareScalingLevel(level >= LEAST ? (BASE_SCALE < 0.95 ? 1 : BASE_SCALE * 1.4) : BASE_SCALE);
+};
+const pace = headless || mirrorRole === "worker" ? null : new Pace(engine.getGlInfo().renderer, setPictureLevel);
+(window as any).__pace = pace; // for look scripts
+const cotton = headless || mirrorRole === "worker" ? null : new Cotton(scene, (meshes) => { for (const m of meshes) shadowGen.addShadowCaster(m, false); });
+if (cotton && finish) cotton.onFlash = (...flash) => finish.flash(...flash);
+if (cotton) cotton.onScorch = (x, z, r, how) => {
+  if (how === "singed") { battleMarks?.singe(x, z, r); return; }
+  if (how === "burnt") battleMarks?.scorch(x, z, r); else battleMarks?.dent(x, z, r);
+  grass?.gust(x, z, r, worldTimeSeconds);
+};
+/** Worker: the bursts asked for since the last frame */
+const mirrorBursts: number[] = [];
+visualEffects.burst = (kind, at, a, b, c) => {
+  if (mirrorRole === "worker") mirrorBursts.push(kind, worldTimeSeconds, at.x, at.y, at.z, a, b, c.r, c.g, c.b);
+  else cotton?.burst(kind, worldTimeSeconds, at.x, at.y, at.z, a, b, c.r, c.g, c.b);
+};
+const ANY = new Color3(1, 1, 1);
+RuntimeUnit.onBurning = (at, tall, wide) => visualEffects.burst?.(BURST.burn, at, tall, wide, ANY);
 // Highlights (render/highlights.ts; the machinery is with the worker's battle, below)
 const recorder = new HighlightRecorder();
 const director = new Director(camCtrl.camera);
+director.onCut = () => camCtrl.endSwoop();
+/** Finds where a fight can be seen from (ui/battleView.ts), for the battle's camera, the replay's and the result's */
+const scout = polishOn("scout") ? new Scout(new Sightlines(scene), camCtrl.camera) : null;
+/** The living as the camera sees them, on the drawn ground */
+function bodiesToSee(): Body[] {
+  const out: Body[] = [];
+  for (const u of placedUnits) {
+    if (u.linkedParent || u.isDead || u.hasLeft) continue;
+    out.push({ x: u.position.x, y: groundHeightAt(u.position.x, u.position.z) + u.position.y, z: u.position.z, h: Math.max(0.8, u.body.metrics.overallHeight), r: u.collisionBodyRadius, team: u.team === 0 ? 0 : 1 });
+  }
+  return out;
+}
+if (scout) {
+  camCtrl.scout = director.scout = scout;
+  camCtrl.lamp = () => Math.atan2(-dir.direction.z, -dir.direction.x);
+  camCtrl.view = new BattleView(scout, bodiesToSee, () => 0.65);
+  director.bodies = bodiesToSee;
+  (window as any).__view = { scout, view: camCtrl.view, bodies: bodiesToSee }; // for look scripts
+}
 const fallenNoted = new Set<RuntimeUnit>();
 /** The battle that can be watched again: its seed, the field it was fought on, its moments and who won */
 let replayReady: { seed: number; key: string; moments: Moment[]; winner: number | null } | null = null;
@@ -539,7 +608,10 @@ if (mirrorRole === "page") document.body.appendChild(replayBadge);
 let battlePaused = false;
 const hudBadge = document.createElement("div");
 hudBadge.id = "hudBadge";
-hudBadge.style.cssText = replayBadge.style.cssText.replace("top:14px", "top:48px").replace("letter-spacing:0.12em", "letter-spacing:0.04em");
+hudBadge.style.cssText = replayBadge.style.cssText;
+// (the browser writes the text back with spaces, so nothing in it can be swapped by its spelling here)
+hudBadge.style.top = "48px";
+hudBadge.style.letterSpacing = "0.04em";
 if (mirrorRole !== "worker") document.body.appendChild(hudBadge);
 type ManualView = "first" | "third";
 const MANUAL_VIEW_KEY = "movbattle.manualView";
@@ -568,7 +640,7 @@ function setManualView(view: ManualView): void {
 
 function syncHud(): void {
   const parts: string[] = [];
-  if (battlePaused) parts.push("PAUSED \u00B7 Space to resume");
+  if (battlePaused) parts.push(camCtrl.isTouchDevice ? "Paused" : "PAUSED \u00B7 Space to resume");
   if (manual.unit) parts.push(`${manual.unit.definition.displayName} \u00B7 WASD move \u00B7 mouse aim \u00B7 click to strike \u00B7 Tab to let go`);
   hudBadge.textContent = parts.join("   \u2014   ");
   hudBadge.style.display = parts.length ? "" : "none";
@@ -748,8 +820,9 @@ function aimManualCamera(): void {
   } else {
     const target = new Vector3(u.position.x, ground + h * 0.85, u.position.z);
     const radius = Math.min(30, Math.max(4, h * 2.2 + 2.5));
-    const beta = Math.min(1.5, Math.max(0.45, 1.15 - manual.pitch * 0.6));
-    camCtrl.holdManual(target, Math.atan2(-fz, -fx), beta, radius);
+    const beta = Math.min(1.5, Math.max(0.45, 1.15 - manual.pitch * 0.6)), alpha = Math.atan2(-fz, -fx);
+    // nearer where a wall or the hill behind him is in the way
+    camCtrl.holdManual(target, alpha, beta, scout ? scout.room(target, alpha, beta, radius) : radius);
   }
 }
 
@@ -759,6 +832,11 @@ if (mirrorRole !== "worker") {
   const settingsPanel = document.getElementById("settingsPanel");
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=manualView]")) {
     input.addEventListener("change", () => { if (input.checked) setManualView(input.value === "third" ? "third" : "first"); });
+  }
+  // How much of the picture is drawn: as the card can, or as the player says (render/pace.ts)
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=picture]")) {
+    input.checked = input.value === pace?.choice;
+    input.addEventListener("change", () => { if (input.checked) pace?.choose(input.value as PictureChoice); });
   }
   document.getElementById("btnSettings")?.addEventListener("click", () => settingsPanel?.classList.toggle("visible"));
   document.getElementById("btnSettingsClose")?.addEventListener("click", () => settingsPanel?.classList.remove("visible"));
@@ -793,10 +871,13 @@ function syncPolish(): void {
   teamBases?.sync(shot ? NO_UNITS : placedUnits);
   if (battleMarks) battleMarks.hazards = activeMapInstance.hazards;
   battleMarks?.sync(placedUnits, stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result, !shot);
+  grass?.sync(worldTimeSeconds, battleMarks?.texture ?? null);
   if (blockDebris) { blockDebris.obstacles = activeMapInstance.obstacles; blockDebris.sync(worldTimeSeconds, stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result); }
+  cotton?.sync(worldTimeSeconds, stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result || worldTimeSeconds < titleWoolUntil);
   setAmbientClock(worldTimeSeconds);
+  spells?.sync();
   ambient?.sync(!shot);
-  setMiniatureOn(!shot);
+  if (finish) { finish.lensOn = !shot; finish.now = worldTimeSeconds; }
 }
 projectileSystem.visualEffects = visualEffects;
 projectileSystem.impactPresentation = impactPresentation;
@@ -837,6 +918,7 @@ function lifeWinner(): number | null {
 }
 (window as any).__ragdolls = ragdolls; // for timing scripts
 (window as any).__simulation = simulation; // for measuring scripts (scenario-spread.mjs SETUP)
+(window as any).__scene = scene; // for look and timing scripts
 unitFactory.shadowGenerator = shadowGen;
 // ?shadowproxy=0 leaves every piece of a unit as its own shadow caster, to compare against
 if (new URLSearchParams(location.search).get("shadowproxy") !== "0") unitFactory.shadowProxies = new ShadowProxies(scene, shadowGen);
@@ -887,72 +969,93 @@ let galleryCaptureSession: {
 } | null = null;
 RuntimeUnit.timeNowSeconds = () => worldTimeSeconds;
 
-interface TitleIntroState {
-  active: boolean;
-  started: boolean;
-  loadReady: boolean;
-  renderReady: boolean;
-  cleanupTimer: ReturnType<typeof setTimeout> | null;
-}
+/**
+ * How the page opens: under a wooden cover until the set can be drawn, then on the title's own scene (render/title.ts), if there is to be one.
+ * Null once it is over; loading a map, starting a battle or a script's skipTitleIntro ends it at once.
+ */
+let titleIntro: { scene: Title | null; timer: ReturnType<typeof setTimeout> | null } | null = titleIntroEl ? { scene: null, timer: null } : null;
+/** The title's last puffs of wool are let hang this long into the placement view (world time) */
+let titleWoolUntil = -Infinity;
+/** How long the cover waits for a card still building shaders */
+const TITLE_COVER_MOST_MS = 15000;
 
-const TITLE_INTRO_DURATION_MS = 3200;
-
-let titleIntro: TitleIntroState | null = titleIntroEl
-  ? {
-      active: true,
-      started: false,
-      loadReady: false,
-      renderReady: false,
-      cleanupTimer: null,
-    }
-  : null;
-
-function tryStartTitleIntro(): void {
-  if (!titleIntro?.active || titleIntro.started) return;
-  if (!titleIntro.loadReady || !titleIntro.renderReady) return;
-  if (!titleIntroEl?.isConnected) {
-    dismissTitleIntro();
-    return;
-  }
-
-  titleIntro.started = true;
-  titleIntroEl.classList.add("title-intro-playing");
-  titleIntro.cleanupTimer = setTimeout(() => dismissTitleIntro(), TITLE_INTRO_DURATION_MS);
-}
-
-function markTitleIntroRenderReady(): void {
-  if (!titleIntro?.active) return;
-  titleIntro.renderReady = true;
-  tryStartTitleIntro();
-}
-
-function markTitleIntroLoadReady(): void {
-  if (!titleIntro?.active) return;
-  titleIntro.loadReady = true;
-  scene.onAfterRenderObservable.addOnce(markTitleIntroRenderReady);
-}
-
-function scheduleTitleIntroStart(): void {
+async function openTitleIntro(): Promise<void> {
+  await (window as any).artReady;
   if (!titleIntro) return;
-  if (document.readyState === "complete") {
-    markTitleIntroLoadReady();
-  } else {
-    window.addEventListener("load", markTitleIntroLoadReady, { once: true });
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (cotton) cotton.warming = true;
+  spells?.warm();
+  if (!headless && polishOn("title") && !calm && titleIntroEl?.isConnected && !bodyEl.classList.contains("capture-mode") && stateMachine.currentState === GameState.Placement && placedUnits.length === 0) {
+    titleIntro.scene = new Title(scene, camCtrl.camera, {
+      puff: (x, y, z, size) => {
+        titleWoolUntil = worldTimeSeconds + 1.6;
+        cotton?.burst(size < 2 ? BURST.kick : BURST.smoke, worldTimeSeconds, x, y, z, size, 0, 0.95, 0.91, 0.82);
+      },
+      blast: (x, y, z, size) => {
+        if (!cotton) return;
+        titleWoolUntil = worldTimeSeconds + 4;
+        // (the lawn is left as it was: nothing has been fought on it)
+        const scorch = cotton.onScorch;
+        cotton.onScorch = null;
+        cotton.burst(BURST.blast, worldTimeSeconds, x, y, z, size, 0, 1, 1, 1);
+        cotton.onScorch = scorch;
+      },
+      gust: (x, z, r) => grass?.gust(x, z, r, worldTimeSeconds),
+      cast: (meshes) => { for (const m of meshes) shadowGen.addShadowCaster(m, false); },
+      uncast: (meshes) => { for (const m of meshes) shadowGen.removeShadowCaster(m, false); },
+    }, { lamp: lampSide(scene), solids: activeMapInstance.obstacles.map((o) => ({ x: o.center.x, z: o.center.z, r: o.type === "box" ? Math.max(o.halfX, o.halfZ) : o.radius })) });
+    bodyEl.classList.add("title-showing");
+    setPlacementGuidesVisible(scene, false);
   }
+  // Up only once the card draws at its ease: the first frame with everything in it can take a second or two after the shaders are built
+  const began = performance.now();
+  let easy = 0;
+  const look = (): void => {
+    if (!titleIntro) return;
+    if (headless || !titleIntroEl?.isConnected) { dismissTitleIntro(); return; }
+    easy = scene.isReady() && engine.areAllEffectsReady() && engine.getDeltaTime() < 60 ? easy + 1 : 0;
+    if (easy < 4 && performance.now() - began < TITLE_COVER_MOST_MS) { titleIntro.timer = setTimeout(look, 60); return; }
+    if (cotton) cotton.warming = false;
+    titleIntroEl.classList.add("title-lift");
+    if (titleIntro.scene) titleIntro.scene.start();
+    else titleIntro.timer = setTimeout(dismissTitleIntro, 700);
+  };
+  look();
+}
+
+/** The title's next frame; when it has run, the page is the player's */
+function stepTitleIntro(dt: number): void {
+  if (!titleIntro?.scene) return;
+  // a script that takes the title off the page, or the interface off the picture, wants the battlefield
+  if (!titleIntroEl?.isConnected || bodyEl.classList.contains("capture-mode")) { dismissTitleIntro(); return; }
+  titleIntro.scene.update(dt);
+  if (titleIntro.scene.over) dismissTitleIntro();
 }
 
 function dismissTitleIntro(): void {
   if (!titleIntro) return;
-  titleIntro.active = false;
-  window.removeEventListener("load", markTitleIntroLoadReady);
-  if (titleIntro.cleanupTimer) {
-    clearTimeout(titleIntro.cleanupTimer);
-  }
-  titleIntroEl?.remove();
+  if (titleIntro.timer) clearTimeout(titleIntro.timer);
+  if (titleIntro.scene) { titleIntro.scene.dispose(); setPlacementGuidesVisible(scene, stateMachine.currentState === GameState.Placement); }
   titleIntro = null;
+  if (cotton) cotton.warming = false;
+  titleIntroEl?.remove();
+  bodyEl.classList.remove("title-showing");
 }
 
-scheduleTitleIntroStart();
+if (titleIntro) {
+  if (document.readyState === "complete") setTimeout(openTitleIntro, 0);
+  else window.addEventListener("load", openTitleIntro, { once: true });
+  // A click or a key while the title plays only hurries it: the ground under the cursor is still on its way
+  const hurry = (e: Event): void => {
+    if (!titleIntro) { for (const kind of kinds) window.removeEventListener(kind, hurry, true); return; }
+    if (!titleIntro.scene || (e instanceof KeyboardEvent && /^(Shift|Control|Alt|Meta|F\d+)$/.test(e.key))) return;
+    if (e.type !== "contextmenu" && e.type !== "click") titleIntro.scene.hurry();
+    e.stopPropagation();
+    if (e.cancelable) e.preventDefault();
+  };
+  const kinds = ["pointerdown", "mousedown", "touchstart", "click", "contextmenu", "wheel", "keydown"];
+  for (const kind of kinds) window.addEventListener(kind, hurry, { capture: true, passive: false });
+}
 
 function rotateOffsetByYaw(offset: Vector3, yaw: number): Vector3 {
   const sin = Math.sin(yaw);
@@ -1165,6 +1268,7 @@ function loadMapById(mapId: BattleMapId): void {
   activeMapInstance.dispose?.();
   activeMapInstance = loadBattleMap(scene, mapId);
   setActiveHeightField(activeMapInstance.height ?? null);
+  scout?.sight.forget();
   RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
   ragdolls.setObstacles(RuntimeUnit.obstacles);
   RuntimeUnit.hazards = activeMapInstance.hazards;
@@ -1265,6 +1369,18 @@ function updateCampaignStatusDisplay(): void {
   campaignStatusEl.textContent = `${activeCampaign.displayName} — ${ordinal}/${activeCampaign.scenarios.length}: ${activeScenario.displayName} (${modeLabel})`;
 }
 
+/** A sandbox map's picture (loop/scripts/map-thumbs.mjs), relative to the page */
+const mapPhoto = (mapId: string): string => `maps/thumbs/${mapId.replace(".", "_")}.jpg`;
+
+/** The stage's battlefield, framed at the head of the campaign's card */
+function showCampaignPhoto(mapId: string | undefined): void {
+  const photo = document.getElementById("campaignCardPhoto") as HTMLImageElement | null;
+  if (!photo || !woodSkin || !mapId) return;
+  photo.onload = () => { photo.hidden = false; };
+  photo.onerror = () => { photo.hidden = true; };
+  if (!photo.src.endsWith(mapPhoto(mapId))) photo.src = mapPhoto(mapId);
+}
+
 function populateCampaignScenarioList(campaignId: CampaignId | null): void {
   campaignScenarioListEl.innerHTML = "";
   if (!campaignId) {
@@ -1285,6 +1401,7 @@ function populateCampaignScenarioList(campaignId: CampaignId | null): void {
   if (defaultScenarioId) {
     selectedCampaignScenarioId = defaultScenarioId;
   }
+  showCampaignPhoto((campaign.scenarios.find((s) => s.id === defaultScenarioId) ?? campaign.scenarios[0])?.mapId);
 
   campaign.scenarios.forEach((scenario, index) => {
     const btn = document.createElement("button");
@@ -1294,7 +1411,23 @@ function populateCampaignScenarioList(campaignId: CampaignId | null): void {
     const cleared = isScenarioCleared(campaign.id, scenario.id);
     btn.classList.toggle("cleared", cleared);
     // One caps line per level: its number and name, the description left as the hover title
-    btn.textContent = `${index + 1}  ${scenario.displayName}${cleared ? "  \u2713" : ""}`;
+    if (woodSkin) {
+      btn.innerHTML = `<b>${index + 1}</b><span class="stage-say"><span class="stage-name"></span><span class="stage-army"></span></span>${cleared ? `<i class="stage-won">\u2713</i>` : ""}`;
+      btn.querySelector(".stage-name")!.textContent = scenario.displayName;
+      // the enemy's army, the most numerous kinds first
+      const army = new Map<string, number>();
+      for (const p of scenario.placements) if (p.team === 1) army.set(p.unitId, (army.get(p.unitId) ?? 0) + 1);
+      for (const [unitId, count] of [...army].sort((a, b) => b[1] - a[1]).slice(0, 5)) {
+        const face = portraitOf(unitId, "stage-face");
+        if (!face) continue;
+        const foe = document.createElement("span");
+        foe.className = "stage-foe";
+        foe.title = getUnit(unitId)?.displayName ?? "";
+        foe.append(face, String(count));
+        btn.querySelector(".stage-army")!.appendChild(foe);
+      }
+      for (const kind of ["pointerenter", "focus"]) btn.addEventListener(kind, () => showCampaignPhoto(scenario.mapId));
+    } else btn.textContent = `${index + 1}  ${scenario.displayName}${cleared ? "  \u2713" : ""}`;
     btn.title = scenario.description;
     btn.addEventListener("click", () => {
       const nextSession = createCampaignSession(campaign.id, campaignSession?.unlimited ?? false, scenario.id);
@@ -1318,8 +1451,9 @@ function populateCampaignList(): void {
     selectedCampaignScenarioId = last?.scenarioId ?? campaigns[0].scenarios[0]?.id ?? null;
   }
   // The campaigns as numbered nodes along a dashed route over the map, a tiny caps name under each
-  const at = (index: number): [number, number] => CAMPAIGN_NODE_AT[index % CAMPAIGN_NODE_AT.length];
-  campaignRouteEl.setAttribute("d", campaigns.map((_, index) => `${index === 0 ? "M" : "L"}${at(index)[0]} ${at(index)[1]}`).join(" "));
+  const at = (index: number): [number, number] => (woodSkin ? CAMPAIGN_SPOTS[campaigns[index].id]?.at : undefined) ?? CAMPAIGN_NODE_AT[index % CAMPAIGN_NODE_AT.length];
+  const route = woodSkin ? cordThrough(campaigns.map((_, index) => at(index))) : campaigns.map((_, index) => `${index === 0 ? "M" : "L"}${at(index)[0]} ${at(index)[1]}`).join(" ");
+  for (const path of campaignRouteEl.parentElement!.children) path.setAttribute("d", route);
   campaigns.forEach((campaign, index) => {
     const btn = document.createElement("button");
     btn.className = "campaign-item";
@@ -1328,7 +1462,11 @@ function populateCampaignList(): void {
     btn.style.left = `${at(index)[0]}%`;
     btn.style.top = `${at(index)[1]}%`;
     btn.title = campaign.description;
-    btn.innerHTML = `${index + 1}<span class="campaign-item-title">${campaign.displayName}</span>`;
+    if (woodSkin) {
+      btn.innerHTML = `<span class="campaign-item-number">${index + 1}</span><span class="campaign-item-title">${campaign.displayName.replace(/^The /, "")}</span>`;
+      const face = portraitOf(CAMPAIGN_SPOTS[campaign.id]?.face ?? "", "campaign-item-face");
+      if (face) btn.prepend(face);
+    } else btn.innerHTML = `${index + 1}<span class="campaign-item-title">${campaign.displayName}</span>`;
     btn.addEventListener("click", () => {
       selectedCampaignId = campaign.id;
       selectedCampaignScenarioId = campaign.scenarios[0]?.id ?? null;
@@ -1366,7 +1504,7 @@ function populateMapPicker(): void {
     thumb.alt = "";
     thumb.loading = "lazy";
     // Relative to the page (served under /MOVBattle/), where vite copies web/public/
-    thumb.src = `maps/thumbs/${choice.id.replace(".", "_")}.jpg`;
+    thumb.src = mapPhoto(choice.id);
     thumb.addEventListener("error", () => thumb.remove());
     const label = document.createElement("span");
     label.className = "map-picker-label";
@@ -1401,6 +1539,21 @@ function pickSandboxMap(mapId: BattleMapId): void {
   showStatus(`Map: ${activeMapInstance.displayName}.`);
 }
 
+/** The carved relief under the campaign's nodes (ui/campaignMap.ts), made the first time it is asked for; without it the flat land shows */
+let relief: CampaignRelief | null | undefined;
+function carveCampaignMap(visible: boolean): void {
+  const canvas = document.getElementById("campaignRelief") as HTMLCanvasElement | null, area = document.getElementById("campaignList");
+  if (!canvas || !area || !woodSkin || (headless && !visible && !relief)) return;
+  if (!visible) { relief?.hide(); return; }
+  if (relief === undefined) {
+    relief = CampaignRelief.on(canvas);
+    canvas.hidden = !relief;
+    canvas.parentElement!.classList.toggle("carved", !!relief);
+    window.addEventListener("resize", () => { if (campaignOverlayEl.classList.contains("visible")) relief?.show(area.getBoundingClientRect()); });
+  }
+  relief?.show(area.getBoundingClientRect());
+}
+
 function toggleCampaignOverlay(visible: boolean): void {
   campaignOverlayEl.classList.toggle("visible", visible);
   campaignOverlayEl.setAttribute("aria-hidden", visible ? "false" : "true");
@@ -1409,6 +1562,7 @@ function toggleCampaignOverlay(visible: boolean): void {
     selectedCampaignScenarioId = campaignSession?.scenarioId ?? selectedCampaignScenarioId;
     populateCampaignList();
   }
+  carveCampaignMap(visible);
   updateCampaignStatusDisplay();
 }
 
@@ -1525,6 +1679,13 @@ const FACTION_TAB_COLORS: Record<number, string> = {
   [FactionId.Custom]: "#7a5ccc",
 };
 
+/** The same colours deepened for the wood skin's counters, whose glyphs are cream (ui/skin.css) */
+const FACTION_ENAMELS: Record<number, string> = {
+  [FactionId.Tribal]: "#b3521f", [FactionId.Farmer]: "#c8901a", [FactionId.Medieval]: "#2f62c8", [FactionId.Ancient]: "#b07c2e", [FactionId.Viking]: "#1b8fa6",
+  [FactionId.Dynasty]: "#c42a20", [FactionId.Renaissance]: "#3b4796", [FactionId.Pirate]: "#4b5661", [FactionId.Spooky]: "#7850b8", [FactionId.WildWest]: "#a45a1c",
+  [FactionId.Legacy]: "#75808b", [FactionId.Good]: "#d39c1e", [FactionId.Evil]: "#701f22", [FactionId.Secret]: "#3f8258", [FactionId.Custom]: "#6340c6",
+};
+
 let activeFaction = ALL_UNITS[0]?.faction ?? FactionId.Tribal;
 
 function setFaction(faction: FactionId): void {
@@ -1537,6 +1698,7 @@ function setFaction(faction: FactionId): void {
     const fid = Number(tab.dataset.faction);
     tab.classList.toggle("active", fid === faction);
     tab.style.borderBottomColor = fid === faction ? (FACTION_TAB_COLORS[fid] ?? "#fff") : "transparent";
+    tab.style.setProperty("--enamel", FACTION_ENAMELS[fid] ?? "#8a5226");
   });
 }
 
@@ -1549,7 +1711,16 @@ function getFilteredFactionUnits(): UnitDefinition[] {
  * index in portraits.json). A unit the sheet does not hold, or a page that cannot load it, shows the line icon as before.
  */
 let portraits: { cell: number; cols: number; index: Map<string, number> } | null = null;
-const PORTRAIT_SIZE = 40;
+/** A unit's portrait on an element of its own; its size is the stylesheet's (--s). Null for a unit the sheet does not hold. */
+function portraitOf(id: string, className: string): HTMLElement | null {
+  const n = portraits?.index.get(id);
+  if (!portraits || n === undefined) return null;
+  const face = document.createElement("i");
+  face.className = className;
+  face.setAttribute("aria-hidden", "true");
+  for (const [name, value] of [["--cols", portraits.cols], ["--col", n % portraits.cols], ["--row", Math.floor(n / portraits.cols)]] as const) face.style.setProperty(name, String(value));
+  return face;
+}
 fetch("units/portraits.json").then((r) => (r.ok ? r.json() : null)).then((j: { cell: number; cols: number; ids: string[] } | null) => {
   if (!j?.ids?.length) return;
   portraits = { cell: j.cell, cols: j.cols, index: new Map(j.ids.map((id, n) => [id, n])) };
@@ -1563,16 +1734,9 @@ function populateUnitGrid(): void {
     const btn = document.createElement("button");
     btn.className = "unit-btn";
     btn.dataset.id = def.id;
-    const n = portraits?.index.get(def.id);
-    if (portraits && n !== undefined) {
-      const face = document.createElement("i");
-      face.className = "unit-portrait";
-      face.setAttribute("aria-hidden", "true");
-      const s = PORTRAIT_SIZE;
-      face.style.backgroundSize = `${portraits.cols * s}px auto`;
-      face.style.backgroundPosition = `${-(n % portraits.cols) * s}px ${-Math.floor(n / portraits.cols) * s}px`;
-      btn.appendChild(face);
-    } else {
+    const face = portraitOf(def.id, "unit-portrait");
+    if (face) btn.appendChild(face);
+    else {
       const glyph = unitGlyphPath(def.id, getUnitVisual(def.id));
       btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path${isSolidGlyph(glyph) ? ' class="solid"' : ""} d="${glyph}"/></svg>`;
     }
@@ -2200,6 +2364,7 @@ function mirrorApply(): void {
     for (const c of m.cues as MirrorCue[]) {
       if (c.k === "launch") sfx.launch(c.shape, c.at);
       else if (c.k === "blast") { blockDebris?.blast(c.at[0], c.at[1], c.at[2], c.scale); if (!director.active) recorder.blast(m.worldTime, c.at[0], c.at[2], c.scale); }
+      else if (c.k === "cotton") cotton?.take(c.list, c.at, worldTimeSeconds);
       else { camCtrl.shake(c.intensity); if (c.k === "heavy") sfx.heavyImpact(c.intensity); else sfx.explosion(c.intensity); }
     }
     mirrorStats.frames++; mirrorStats.worldTime = m.worldTime; mirrorStats.steps = m.steps; mirrorStats.busyMs += m.busy;
@@ -2372,6 +2537,7 @@ function resetBattle(options: {
   }
 
   simulation.endSimulation(worldTimeSeconds);
+  simulation.clearField();
   projectileSystem.dispose();
   visualEffects.dispose();
   impactPresentation.reset();
@@ -2453,13 +2619,14 @@ function frameSurvivorsForResult(winner: number | null): void {
   for (const unit of placedUnits) {
     if (unit.linkedParent) continue;
     const bounds = unit.body.root.getHierarchyBoundingVectors();
+    const ground = groundHeightAt(unit.position.x, unit.position.z); // the battle is flat; the shot is of men on a hill
     const survivor = !unit.isDead && (winner === null || unit.team === winner);
     const giant = !unit.isDead && bounds.max.y - unit.position.y > 4.2;
     const footprint = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) / 2;
     bodies.push({
       x: unit.position.x,
       z: unit.position.z,
-      y: Math.max(0, bounds.min.y), // a corpse's folded limbs reach under the ground, where no band can cut them
+      y: ground + Math.max(0, bounds.min.y), // a corpse's folded limbs reach under the ground, where no band can cut them
       r: unit.isDead || giant ? Math.max(0.4, footprint) : 0.5, // a standing man is his body, not the reach of his spear
       h: Math.max(0.3, bounds.max.y - Math.max(0, bounds.min.y)),
       standing: !unit.isDead,
@@ -2475,7 +2642,7 @@ function frameSurvivorsForResult(winner: number | null): void {
     box.maxX = Math.max(box.maxX, unit.position.x);
     box.minZ = Math.min(box.minZ, unit.position.z);
     box.maxZ = Math.max(box.maxZ, unit.position.z);
-    box.baseY = Math.min(box.baseY, unit.position.y);
+    box.baseY = Math.min(box.baseY, ground + unit.position.y);
     box.height = Math.max(box.height, bounds.max.y - unit.position.y);
   }
   if (box.height <= 0) return;
@@ -2624,6 +2791,7 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
     btnResultSecondaryEl.style.display = campaignSession ? "" : "none";
   }
   // TABS shows one word; only a lost campaign battle reads as a defeat
+  resultOverlayEl.dataset.winner = result.isDraw ? "draw" : String(result.winner);
   resultTitleEl.textContent = result.isDraw ? "Draw" : (campaignSession && result.winner !== 0 ? "Defeat!" : "Victory!");
   resultDetailEl.textContent = lastBattleRecap.summaryLines.join("\n");
   resultOverlayEl.classList.add("visible");
@@ -2680,6 +2848,7 @@ function playAgain(): void {
     budgetSystem.trySpend(unit.team, unit.definition.cost);
   }
 
+  simulation.clearField();
   projectileSystem.dispose();
   visualEffects.dispose();
   impactPresentation.reset();
@@ -5067,6 +5236,7 @@ const gameApi = {
   // Map picker thumbnails (loop/scripts/map-thumbs.mjs): a high oblique on the loaded map, fitted to its placement zones and its terrain's
   // height there, so a small map (the Simulation ramps) fills the tile as well as a big island does
   frameMapThumbnail: (spread = 1.1, beta = 0.9) => {
+    setPlacementGuidesVisible(scene, false); // a picture of the map, not of where to place
     const zones = activeMapInstance.placementZones ?? activeMapInstance.zones;
     const xs = zones.flatMap((z) => [z.center.x - z.size.x / 2, z.center.x + z.size.x / 2]);
     const zs = zones.flatMap((z) => [z.center.z - z.size.z / 2, z.center.z + z.size.z / 2]);
@@ -5347,8 +5517,12 @@ function finaleStep(dt: number): number {
   return FINALE.slow + (1 - FINALE.slow) * back * back * (3 - 2 * back);
 }
 
+let covering = 0;
+/** When this frame's work began, and how long the last one's took: what the card is not to blame for (render/pace.ts) */
+let frameBegan = 0, frameWork = 0;
 if (mirrorRole === "worker") runWorkerLoop();
 else engine.runRenderLoop(() => {
+  frameBegan = performance.now();
   const real = engine.getDeltaTime() / 1000;
   const dt = real * finaleStep(real);
   const fixed = !stepByFrame && stateMachine.currentState === GameState.Simulation;
@@ -5376,14 +5550,26 @@ else engine.runRenderLoop(() => {
   }
   if (stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result) sfx.pollBattle(simulation);
   readyWorkerField();
+  if (stateMachine.currentState === GameState.Placement) scout?.sight.work(2); // what stands where, for the battle's camera, before there is a battle
   healthBars.sync(simulation.units);
   syncPolish();
   aimManualCamera();
+  stepTitleIntro(real);
   updateManualHud();
+  if (coveredFor(real) > 0.3) { pace?.rest(); return; }
   hideHeldSelf();
   scene.render();
   showHeldSelf();
+  if (document.hidden || (titleIntro && !titleIntroEl?.classList.contains("title-lift"))) pace?.rest();
+  else pace?.frame(engine.getDeltaTime(), frameWork);
+  frameWork = performance.now() - frameBegan;
 });
+
+/** How long a page that hides the whole battlefield (the maps, the campaign) has been up, seconds: nothing is drawn under one */
+function coveredFor(dt: number): number {
+  const covered = mapOverlayEl.classList.contains("visible") || campaignOverlayEl.classList.contains("visible");
+  return (covering = covered ? covering + dt : 0);
+}
 
 /**
  * The worker's loop: the battle stepped in real time in fixed steps, nothing drawn, and after the steps of each turn every
@@ -5432,6 +5618,7 @@ function runWorkerLoop(): void {
     if ((stepped > 0 || stateMachine.currentState === GameState.Result) && !out && unitMirror && unitMirror.size > 0) {
       const t0 = performance.now();
       const spawns = mirrorSpawns.splice(0);
+      if (mirrorBursts.length) mirrorCues.push({ k: "cotton", list: mirrorBursts.splice(0), at: worldTimeSeconds });
       unitMirror.append(placedUnits);
       ragdolls.drawPose();
       const tp = performance.now();
@@ -5478,6 +5665,7 @@ function removeVanishedSummons(nowSeconds: number): void {
   }
 }
 
+const afterRandom = seededRandom(0xaf7e2);
 function tick(dt: number, nowSeconds: number): void {
   if (placementGhost && (stateMachine.currentState !== GameState.Placement || removeMode || placementGhost.unitId !== selectedUnitId)) clearPlacementGhost();
   if (stateMachine.currentState === GameState.Simulation && mirrored) {
@@ -5502,9 +5690,12 @@ function tick(dt: number, nowSeconds: number): void {
     if (!galleryCaptureSession && !manual.unit) camCtrl.followBattle(computeBattleFocus(), dt);
     checkVictory();
   } else if (stateMachine.currentState === GameState.Result) {
-    // The battle is over; the fallen still come to rest (in the worker, if it was the worker's)
+    // The battle is over; the fallen still come to rest, and what was in the air or burning runs out (in the worker, if it was the worker's)
     if (mirrored) mirrorApply();
-    else ragdolls.settle(dt);
+    else {
+      ragdolls.settle(dt);
+      withOwnRandom(() => { projectileSystem.coast(dt); visualEffects.update(dt, true); }, afterRandom);
+    }
   } else if (stateMachine.currentState === GameState.Placement) {
     // Still update units for idle animation if needed
     for (const unit of placedUnits) {

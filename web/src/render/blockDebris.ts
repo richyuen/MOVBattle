@@ -12,7 +12,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import "@babylonjs/core/Culling/ray";
-import { groundHeightAt } from "../map/terrain";
+import { groundHeightAt, isScenery } from "../map/terrain";
 import { withOwnRandom, seededRandom } from "../physics/random";
 import type { Obstacle } from "../map/obstacles";
 
@@ -77,7 +77,8 @@ export class BlockDebris {
     if (len < 0.05) { dir.set(o.center.x - bx, 0, o.center.z - bz); len = dir.length() || 1; }
     dir.scaleInPlace(1 / len);
     const ray = new Ray(from.subtract(dir.scale(0.3)), dir, len + 2.5);
-    const pick = this._scene.pickWithRay(ray, (m: AbstractMesh) => m.isEnabled() && m.isVisible && (m.layerMask & 0x0fffffff) !== 0 && !m.skeleton && m.getTotalVertices() > 0 && !!m.material && !m.name.startsWith("toyBlock") && !m.name.startsWith("battleMarks"));
+    // (the set alone: the blast's own fire and smoke stand in the way too, and blocks cut from those lost their paint as the effect ended)
+    const pick = this._scene.pickWithRay(ray, (m: AbstractMesh) => isScenery(m) && (m.layerMask & 0x0fffffff) !== 0 && m.getTotalVertices() > 0 && !!m.material);
     const mesh = pick?.hit ? pick.pickedMesh : null;
     if (!mesh || !pick?.pickedPoint) return;
     const at = pick.pickedPoint;

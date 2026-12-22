@@ -12,7 +12,7 @@ import type { MapDesign } from "../../kit";
 import type { Obstacle } from "../../../obstacles";
 import { facing, tube } from "../../../../units/redesign/wood/shop";
 import {
-  DEG, Profile, SetShop, at, backdrop, ballGeo, block, box, cap, cutout, hash, housePaints, paintBackdrop, plyWall, rgb, room, sheet, turn,
+  DEG, Profile, SetShop, at, backdrop, ballGeo, block, blockAt, box, cap, cutout, hash, housePaints, paintBackdrop, peaks, plyWall, rgb, room, sheet, turn,
   workbench, type Geo, type HousePaints, type Paint, type Pt, type RoomLook,
 } from "../set";
 
@@ -32,6 +32,7 @@ const NIGHT: RoomLook = {
   fillGround: rgb(0.14, 0.13, 0.3),
   fillPower: 0.46,
   haze: 2.6,
+  flowers: 0,
 };
 
 interface Paints extends HousePaints {
@@ -45,7 +46,7 @@ function villagePaints(shop: SetShop): Paints {
   return {
     ...h,
     skirt: shop.paint("skirtFelt", rgb(1, 0.88, 0.68), { rough: 0.9, texture: h.felt, tile: 3.5, glow: 0.2 }),
-    border: shop.paint("borderFelt", rgb(0.07, 0.36, 0.22), { rough: 0.9, texture: h.felt, tile: 3, glow: 0.14 }),
+    border: shop.paint("borderFelt", rgb(0.07, 0.36, 0.22), { rough: 0.9, turf: 0, texture: h.felt, tile: 3, glow: 0.14 }),
     flake: shop.paint("flakeFelt", rgb(1, 0.95, 0.84), { rough: 0.9, texture: h.felt, tile: 3, glow: 0.24 }),
     trim: shop.paint("trimFelt", rgb(0.92, 0.93, 1), { rough: 0.8, texture: h.felt, tile: 2.5, glow: 0.18 }),
     snow: shop.paint("snowFelt", rgb(0.76, 0.79, 0.96), { rough: 0.9, texture: h.felt, tile: 3.5, glow: 0.22 }),
@@ -210,20 +211,9 @@ const design: MapDesign = {
     {
       const ctx = painting.getContext() as CanvasRenderingContext2D;
       const W = 2048, H = 512;
-      // the peaks: slate triangles with snow caps, far row then near row
-      for (const [row, col, capCol] of [[0, "#2a3466", "#c9d2f2"], [1, "#1c244e", "#e6ecff"]] as const) {
-        for (let k = 0; k < 9; k++) {
-          const cx = (k + 0.5 + (row ? 0.5 : 0)) * (W / 9) + (hash(k + row * 20, 501) - 0.5) * 80;
-          const top = H * (row ? 0.34 : 0.26) + hash(k + row * 20, 502) * 60, half = 150 + hash(k + row * 20, 503) * 90, foot = H * 0.8;
-          ctx.fillStyle = col;
-          ctx.beginPath(); ctx.moveTo(cx - half, foot); ctx.lineTo(cx, top); ctx.lineTo(cx + half, foot); ctx.closePath(); ctx.fill();
-          const t = 0.32, lx = cx - half * t, rx = cx + half * t, sy = top + (foot - top) * t;
-          ctx.fillStyle = capCol;
-          ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(rx, sy);
-          for (let j = 1; j < 6; j++) { const u = rx - ((rx - lx) * j) / 6; ctx.lineTo(u, sy + (j % 2 ? 18 : 0)); }
-          ctx.lineTo(lx, sy); ctx.closePath(); ctx.fill();
-        }
-      }
+      // the peaks, snow on them in the moonlight: a far range half lost in the night air, then a near one
+      peaks(ctx, { at: 0.6, foot: 0.72, tall: 0.34, count: 11, seed: 1, shade: [34, 44, 92], lit: [92, 108, 172], snow: { lit: [150, 166, 220], shade: [84, 98, 160] }, mist: [40, 54, 116] });
+      peaks(ctx, { at: 0.72, foot: 0.86, tall: 0.42, count: 8, seed: 2, shade: [20, 28, 64], lit: [70, 86, 150], snow: { lit: [206, 218, 250], shade: [96, 112, 176] }, mist: [30, 42, 96] });
       // the valley wood: rows of dark pine silhouettes with white tips
       for (let row = 0; row < 3; row++) {
         const n = 70 + row * 20;
@@ -555,7 +545,7 @@ const design: MapDesign = {
         for (const bx of [0.4, 2.2, 3.8]) shop.put(p.brass, turn(new Profile([[-0.1, 1.06], [0.1, 1.06]]), 16, 1), at(0, 0, 0, 0, 1, 1, 1, 0, -Math.PI / 2).multiply(L(bx, 2.1, 0)));
         shop.put(p.lacquer, turn(new Profile([[0, 0.3], [0.9, 0.34], [1.4, 0.6], [1.6, 0.6]]), 12, 1), L(3.1, 3.0, 0));
         shop.put(p.brass, ballGeo(0.5, 10), L(1.4, 3.0, 0));
-        block(shop, p.plumLacquer, -2.4, 0.85, 0, 2.6, 2.9, 2.3);
+        blockAt(shop, p.plumLacquer, L(-2.4, 0.85, 0), 2.6, 2.9, 2.3);
         shop.put(p.maple, box(3.2, 0.3, 2.8), L(-2.4, 3.75, 0));
         for (const s of [-1, 1]) shop.put(p.amber, box(1.2, 1.0, 0.1), L(-2.4, 2.4, s * 1.18));
         shop.put(p.amber, ballGeo(0.42, 10), L(4.1, 2.1, 0));

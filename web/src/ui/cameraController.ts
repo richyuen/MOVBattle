@@ -1,5 +1,6 @@
 import { seededRandom } from "../physics/random";
 import { ArcRotateCamera, ArcRotateCameraPointersInput, Vector3, Scene } from "@babylonjs/core";
+import type { BattleView, Body, Fight, Scout } from "./battleView";
 
 export type GalleryCameraPresetId =
   | "faction_lineup_close"
@@ -48,6 +49,12 @@ export interface ShotBody { x: number; z: number; y: number; r: number; h: numbe
 
 const shakeRandom = seededRandom(0xca3e7a);
 
+/** The winners a view of the result is of, as the scout takes them: those about its target */
+function shotOf(view: CameraViewState, bodies: readonly ShotBody[]): Body[] {
+  const own = bodies.filter((b) => b.survivor).map((b) => ({ b, d: Math.hypot(b.x - view.target.x, b.z - view.target.z) - b.r })).sort((p, q) => p.d - q.d);
+  return own.filter(({ d }, i) => i === 0 || (i < 8 && d < 3.5)).map(({ b }) => ({ x: b.x, y: b.y, z: b.z, h: b.h, r: b.r, team: 0 }));
+}
+
 /** The placement view's zoom: the key pan's pace is in proportion to the zoom from here out, and to its square root closer in */
 const PAN_REF_RADIUS = 88;
 
@@ -66,7 +73,12 @@ export class CameraController {
   private readonly _verticalSpeed = 4.5;
   private readonly _minTargetY = -2.5;
   private readonly _maxTargetY = 8;
-  private _transition: { from: CameraViewState; to: CameraViewState; elapsed: number; duration: number } | null = null;
+  private _transition: { from: CameraViewState; to: CameraViewState; elapsed: number; duration: number; /** the lens it starts and ends with */ fov?: [number, number]; /** down from above, then level */ dive?: boolean } | null = null;
+  /** Finds where the fight can be seen from, and keeps the battle's view there (battleView.ts); null on a headless page and under ?polish=-scout, where the view is the plan below as it stands */
+  scout: Scout | null = null;
+  view: BattleView | null = null;
+  /** The bearing the map's lamp shines from: the winners are best seen from that side */
+  lamp: () => number = () => -Math.PI / 2;
   /** Where the melee swoop, and each follow step since, left the camera; null once anything else has moved it, and then it is the player's. */
   private _battleAim: CameraViewState | null = null;
   private _standoffAim: CameraViewState | null = null;
@@ -225,8 +237,9 @@ export class CameraController {
   holdManual(target: Vector3, alpha: number, beta: number, radius: number, fov?: number): void {
     const c = this.camera;
     if (!this._manualLimits) {
+      this.endSwoop();
+      this.view?.stop();
       this._manualLimits = { lowerR: c.lowerRadiusLimit, upperR: c.upperRadiusLimit, lowerB: c.lowerBetaLimit, upperB: c.upperBetaLimit, minZ: c.minZ, fov: c.fov };
-      this._transition = null;
       this._battleAim = null;
       this._resultDrift = 0;
       c.lowerRadiusLimit = 0.05;
@@ -286,7 +299,8 @@ export class CameraController {
   }
 
   restoreViewState(view: CameraViewState): void {
-    this._transition = null;
+    this.endSwoop();
+    this.view?.stop();
     this._resultDrift = 0;
     this._battleAim = null;
     this._standoffAim = null;
@@ -319,6 +333,7 @@ export class CameraController {
     center: { x: number; z: number; halfSpan?: number; depth?: number; tall?: number; near?: { x: number; z: number; halfWidth?: number } },
     durationSeconds = 1.1,
   ): CameraViewState {
+    const lens = this.camera.fov;
     if (!this._prebattleView) {
       this._prebattleView = this.captureViewState();
       this._prebattleBetaLimits = {
@@ -384,8 +399,48 @@ export class CameraController {
     this._standoffAim = center.near ? to : null;
     this._battleDrop = 0;
     this._resultDrift = 0;
-    this._transition = { from, to, elapsed: 0, duration: Math.max(0.01, durationSeconds) };
+    if (this.view) {
+      // the plan where it shows the fight, else the nearest place that does
+      Object.assign(to, this.view.begin(to, !!center.near));
+      this._battleAim = this._standoffAim = null;
+      this._openLimits(to);
+    }
+    this._swoop(from, to, this.view?.charging ? durationSeconds * 1.5 : durationSeconds, lens, !!this.view);
     return to;
+  }
+
+  /** The way from one view to another, the lens with it: set at once, it was a jump in the picture as the battle opened */
+  private _swoop(from: CameraViewState, to: CameraViewState, seconds: number, lens: number, dive = false): void {
+    this._transition = { from, to, elapsed: 0, duration: Math.max(0.01, seconds), fov: [lens, this.camera.fov], dive };
+    this.camera.fov = lens;
+  }
+
+  /** A swoop cut short leaves the lens as it would have ended */
+  endSwoop(): void {
+    if (this._transition?.fov) this.camera.fov = this._transition.fov[1];
+    this._transition = null;
+  }
+
+  private _openLimits(to: CameraViewState): void {
+    const c = this.camera;
+    c.lowerRadiusLimit = Math.min(c.lowerRadiusLimit ?? to.radius, to.radius);
+    c.upperBetaLimit = Math.max(c.upperBetaLimit ?? to.beta, to.beta);
+    c.lowerBetaLimit = Math.min(c.lowerBetaLimit ?? to.beta, to.beta);
+  }
+
+  /** The battle's view, a step on; a camera that is not where the view last put it is the player's from then on */
+  private _followView(view: BattleView, focus: Fight, dt: number): void {
+    const cam = this.camera, told = view.told, s = this._shakeOffset;
+    if (!this._transition && told && (Math.abs(cam.alpha - told.alpha) > 0.001 || Math.abs(cam.beta - told.beta) > 0.001 || Math.abs(cam.radius - told.radius) > 0.01
+      || Math.abs(cam.target.x - s.x - told.target.x) > 0.01 || Math.abs(cam.target.y - s.y - told.target.y) > 0.01 || Math.abs(cam.target.z - s.z - told.target.z) > 0.01)) { view.stop(); return; }
+    const to = view.step(focus, dt);
+    this._openLimits(to);
+    // still on its way down: to where the view has got to meanwhile
+    if (this._transition) { this._transition.to = to; return; }
+    cam.alpha = to.alpha;
+    cam.beta = to.beta;
+    cam.radius = to.radius;
+    cam.target.set(to.target.x + s.x, to.target.y + s.y, to.target.z + s.z);
   }
 
   // ─── Victory shot ───
@@ -395,6 +450,9 @@ export class CameraController {
     durationSeconds = 2,
   ): CameraViewState | null {
     if (!this._prebattleView) return null;
+    this.endSwoop();
+    this.view?.stop();
+    const lens = this.camera.fov;
     if (this._prebattleBetaLimits) this.camera.fov = this._prebattleBetaLimits.fov; // the fits below are for the placement lens
     this._battleAim = null;
     this._standoffAim = null;
@@ -434,12 +492,14 @@ export class CameraController {
       },
     };
     if (box.bodies) {
-      this._pickSubject(to, box.bodies);
+      this._pickSubject(to, box.bodies, box.baseY);
       to.alpha = from.alpha + Math.atan2(Math.sin(to.alpha - from.alpha), Math.cos(to.alpha - from.alpha)); // still the short way round
     }
     this.camera.lowerRadiusLimit = Math.min(this.camera.lowerRadiusLimit ?? to.radius, to.radius);
     this.camera.upperBetaLimit = Math.max(this.camera.upperBetaLimit ?? to.beta, to.beta);
-    this._transition = { from, to, elapsed: 0, duration: Math.max(0.01, durationSeconds) };
+    this._swoop(from, to, this.scout && !this.scout.way(from, to) ? 0 : durationSeconds, lens); // a cut, where the way there is through a wall
+    this._resultSeen = this.scout && box.bodies ? shotOf(to, box.bodies) : [];
+    this._resultLook = 0;
     // Once the swoop is down the shot does not freeze: it keeps turning slowly round the survivors (see advanceTransition)
     this._resultDrift = RESULT_DRIFT_RATE * (to.alpha >= from.alpha ? 1 : -1);
     return to;
@@ -453,13 +513,18 @@ export class CameraController {
    * against it from behind, so of two clean places the one the survivors and the giant's head look toward wins. A winning giant cut by a band or an edge is a
    * headless wall and costs more than any other cut body.
    */
-  private _pickSubject(to: CameraViewState, bodies: ShotBody[]): void {
+  private _pickSubject(to: CameraViewState, bodies: ShotBody[], base: number): void {
+    const HIDDEN = 5; // added for a shot whose subject cannot be seen for the scenery (as much less as it can)
+    const RAISED = 0.45; // added for each step up the eye goes to see over it
+    const CROWD = 1.6; // taken off for a shot with six of the winners whole in it, or all there are, and as much less as there are fewer: an archer alone at the back was cleaner than the men who won it, and got the picture
+    const UNLIT = 0.35; // added for a shot straight into the lamp, with every face in its own shadow
     const BAND = 0.28; // the height either side of the aim that the result bands leave, per unit of distance
     const STEPS = 12;
     const FACE_SIDE = 0.4; // what a winner seen side-on counts for, of the 1 he counts face-on; his back counts 0.2 against
     const HEADLESS = 2; // added to the cut of a winning giant
     const CORPSE_CUT = 0.15; // what a cut corpse counts for, of a cut standing body
     const halfWidth = Math.tan(this.camera.fov / 2) * this.camera.getEngine().getAspectRatio(this.camera);
+    const most = Math.max(1, Math.min(6, bodies.filter((b) => b.survivor).length));
     const score = (view: CameraViewState): number => {
       const reach = view.radius * Math.sin(view.beta);
       const eyeX = view.target.x + Math.cos(view.alpha) * reach;
@@ -469,6 +534,7 @@ export class CameraController {
       let cuts = 0;
       let shown = 0;
       let giants = 0;
+      let whole = 0;
       for (const b of bodies) {
         const dx = b.x - eyeX;
         const dz = b.z - eyeZ;
@@ -490,6 +556,7 @@ export class CameraController {
           // front: 1 looking straight at the lens, -1 with his back to it
           const front = ((eyeX - b.x) * b.fx + (eyeZ - b.z) * b.fz) / Math.max(0.01, Math.hypot(dx, dz));
           // The men together count for 1.5 at most; a giant counts on top of them, so a crowd round its feet does not drown out which way its head points
+          if (b.survivor) whole++;
           if (b.survivor && b.giant) giants += Math.min(1.5, size * 2) * (FACE_SIDE + (1 - FACE_SIDE) * front);
           else if (b.survivor) shown += Math.min(0.25, size) * (FACE_SIDE + (1 - FACE_SIDE) * front);
           else if (b.standing && along < reach * 0.6) cuts += size;
@@ -498,8 +565,11 @@ export class CameraController {
         // A corpse run off by an edge or the lower band is ground litter and counts little; at full weight the dead heaped before a giant kept every place in front of it out
         cuts += (0.3 + 3 * size) * (b.standing ? 1 : CORPSE_CUT) + (b.survivor && b.giant ? HEADLESS : 0);
       }
-      return cuts - Math.max(-1.5, Math.min(1.5, shown)) - giants;
+      return cuts - Math.max(-1.5, Math.min(1.5, shown)) - giants - CROWD * Math.min(1, whole / most);
     };
+    const scout = this.scout;
+    /** What stands between the lens and those the shot is of, and how much of the light is on the far side of them */
+    const hidden = (view: CameraViewState): number => (scout ? HIDDEN * (1 - scout.rate(view, shotOf(view, bodies))) + (UNLIT / 2) * (1 - Math.cos(view.alpha - this.lamp())) : 0);
     const subjects: { x: number; y: number; z: number; radius: number; beta: number }[] = [];
     const men = bodies.filter((b) => b.survivor && !b.giant);
     const stride = Math.max(1, Math.ceil(men.length / 16));
@@ -509,7 +579,8 @@ export class CameraController {
       const x = knot.reduce((sum, m) => sum + m.x, 0) / knot.length;
       const z = knot.reduce((sum, m) => sum + m.z, 0) / knot.length;
       const half = Math.max(...knot.map((m) => Math.hypot(m.x - x, m.z - z)));
-      subjects.push({ x, y: to.target.y, z, radius: Math.max(4.5, (half + 1.5) / 0.6), beta: to.beta });
+      const y = to.target.y + knot.reduce((sum, m) => sum + m.y, 0) / knot.length - base; // over their own ground, on a hill
+      subjects.push({ x, y, z, radius: Math.max(4.5, (half + 1.5) / 0.6), beta: to.beta });
     }
     for (const g of bodies) {
       // A giant is a subject too, shot from a man's waist looking up at it: the eye stands 1 off the ground, far enough back that the giant's top is just under
@@ -521,15 +592,18 @@ export class CameraController {
       subjects.push({ x: g.x, y: g.y + 1 + GIANT_PITCH * back, z: g.z, radius: back * Math.hypot(1, GIANT_PITCH), beta: Math.PI / 2 + Math.atan(GIANT_PITCH) });
     }
     let best = to;
-    let bestScore = score(to) - 0.2;
+    let bestScore = score(to) + hidden(to) - 0.2;
     for (const s of subjects) {
       // Out from the fitted place both ways, so of two equally clean places the smaller swing is found first and kept
       for (let i = 0; i < STEPS; i++) {
-        const view: CameraViewState = { alpha: to.alpha + Math.ceil(i / 2) * (i % 2 === 0 ? -1 : 1) * (2 * Math.PI / STEPS), beta: s.beta, radius: s.radius, target: { x: s.x, y: s.y, z: s.z } };
-        const found = score(view);
-        if (found < bestScore) {
-          best = view;
-          bestScore = found;
+        for (let up = 0; up < (scout ? 3 : 1); up++) {
+          const view: CameraViewState = { alpha: to.alpha + Math.ceil(i / 2) * (i % 2 === 0 ? -1 : 1) * (2 * Math.PI / STEPS), beta: s.beta - up * 0.3, radius: s.radius, target: { x: s.x, y: s.y, z: s.z } };
+          let found = score(view) + up * RAISED;
+          if (found < bestScore) found += hidden(view);
+          if (found < bestScore) {
+            best = view;
+            bestScore = found;
+          }
         }
       }
     }
@@ -541,7 +615,8 @@ export class CameraController {
 
   // ─── Battle follow ───
   /** The fight walks off from where the lines first met: slide the melee view sideways after its middle, a man's width of slack and FOLLOW_SPEED a second at most, for as long as the player leaves the camera where the swoop put it. */
-  followBattle(focus: { x: number; z: number; landing?: { x: number; z: number }; launched?: number }, dt: number): void {
+  followBattle(focus: Fight, dt: number): void {
+    if (this.view?.active) { this._followView(this.view, focus, dt); return; }
     // While flung bodies are coming down the view goes to where they land, the standoff view too, faster than it follows the lines
     const aim = this._battleAim ?? (focus.landing ? this._standoffAim : null);
     if (!aim || this._transition) return;
@@ -598,7 +673,8 @@ export class CameraController {
 
   /** Undo the battle swoop: restore the placement view, its pitch limits and its zoom floor. */
   returnToPlacementView(): void {
-    this._transition = null;
+    this.endSwoop();
+    this.view?.stop();
     this._resultDrift = 0;
     if (this._prebattleBetaLimits) {
       this.camera.lowerBetaLimit = this._prebattleBetaLimits.lower;
@@ -616,16 +692,26 @@ export class CameraController {
     const t = this._transition;
     if (!t) {
       // The victory shot, settled, keeps orbiting its subject in the direction it swooped, a few degrees a second, as the reference result camera keeps panning
-      if (this._resultDrift !== 0) this.camera.alpha += this._resultDrift * dt;
+      if (this._resultDrift !== 0) {
+        // (and turns back before the scenery comes between)
+        if (this.scout && this._resultSeen.length && (this._resultLook -= dt) <= 0) {
+          const now = this.captureViewState(), ahead = { ...now, alpha: now.alpha + Math.sign(this._resultDrift) * 0.16 };
+          this._resultLook = 0.6;
+          if (this.scout.rate(ahead, this._resultSeen) < 0.7 * this.scout.rate(now, this._resultSeen)) { this._resultDrift = -this._resultDrift; this._resultLook = 3; }
+        }
+        this.camera.alpha += this._resultDrift * dt;
+      }
       return;
     }
     t.elapsed += dt;
     const u = Math.min(1, t.elapsed / t.duration);
     const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
     const lerp = (a: number, b: number) => a + (b - a) * e;
+    if (t.fov) this.camera.fov = lerp(t.fov[0], t.fov[1]);
     this.camera.alpha = lerp(t.from.alpha, t.to.alpha);
-    this.camera.beta = lerp(t.from.beta, t.to.beta);
-    this.camera.radius = lerp(t.from.radius, t.to.radius);
+    // A dive goes in first and tilts up last: at one pace the eye came in low along the ground, through whatever house stood behind its place
+    this.camera.beta = t.from.beta + (t.to.beta - t.from.beta) * (t.dive ? e * e * e : e);
+    this.camera.radius = t.from.radius + (t.to.radius - t.from.radius) * (t.dive ? 1 - (1 - e) * (1 - e) : e);
     this.camera.target.set(
       lerp(t.from.target.x, t.to.target.x),
       lerp(t.from.target.y, t.to.target.y),
@@ -640,6 +726,9 @@ export class CameraController {
   private _lowBeta = 0;
   private _lowRise = 0;
 
+  /** Who the victory shot is of, and how long till its way round is looked at again */
+  private _resultSeen: Body[] = [];
+  private _resultLook = 0;
   // The victory shot's slow orbit once its swoop has settled, radians a second (signed); 0 when there is none
   private _resultDrift = 0;
 

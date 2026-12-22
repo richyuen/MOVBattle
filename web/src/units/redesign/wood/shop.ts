@@ -1,5 +1,6 @@
 import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData, TransformNode, type Material } from "@babylonjs/core";
 import { withOwnRandom } from "../../../physics/random";
+import { WOOD_AT, cutsWood, woodAt } from "../../../render/wood";
 import type { ArtStyle, DesignContext } from "../kit";
 
 // "Turned wood": a carved battle set. Everything is lathe work on pegs and balls, with enamel dipped over bare timber
@@ -218,7 +219,7 @@ export const held = (y: number, z: number, roll = 0): Matrix => Matrix.RotationY
 
 export interface Stain { mat: Material; grain: number }
 /** `from`: the joint a moving part's pieces were on before the part moved out onto `joint` */
-export interface Bucket { joint: TransformNode; from?: TransformNode; mat: Material; p: number[]; n: number[]; i: number[]; c: number[]; thrown?: Matrix }
+export interface Bucket { joint: TransformNode; from?: TransformNode; mat: Material; p: number[]; n: number[]; i: number[]; c: number[]; w: number[]; thrown?: Matrix }
 
 /** Collects parts by joint and material and hands each group over as one mesh */
 // (?parts=merged builds every unit that way, to compare a battle against)
@@ -251,9 +252,13 @@ export class Workshop {
   /** a warm lamp glow, for flames and lit glass */
   readonly flame: Stain;
   private readonly buckets = new Map<string, Bucket>();
+  /** Whether its parts carry where in their log they lie (render/wood.ts), and how many it has cut */
+  private readonly _cuts: boolean;
+  private _parts = 0;
 
   constructor(readonly ctx: DesignContext) {
     this.u = ctx.m.s;
+    this._cuts = cutsWood(ctx.scene);
     const c = (r: number, g: number, b: number) => new Color3(r, g, b);
     this.maple = { mat: ctx.mat("wood", c(1, 0.58, 0.2), { roughness: 0.42, emissive: c(0.09, 0.048, 0.012) }), grain: 0.4 };
     this.oak = { mat: ctx.mat("wood", c(0.55, 0.2, 0.04), { roughness: 0.42, emissive: c(0.03, 0.01, 0) }), grain: 0.55 };
@@ -336,10 +341,12 @@ export class Workshop {
     if (this._part && this._part.joint === joint) { m = m ? m.multiply(this._part.inv) : this._part.inv; joint = this._part.node; }
     // What a hand holds besides its own fist goes on a node of its own, which lets go of it when the man dies
     else if (!partsMerged && !noGear && !HOLDS_ON.test(this.ctx.unitId) && !this._inFist && !thrown && (joint === this.ctx.body.leftHand || joint === this.ctx.body.rightHand)) joint = this.gearOf(joint);
-    if (s.grain) grained(g, s.grain);
+    // where the shader draws the rings, the streaks on the vertices only vary its tone
+    if (s.grain) grained(g, this._cuts ? s.grain * 0.4 : s.grain);
     const key = `${joint.uniqueId}:${s.mat.uniqueId}${thrown ? ":thrown" : ""}`;
     let b = this.buckets.get(key);
-    if (!b) this.buckets.set(key, (b = { joint, from: from === joint ? undefined : from, mat: s.mat, p: [], n: [], i: [], c: [], thrown }));
+    if (!b) this.buckets.set(key, (b = { joint, from: from === joint ? undefined : from, mat: s.mat, p: [], n: [], i: [], c: [], w: [], thrown }));
+    if (this._cuts) woodAt(g.p, ++this._parts, 0.1, 0.016, 0.12, b.w);
     const base = b.p.length / 3, p: number[] = [], n: number[] = [];
     const v = new Vector3();
     for (let q = 0; q < g.p.length; q += 3) {
@@ -424,6 +431,7 @@ export class Workshop {
         const d = new VertexData();
         d.positions = b.p; d.normals = b.n; d.indices = b.i; d.colors = b.c;
         d.applyToMesh(made);
+        if (b.w.length) made.setVerticesData(WOOD_AT, b.w, false, 3);
         return made;
       };
       // Babylon names each new geometry from Math.random. A moving part's mesh is an extra one where the joint it came off still has a

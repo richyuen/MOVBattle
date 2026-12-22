@@ -253,12 +253,8 @@ function dynastyPaints(shop: SetShop): Paints {
     deck: shop.paint("deckMaple", rgb(0.95, 0.66, 0.36), { rough: 0.45, texture: h.grain, tile: 3, glow: 0.07 }),
     course: shop.paint("tileCourses", rgb(1, 1, 1), { rough: 0.35, texture: courseTexture(scene), tile: 3, glow: 0.08 }),
     bed: shop.paint("canalBed", rgb(0.05, 0.4, 0.42), { rough: 0.9, glow: 0.05 }),
-    water: (() => {
-      const w = shop.paint("canalResin", rgb(0.12, 0.78, 0.8), { rough: 0.06, glow: 0.12, alpha: 0.78 });
-      w.mat.metallic = 0.05;
-      return w;
-    })(),
-    fall: shop.paint("waterfall", rgb(0.6, 0.92, 0.94), { rough: 0.08, glow: 0.35, alpha: 0.85 }),
+    water: shop.paint("canalResin", rgb(0.12, 0.78, 0.8), { rough: 0.06, glow: 0.12, alpha: 0.78, wet: "water" }),
+    fall: shop.paint("waterfall", rgb(0.3, 0.8, 0.84), { rough: 0.08, glow: 0.35, alpha: 0.85, wet: "water" }),
     foam: shop.paint("foam", rgb(0.96, 1, 1), { rough: 0.3, glow: 0.3 }),
     roof: shop.paint("jadeGlaze", rgb(0.1, 0.55, 0.45), { rough: 0.12, glow: 0.07 }),
     gold: shop.paint("gold", rgb(1, 0.74, 0.2), { rough: 0.25, metal: 0.6, glow: 0.08 }),
@@ -429,8 +425,10 @@ const design: MapDesign = {
       const lo = Math.min(h00, h10, h01, h11), hi = Math.max(h00, h10, h01, h11), hc = height(cx, cz);
       if (hc < 0.05 && hi < 0.05 && wet(cx, cz)) continue;
       const tiny = x1 - x0 < 0.1 || z1 - z0 < 0.1;
+      // where two terrace faces meet the cell is a hair wide both ways: the tiles' picture, squeezed into it, ran down the corner as a dotted line
+      const up = [h00, h10, h01, h11].filter((h) => h > (lo + hi) / 2).length, corner = x1 - x0 < 0.1 && z1 - z0 < 0.1 && up !== 2;
       let paint: Paint, pick = true;
-      if ((tiny && hi - lo > 0.1) || (!deckFoot(cx, cz) && hi - lo > 0.4)) { paint = p.course; pick = false; }
+      if ((tiny && hi - lo > 0.1) || (!deckFoot(cx, cz) && hi - lo > 0.4)) { paint = corner ? p.jadeBack : p.course; pick = false; }
       else if (notch(cx, cz)) paint = p.deck;
       else if (deckFoot(cx, cz)) paint = p.deck;
       else if (stairFoot(cx, cz)) paint = p.pave;

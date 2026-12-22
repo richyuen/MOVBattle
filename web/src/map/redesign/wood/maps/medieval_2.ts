@@ -77,7 +77,7 @@ function chessPaints(shop: SetShop): Paints {
     // the chessmen: lacquered boxwood and ebonised walnut
     light: shop.paint("boxwood", rgb(1, 0.78, 0.46), { rough: 0.3, grain: 0.3, glow: 0.08 }),
     dark: shop.paint("ebony", rgb(0.24, 0.12, 0.07), { rough: 0.25, grain: 0.25, glow: 0.04 }),
-    baize: shop.paint("baize", rgb(0.1, 0.46, 0.3), { rough: 1, texture: h.felt, tile: 1.5, glow: 0.05 }),
+    baize: shop.paint("baize", rgb(0.1, 0.46, 0.3), { rough: 1, turf: 0, texture: h.felt, tile: 1.5, glow: 0.05 }),
     ink: shop.paint("ink", rgb(0.08, 0.06, 0.05), { rough: 0.3, glow: 0 }),
     cream: shop.paint("ivory", rgb(0.97, 0.93, 0.82), { rough: 0.3, glow: 0.1 }),
     lily: shop.paint("lilyPad", rgb(0.3, 0.6, 0.2), { rough: 0.4, glow: 0.08 }),

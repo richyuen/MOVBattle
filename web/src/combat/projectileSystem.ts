@@ -1,10 +1,11 @@
 import {
   Scene, Vector3, MeshBuilder, Color3, Mesh, TransformNode, Node,
   PBRMetallicRoughnessMaterial, ParticleSystem, VertexBuffer, Ray,
-  StandardMaterial, DynamicTexture, Quaternion,
+  Quaternion,
 } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
-import type { VisualEffects } from "./visualEffects";
+import { spend, type VisualEffects } from "./visualEffects";
+import { BURST } from "../render/cotton";
 import type { ImpactPresentation } from "./impactPresentation";
 import { getMaterialFactory } from "../units/materialFactory";
 import { TEAM_COLORS } from "../data/factionColors";
@@ -214,9 +215,6 @@ function solveLowArc(from: Vector3, to: Vector3, v: number, g: number): { flight
   return { flightTime, arcHeight: g * flightTime * flightTime / 8 };
 }
 
-/** A soft smoke puff left hanging in a cannonball's wake. */
-// A gun's muzzle smoke (see spawnMuzzleFlash): how many soft puffs make the cloud.
-const MUZZLE_PUFFS = 7;
 // [S] 426 a pistol's shot (spawnPistolShot): flash across (m) and life (s), puff size (m) and life (s), the ball's streak long and thick (m), speed (m/s)
 const PISTOL_SHOT = { flash: 0.16, flashLife: 0.12, puff: 0.32, puffLife: 1.4, streak: 0.3, thick: 0.035, speed: 65 };
 // [S] 455 a rifle's tracer (spawnTracer): the white line's thickness (m), seconds held full, whole life (s)
@@ -225,24 +223,12 @@ const RIFLE_TRACER = { thick: 0.035, hold: 0.12, life: 0.3 };
 // speed (m/s, kept slow enough that a capture frame catches it), a brass slug .slug m long .slugW across, a white line .trail m long .thick square behind it
 const GATLING_BULLET = { speed: 48, slug: 0.09, slugW: 0.055, trail: 1.4, thick: 0.03 };
 
-interface TrailPuff {
-  mesh: Mesh;
-  /** Sideways roll off the muzzle, metres a second, slowing as the puff thins; none on a wake puff */
-  drift?: Vector3;
-  age: number;
-  life: number;
-  size: number;
-  rise: number;
-}
-
-// Cannonball wake (ref trailer_3_sheet_03 r1c2): not a line but a string of soft round smoke puffs, one every TRAIL_PUFF_EVERY seconds of flight, each a camera-facing
-// sprite with a feathered edge. It is born ball-sized (TRAIL_PUFF_BORN) and swells to TRAIL_PUFF_GROWN times that, rising slowly while it thins away over
-// TRAIL_PUFF_LIFE, so the wake is thick and white at the gun end of the arc only a moment after the ball, and tapers to nothing behind it.
+// Cannonball wake (ref trailer_3_sheet_03 r1c2): not a line but a string of round smoke puffs, one every TRAIL_PUFF_EVERY seconds of flight, a ball of cotton wool
+// about ball-sized (TRAIL_PUFF_BORN) that shrinks away within TRAIL_PUFF_LIFE (render/cotton.ts), so the wake is thick behind the ball and tapers to nothing.
 const TRAIL_PUFF_EVERY = 0.03;
 const TRAIL_PUFF_BORN = 0.55;
-const TRAIL_PUFF_GROWN = 2.6;
 const TRAIL_PUFF_LIFE = 1.6;
-const TRAIL_PUFF_CAP = 240;
+const GUN_SMOKE = new Color3(0.95, 0.92, 0.86);
 
 interface MuzzleFlash {
   mesh: Mesh;
@@ -379,10 +365,6 @@ export class ProjectileSystem {
   private _scene: Scene;
   private _active: ActiveProjectile[] = [];
   private _flashes: MuzzleFlash[] = [];
-  private _puffs: TrailPuff[] = [];
-  private _puffMat: StandardMaterial | null = null;
-  private _greenPuffMat: StandardMaterial | null = null;
-  private _puffCount = 0;
   /** Spent arrows, bolts and spears left standing in the bodies they hit or in the ground, oldest first. */
   private _litter: { mesh: TransformNode; owner: RuntimeUnit | null }[] = [];
   private _matCache = new Map<string, PBRMetallicRoughnessMaterial>();
@@ -772,7 +754,7 @@ export class ProjectileSystem {
       flash.position = at.add(dir.scale(S.flash * blast * 0.4));
       flash.material = this._getMat("flash", new Color3(1, 0.85, 0.3), 0.8);
       this._flashes.push({ mesh: flash, remaining: S.flashLife * (blast > 1 ? 2 : 1) });
-      this._leavePuff(at.add(dir.scale(S.puff * blast * 0.6)), { size: S.puff * blast, life: S.puffLife, rise: 0.1, drift: dir.scale(0.25) });
+      this._smoke(BURST.muzzle, at, dir.x * S.puff * blast, dir.z * S.puff * blast, GUN_SMOKE, 1);
       const streak = MeshBuilder.CreateBox("pistolBullet", { width: S.thick, height: S.thick, depth: S.streak }, this._scene);
       streak.material = this._getMat("pistolBullet", new Color3(1, 0.95, 0.75), 1);
       streak.position = at.clone();
@@ -813,25 +795,10 @@ export class ProjectileSystem {
 
     this._flashes.push({ mesh: flash, remaining: 0.12 + 0.04 * Math.max(0, scale - 1) });
 
-    // Smoke puff (trailer_3_sheet_03 r1c1): a fat soft white cloud thrown out of the muzzle that hangs and drifts, made of MUZZLE_PUFFS feathered camera-facing
-    // discs (the wake's soft puff) round one point just out from the flash, the first the biggest. Each swells, rolls off down the line of fire at its own pace
-    // and a little out from the middle, rises, and thins away over about three seconds, so a gun line stands in its own drifting smoke. It replaces a clump of
-    // faceted white balls that never lost their hard edges.
-    const smokeLife = 3.0 + 0.5 * Math.max(0, scale - 1);
-    const centre = flash.position.add(direction.scale(0.25 * scale));
-    for (let i = 0; i < MUZZLE_PUFFS; i++) {
-      const azimuth = Math.random() * Math.PI * 2;
-      const off = i === 0 ? 0 : 0.18 * scale * (0.5 + Math.random() * 0.5);
-      const at = centre.add(new Vector3(Math.cos(azimuth) * off, (Math.random() - 0.3) * off, Math.sin(azimuth) * off));
-      const drift = direction.scale(0.15 + 0.35 * (i / (MUZZLE_PUFFS - 1))).addInPlace(at.subtract(centre).scale(0.4));
-      drift.y = 0;
-      this._leavePuff(at, {
-        size: (i === 0 ? 0.85 : 0.45 + Math.random() * 0.3) * scale,
-        life: smokeLife * (0.8 + Math.random() * 0.4),
-        rise: 0.12 + Math.random() * 0.18,
-        drift,
-      });
-    }
+    // Smoke (trailer_3_sheet_03 r1c1): a fat white cloud thrown out of the muzzle down the line of fire, that stops short, hangs and drifts, so a gun line
+    // stands in its own smoke. (The 40: the scatter of the seven sheets it was made of.)
+    spend(40);
+    this._smoke(BURST.muzzle, flash.position, direction.x * scale, direction.z * scale, GUN_SMOKE, 7);
   }
 
   update(dt: number): void {
@@ -891,14 +858,6 @@ export class ProjectileSystem {
         for (const child of p.mesh.getChildMeshes()) child.isVisible = false;
         continue;
       }
-      if (p.trailSystem && !p.trailStarted) {
-        p.trailSystem.start();
-        p.trailStarted = true;
-      }
-      // Show on first frame after delay
-      if (p.mesh instanceof Mesh) p.mesh.isVisible = true;
-      for (const child of p.mesh.getChildMeshes()) child.isVisible = true;
-
       const t = Math.min(p.elapsed / p.flightTime, 1);
 
       // Update target position if target is alive (track moving targets), unless he dodged it
@@ -906,72 +865,7 @@ export class ProjectileSystem {
         p.targetPos.copyFrom(p.target.position);
       }
 
-      // Lerp position with parabolic arc
-      const dest = p.targetPos.clone();
-      dest.y += p.targetLift;
-      Vector3.LerpToRef(p.origin, dest, t, p.mesh.position);
-      // Add arc
-      const arc = 4 * p.arcHeight * t * (1 - t);
-      p.mesh.position.y += arc;
-
-      // Face direction of travel
-      if (t < 0.99) {
-        const nextT = Math.min(t + 0.05, 1);
-        const nextPos = Vector3.Lerp(p.origin, dest, nextT);
-        nextPos.y += 4 * p.arcHeight * nextT * (1 - nextT);
-        const dir = nextPos.subtract(p.mesh.position);
-        if (dir.lengthSquared() > 0.001) {
-          const yaw = Math.atan2(dir.x, dir.z);
-          const pitch = -Math.atan2(dir.y, Math.sqrt(dir.x * dir.x + dir.z * dir.z));
-          p.mesh.rotation.y = yaw;
-          p.mesh.rotation.x = pitch;
-        }
-      }
-
-      if (p.rope) this._layRope(p);
-
-      if (p.shape === "cannonball") {
-        p.puffClock = (p.puffClock ?? TRAIL_PUFF_EVERY) + dt;
-        while (p.puffClock >= TRAIL_PUFF_EVERY) {
-          p.puffClock -= TRAIL_PUFF_EVERY;
-          this._leavePuff(p.mesh.position);
-        }
-      }
-
-      if (p.shape === "time_cube") { const spin = p.mesh.getChildren().find((c) => c.name === "timeCubeSpin") as TransformNode | undefined; if (spin) { spin.rotation.x += dt * 9; spin.rotation.y += dt * 6; } }
-      if (p.shape === "time_bolt") { const face = p.mesh.getChildren().find((c) => c.name === "timeBoltFace") as TransformNode | undefined; if (face) face.rotation.z += dt * 14; }
-      if (p.shape === "radiant_glaive") { const spin = p.mesh.getChildren().find((c) => c.name === "glaiveSpin") as TransformNode | undefined; if (spin) spin.rotation.y += dt * 22; }
-      // [S] 541 a thrown held prop that tumbles (Ullr's axe): the copy turns end over end about the root's sideways axis
-      if (p.tumble) {
-        const copy = p.mesh.getChildren().find((c): c is TransformNode => c.name.endsWith("_thrown"));
-        if (copy) copy.rotation.x += dt * p.tumble;
-      }
-      // Shuriken spin; [S] 542 a held star's copy (the Sensei's) spins about its own face (SENSEI_STAR.spin)
-      const heldStar = p.shape === "shuriken" ? p.mesh.getChildren().find((c): c is TransformNode => c.name.endsWith("_thrown")) : undefined;
-      if (heldStar) heldStar.addRotation(0, dt * SENSEI_STAR.spin, 0);
-      else if (p.shape === "shuriken") {
-        const spin = p.mesh.getChildren().find((c): c is TransformNode => c.name === "shurikenSpin");
-        if (spin) spin.rotation.y += dt * 25;
-        else p.mesh.rotation.z += dt * 25;
-      }
-      // Leaf whirl: the knot turns about its line of flight and every leaf tumbles on its own
-      if (p.shape === "leaves") {
-        const whirl = p.mesh.getChildren()[0] as TransformNode | undefined;
-        if (whirl) whirl.rotation.z += dt * LEAF_SPIN;
-        for (const leaf of whirl?.getChildMeshes(true) ?? []) leaf.rotation.x += dt * (leaf.metadata?.tumble ?? 5);
-      }
-      // Crow wing flapping
-      if (p.shape === "crow") {
-        // each wing turns on its shoulder pivot about the line of flight: up and down through FLYING_CROW.beat around a slight lift
-        const flapAngle = Math.sin(p.elapsed * FLYING_CROW.rate) * FLYING_CROW.beat;
-        for (const child of p.mesh.getChildren()) {
-          if ((child as any).name?.startsWith("wing")) {
-            const wing = child as TransformNode;
-            const side = wing.position.x > 0 ? 1 : -1;
-            wing.rotation.z = side * (FLYING_CROW.lift + flapAngle);
-          }
-        }
-      }
+      this._fly(p, t, dt);
 
       // A guard in its way takes it (the Dark Peasant's hands, combat/darkPeasant.ts): it goes no further and does nothing where it was going
       if (this.guardHook && t > 0.05 && this.guardHook(p.mesh.position, p.shape, p.attackerTeam, p.origin, p.damage, p.splashRadius, p.knockback)) {
@@ -1024,6 +918,89 @@ export class ProjectileSystem {
       }
     }
 
+    this._fade(dt);
+  }
+
+  /** One step of a missile's flight, `t` of its way gone: where it is, which way it points, and what of it turns or smokes as it goes */
+  private _fly(p: ActiveProjectile, t: number, dt: number): void {
+    if (p.trailSystem && !p.trailStarted) {
+      p.trailSystem.start();
+      p.trailStarted = true;
+    }
+    // Show on first frame after delay
+    if (p.mesh instanceof Mesh) p.mesh.isVisible = true;
+    for (const child of p.mesh.getChildMeshes()) child.isVisible = true;
+
+    // Lerp position with parabolic arc
+    const dest = p.targetPos.clone();
+    dest.y += p.targetLift;
+    Vector3.LerpToRef(p.origin, dest, t, p.mesh.position);
+    // Add arc
+    const arc = 4 * p.arcHeight * t * (1 - t);
+    p.mesh.position.y += arc;
+
+    // Face direction of travel
+    if (t < 0.99) {
+      const nextT = Math.min(t + 0.05, 1);
+      const nextPos = Vector3.Lerp(p.origin, dest, nextT);
+      nextPos.y += 4 * p.arcHeight * nextT * (1 - nextT);
+      const dir = nextPos.subtract(p.mesh.position);
+      if (dir.lengthSquared() > 0.001) {
+        const yaw = Math.atan2(dir.x, dir.z);
+        const pitch = -Math.atan2(dir.y, Math.sqrt(dir.x * dir.x + dir.z * dir.z));
+        p.mesh.rotation.y = yaw;
+        p.mesh.rotation.x = pitch;
+      }
+    }
+
+    if (p.rope) this._layRope(p);
+
+    if (p.shape === "cannonball") {
+      p.puffClock = (p.puffClock ?? TRAIL_PUFF_EVERY) + dt;
+      while (p.puffClock >= TRAIL_PUFF_EVERY) {
+        p.puffClock -= TRAIL_PUFF_EVERY;
+        this._smoke(BURST.wake, p.mesh.position, TRAIL_PUFF_BORN, TRAIL_PUFF_LIFE, GUN_SMOKE, 1);
+      }
+    }
+
+    if (p.shape === "time_cube") { const spin = p.mesh.getChildren().find((c) => c.name === "timeCubeSpin") as TransformNode | undefined; if (spin) { spin.rotation.x += dt * 9; spin.rotation.y += dt * 6; } }
+    if (p.shape === "time_bolt") { const face = p.mesh.getChildren().find((c) => c.name === "timeBoltFace") as TransformNode | undefined; if (face) face.rotation.z += dt * 14; }
+    if (p.shape === "radiant_glaive") { const spin = p.mesh.getChildren().find((c) => c.name === "glaiveSpin") as TransformNode | undefined; if (spin) spin.rotation.y += dt * 22; }
+    // [S] 541 a thrown held prop that tumbles (Ullr's axe): the copy turns end over end about the root's sideways axis
+    if (p.tumble) {
+      const copy = p.mesh.getChildren().find((c): c is TransformNode => c.name.endsWith("_thrown"));
+      if (copy) copy.rotation.x += dt * p.tumble;
+    }
+    // Shuriken spin; [S] 542 a held star's copy (the Sensei's) spins about its own face (SENSEI_STAR.spin)
+    const heldStar = p.shape === "shuriken" ? p.mesh.getChildren().find((c): c is TransformNode => c.name.endsWith("_thrown")) : undefined;
+    if (heldStar) heldStar.addRotation(0, dt * SENSEI_STAR.spin, 0);
+    else if (p.shape === "shuriken") {
+      const spin = p.mesh.getChildren().find((c): c is TransformNode => c.name === "shurikenSpin");
+      if (spin) spin.rotation.y += dt * 25;
+      else p.mesh.rotation.z += dt * 25;
+    }
+    // Leaf whirl: the knot turns about its line of flight and every leaf tumbles on its own
+    if (p.shape === "leaves") {
+      const whirl = p.mesh.getChildren()[0] as TransformNode | undefined;
+      if (whirl) whirl.rotation.z += dt * LEAF_SPIN;
+      for (const leaf of whirl?.getChildMeshes(true) ?? []) leaf.rotation.x += dt * (leaf.metadata?.tumble ?? 5);
+    }
+    // Crow wing flapping
+    if (p.shape === "crow") {
+      // each wing turns on its shoulder pivot about the line of flight: up and down through FLYING_CROW.beat around a slight lift
+      const flapAngle = Math.sin(p.elapsed * FLYING_CROW.rate) * FLYING_CROW.beat;
+      for (const child of p.mesh.getChildren()) {
+        if ((child as any).name?.startsWith("wing")) {
+          const wing = child as TransformNode;
+          const side = wing.position.x > 0 ? 1 : -1;
+          wing.rotation.z = side * (FLYING_CROW.lift + flapAngle);
+        }
+      }
+    }
+  }
+
+  /** What is left of the shots: shafts, tracers, balls and flashes */
+  private _fade(dt: number): void {
     // A shaft goes when the corpse it stands in is cleared away, so none is left hanging in the air.
     for (let i = this._litter.length - 1; i >= 0; i--) {
       const { mesh, owner } = this._litter[i];
@@ -1031,22 +1008,6 @@ export class ProjectileSystem {
         mesh.dispose();
         this._litter.splice(i, 1);
       }
-    }
-
-    for (let i = this._puffs.length - 1; i >= 0; i--) {
-      const q = this._puffs[i];
-      q.age += dt;
-      const u = q.age / q.life;
-      if (u >= 1) {
-        q.mesh.dispose();
-        this._puffs.splice(i, 1);
-        continue;
-      }
-      // Swells fast then slowly; full for the first fifth, then thins out
-      q.mesh.scaling.setAll(q.size * (1 + (TRAIL_PUFF_GROWN - 1) * (1 - (1 - u) * (1 - u))));
-      q.mesh.position.y += q.rise * dt;
-      if (q.drift) q.mesh.position.addInPlace(q.drift.scale(dt * (1 - u)));
-      q.mesh.visibility = u < 0.2 ? 0.85 : 0.85 * (1 - (u - 0.2) / 0.8) * (1 - (u - 0.2) / 0.8);
     }
 
     // Rifle tracers (spawnTracer): held, then thinning to nothing
@@ -1097,6 +1058,30 @@ export class ProjectileSystem {
         this._flashes.splice(i, 1);
       }
     }
+  }
+
+  /**
+   * The battle is over: what is still in the air goes on to where it was going, slowed with the last fall, and comes down there and strikes no one. (It
+   * hung in the air over the winners.) Called with random numbers of its own.
+   */
+  coast(dt: number): void {
+    for (let i = this._active.length - 1; i >= 0; i--) {
+      const p = this._active[i];
+      p.elapsed += dt;
+      if (p.elapsed < 0) continue;
+      const t = Math.min(p.elapsed / p.flightTime, 1);
+      this._fly(p, t, dt);
+      if (t < 1) continue;
+      if (p.shape === "arbiter_light") this.visualEffects?.spawnDivineRay(p.targetPos);
+      else if (p.splashRadius > 0 && !p.drunk && p.shape !== "wizard_spell" && p.shape !== "spirit_fire" && p.shape !== "leaves") this._showBlast(p);
+      else this.visualEffects?.spawnImpactDust(p.targetPos);
+      if (p.trailSystem) { p.trailSystem.stop(); p.trailSystem.dispose(false); }
+      p.rope?.dispose();
+      p.mesh.getChildMeshes().find((m) => m.name === "streak")?.dispose();
+      if (p.snake || !this._leaveAsLitter(p, false)) p.mesh.dispose();
+      this._active.splice(i, 1);
+    }
+    this._fade(dt);
   }
 
   /**
@@ -1301,21 +1286,7 @@ export class ProjectileSystem {
       }
       // [S] 475 the Wizard's spell spins its men up instead of flinging them (WIZARD_FIREWORK)
       if (p.shape !== "wizard_spell") this._flingFromBlast(p);
-      // Spawn impact effect for explosive
-      const explosionScale = p.shape === "shell" ? 1.8 : 1;
-      if (p.shape === "davinci_ball") {
-        // A da Vinci ball does not explode: it shatters into iron fragments where it lands
-        this.visualEffects?.spawnShatter(p.mesh.position);
-      } else if (p.shape === "pumpkin" && this.visualEffects) {
-        // [S] 435 a pumpkin bursts into rind and bouncing jack-o'-lanterns, not a fireball (VisualEffects.spawnPumpkinBurst)
-        this.visualEffects.spawnPumpkinBurst(p.targetPos);
-      } else if (this.impactPresentation) {
-        this.impactPresentation.presentExplosion(p.targetPos, explosionScale, p.shape === "stone" && activeDesign("medieval.catapult") ? SMOOTH_STONE : undefined);
-        // [S] 470 a tank shell bursts in a big white-yellow fireball over its smoke (TANK_FIREBALL)
-        if (p.shape === "shell") this._spawnShellFireball(p.targetPos);
-      } else {
-        this._spawnExplosion(p.targetPos, explosionScale);
-      }
+      this._showBlast(p);
     } else {
       // Direct hit
       if (!p.target.isDead) {
@@ -1374,6 +1345,24 @@ export class ProjectileSystem {
           this.visualEffects?.spawnHitDebris(p.targetPos);
         }
       }
+    }
+  }
+
+  /** What a missile's blast looks like where it lands */
+  private _showBlast(p: ActiveProjectile): void {
+    const explosionScale = p.shape === "shell" ? 1.8 : 1;
+    if (p.shape === "davinci_ball") {
+      // A da Vinci ball does not explode: it shatters into iron fragments where it lands
+      this.visualEffects?.spawnShatter(p.mesh.position);
+    } else if (p.shape === "pumpkin" && this.visualEffects) {
+      // [S] 435 a pumpkin bursts into rind and bouncing jack-o'-lanterns, not a fireball (VisualEffects.spawnPumpkinBurst)
+      this.visualEffects.spawnPumpkinBurst(p.targetPos);
+    } else if (this.impactPresentation) {
+      this.impactPresentation.presentExplosion(p.targetPos, explosionScale, p.shape === "stone" && activeDesign("medieval.catapult") ? SMOOTH_STONE : undefined, p.shape === "stone");
+      // [S] 470 a tank shell bursts in a big white-yellow fireball over its smoke (TANK_FIREBALL)
+      if (p.shape === "shell") this._spawnShellFireball(p.targetPos);
+    } else {
+      this._spawnExplosion(p.targetPos, explosionScale);
     }
   }
 
@@ -2384,18 +2373,12 @@ export class ProjectileSystem {
     return m;
   }
 
-  /** One soft wake puff at a ball's position: a feathered white disc that always faces the camera. Shared texture and material; each puff fades by its own visibility. */
   /** The potion's splash (DRUNK_SPLASH): green puffs out over the radius, and every man in it hurt a little and drunk. */
   private _drunkSplash(p: ActiveProjectile): void {
     const D = DRUNK_SPLASH;
     const at = p.targetPos.clone();
     at.y = Math.max(0.3, at.y);
-    this._leavePuff(at, { size: D.size * 1.8, life: D.life, rise: 0.25, green: true });
-    for (let i = 0; i < D.puffs; i++) {
-      const a = (i / D.puffs) * Math.PI * 2;
-      const out = new Vector3(Math.sin(a), 0.35, Math.cos(a)).scale(D.radius * 1.4);
-      this._leavePuff(at.add(new Vector3(Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3)), { size: D.size * (0.7 + (i % 3) * 0.2), life: D.life, rise: 0.1, drift: out, green: true });
-    }
+    this._smoke(BURST.splash, at, D.radius, D.life, DRUNK_GREEN, D.puffs + 1);
     let struck = false;
     for (const unit of p.allUnits) {
       if (unit.isDead) continue;
@@ -2410,52 +2393,13 @@ export class ProjectileSystem {
     if (struck) this.abilityHook?.(p.drunk!, "status:drunk", p.targetPos);
   }
 
-  private _leavePuff(at: Vector3, opts: { size?: number; life?: number; rise?: number; drift?: Vector3; green?: boolean } = {}): void {
-    if (!this._puffMat) {
-      const tex = new DynamicTexture("trailPuffTex", { width: 64, height: 64 }, this._scene, false);
-      const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      g.addColorStop(0, "rgba(255,255,255,1)");
-      g.addColorStop(0.45, "rgba(255,255,255,0.85)");
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.clearRect(0, 0, 64, 64);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 64, 64);
-      tex.hasAlpha = true;
-      tex.update();
-      const m = new StandardMaterial("trailPuffMat", this._scene);
-      m.diffuseTexture = tex;
-      m.useAlphaFromDiffuseTexture = true;
-      m.disableLighting = true;
-      m.emissiveColor = new Color3(0.9, 0.9, 0.88);
-      m.backFaceCulling = false;
-      m.disableDepthWrite = true;
-      this._puffMat = m;
-    }
-    if (opts.green && !this._greenPuffMat) {
-      // its own material on the same feathered texture (a clone would copy the dynamic texture blank, and never be ready)
-      const g = new StandardMaterial("drunkPuffMat", this._scene);
-      g.diffuseTexture = this._puffMat.diffuseTexture;
-      g.useAlphaFromDiffuseTexture = true;
-      g.disableLighting = true;
-      g.emissiveColor = DRUNK_GREEN.clone();
-      g.backFaceCulling = false;
-      g.disableDepthWrite = true;
-      this._greenPuffMat = g;
-    }
-    // Hashed, not drawn from Math.random, so the wake does not shift the battle's random stream
-    const n = this._puffCount++;
-    const h = (k: number): number => { const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-    const puff = MeshBuilder.CreatePlane("trailPuff", { size: 1 }, this._scene);
-    puff.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    puff.material = opts.green ? this._greenPuffMat! : this._puffMat;
-    puff.isPickable = false;
-    puff.position.set(at.x + (h(1) - 0.5) * 0.12, at.y + (h(2) - 0.5) * 0.12, at.z + (h(3) - 0.5) * 0.12);
-    const size = opts.size ?? TRAIL_PUFF_BORN * (0.8 + h(4) * 0.4);
-    puff.scaling.setAll(size);
-    this._scene.getGlowLayerByName("glow")?.addExcludedMesh(puff);
-    this._puffs.push({ mesh: puff, age: 0, life: opts.life ?? TRAIL_PUFF_LIFE * (0.8 + h(5) * 0.4), size, rise: opts.rise ?? 0.15 + h(6) * 0.2, drift: opts.drift });
-    if (this._puffs.length > TRAIL_PUFF_CAP) this._puffs.shift()!.mesh.dispose();
+  /**
+   * Smoke left in the air: cotton wool (render/cotton.ts), drawn on the page. It was `sheets` see-through sheets turned to the camera, which laid a white
+   * fog over half the picture where a gun line stood; what each took of the battle's random numbers to be named is still taken.
+   */
+  private _smoke(kind: number, at: Vector3, a: number, b: number, color: Color3, sheets: number): void {
+    spend(31 * sheets);
+    this.visualEffects?.burst?.(kind, at, a, b, color);
   }
 
   dispose(): void {
@@ -2473,8 +2417,6 @@ export class ProjectileSystem {
     this._tows.length = 0;
     this._fireworks.length = 0;
     for (const l of this._litter) l.mesh.dispose();
-    for (const q of this._puffs) q.mesh.dispose();
-    this._puffs.length = 0;
     this._litter.length = 0;
     this._active.length = 0;
     this._flashes.length = 0;

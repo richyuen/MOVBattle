@@ -17,6 +17,8 @@ import { withOwnRandom, seededRandom } from "../physics/random";
 
 let clock = 0;
 export function setAmbientClock(seconds: number): void { clock = seconds; }
+/** The world time the picture stands at, in seconds */
+export function ambientClock(): number { return clock; }
 
 const hash = (a: number, b: number): number => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 

@@ -10,91 +10,29 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; }
     #renderCanvas { width: 100%; height: 100%; touch-action: none; outline: none; }
 
+    /* The cover the page opens under, until the set can be drawn (main.ts openTitleIntro) */
     #titleIntro {
-      position: absolute; inset: 0; z-index: 40; pointer-events: none;
-      display: flex; align-items: center; justify-content: center;
-      perspective: 1800px; overflow: hidden;
+      position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
       background:
-        radial-gradient(circle at center, rgba(255,245,210,0.16), rgba(255,245,210,0) 38%),
-        radial-gradient(circle at center, rgba(0,0,0,0), rgba(0,0,0,0.38) 78%);
+        repeating-linear-gradient(90.6deg, rgba(20,8,0,0.16) 0 1px, transparent 1px 9px, rgba(255,214,150,0.05) 9px 10px, transparent 10px 23px),
+        radial-gradient(ellipse at 50% 44%, #80502a, #4c2c14 56%, #2b1708);
+      transition: opacity 0.6s ease;
     }
-    .title-intro-stage {
-      transform-style: preserve-3d;
-      opacity: 1;
-      transform: translateZ(-900px) scale(0.36) rotateX(18deg) rotateY(-8deg);
-      filter: blur(2px);
+    #titleIntro.title-lift { opacity: 0; }
+    .title-cover-word {
+      font: 800 clamp(30px, 5.4vw, 68px)/1 'Segoe UI', 'Trebuchet MS', Arial, sans-serif; letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase;
+      color: #f4d79c; text-shadow: 0 1px 0 #fff1cf, 0 -1px 1px rgba(40,18,2,0.9), 0 6px 18px rgba(20,8,0,0.6);
     }
-    #titleIntro.title-intro-playing .title-intro-stage {
-      animation: titleFlyThrough 3s cubic-bezier(0.18, 0.82, 0.2, 1) forwards;
-    }
-    .title-intro-word {
-      display: flex; gap: clamp(14px, 2vw, 28px);
-      transform-style: preserve-3d;
-    }
-    .title-letter {
-      position: relative; display: inline-block;
-      font-family: Impact, Haettenschweiler, "Arial Black", sans-serif;
-      font-size: clamp(128px, 22vw, 320px);
-      font-weight: 900; line-height: 0.9; letter-spacing: 0.02em;
-      color: var(--face);
-      -webkit-text-stroke: 3px rgba(255, 248, 224, 0.65);
-      text-shadow:
-        0 1px 0 var(--edge),
-        0 2px 0 var(--edge),
-        0 3px 0 var(--edge),
-        0 4px 0 var(--edge),
-        0 5px 0 var(--edge),
-        0 6px 0 var(--depth),
-        0 10px 22px rgba(0,0,0,0.34),
-        0 26px 48px rgba(0,0,0,0.28);
-      filter: drop-shadow(0 0 20px rgba(255,255,255,0.12));
-      transform-style: preserve-3d;
-    }
-    .title-letter::after {
-      content: attr(data-letter);
-      position: absolute; inset: 0;
-      color: var(--shadow);
-      transform: translate3d(16px, 14px, -120px);
-      z-index: -1;
-      filter: blur(0.5px);
-      opacity: 0.95;
-    }
-    .title-letter-m {
-      --face: #f1b548;
-      --edge: #9f5f18;
-      --depth: #6b3f10;
-      --shadow: #4f2507;
-      transform: rotateY(-18deg) rotateX(10deg);
-    }
-    .title-letter-o {
-      --face: #f4edd8;
-      --edge: #a99262;
-      --depth: #796741;
-      --shadow: #56472a;
-      transform: translateY(-0.02em) rotateX(8deg);
-    }
-    .title-letter-v {
-      --face: #db6249;
-      --edge: #8f2f22;
-      --depth: #641d17;
-      --shadow: #43110c;
-      transform: rotateY(18deg) rotateX(10deg);
-    }
-    @keyframes titleFlyThrough {
-      0% {
-        opacity: 1;
-        transform: translateZ(-900px) scale(0.36) rotateX(18deg) rotateY(-8deg);
-        filter: blur(2px);
-      }
-      72% {
-        opacity: 1;
-      }
-      100% {
-        opacity: 0;
-        transform: translateZ(1900px) scale(6.8) rotateX(-10deg) rotateY(6deg);
-        filter: blur(16px);
-      }
-    }
+    .title-cover-line { position: relative; width: clamp(150px, 20vw, 260px); height: 3px; border-radius: 2px; overflow: hidden; background: rgba(30,12,0,0.55); }
+    .title-cover-line::after { content: ""; position: absolute; inset: 0; width: 38%; border-radius: 2px; background: #f1cf8a; animation: titleWait 1.25s ease-in-out infinite; }
+    @keyframes titleWait { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
+    /* The interface waits for the title and comes in from its own edges */
+    .hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls { transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 1.15, 0.35, 1); }
+    body.title-showing .hud-topbar { translate: 0 -90px; }
+    body.title-showing #unitPanel { translate: 0 160px; }
+    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls) { opacity: 0; pointer-events: none; }
+    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls) * { pointer-events: none; }
 
     #hud {
       position: absolute; top: 0; left: 0; width: 100%; pointer-events: none;
@@ -273,7 +211,7 @@
       border-radius: 10px; background: rgba(24,16,10,0.92); color: #f6e7c8; font: 14px/1.5 system-ui, sans-serif;
       box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
-    #settingsPanel.visible { display: block; }
+    #settingsPanel.visible { display: block; max-height: calc(100vh - 64px); overflow-y: auto; }
     #settingsPanel .settings-title { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
     #settingsPanel fieldset { border: 1px solid rgba(246,231,200,0.25); border-radius: 8px; margin: 0 0 10px; padding: 6px 10px 8px; }
     #settingsPanel legend { padding: 0 4px; font-size: 12px; opacity: 0.8; }
@@ -347,6 +285,7 @@
     .campaign-map-land, .campaign-map-route { position: absolute; inset: 0; width: 100%; height: 100%; }
     .campaign-map-land path { fill: #24384a; stroke: #3c5a72; stroke-width: 2; }
     .campaign-map-land path.campaign-map-hill { fill: #2d4659; stroke: none; }
+    .campaign-map-route path.cord-shadow, .campaign-map-route path.cord-twist { stroke: none; }
     .campaign-map-route path { fill: none; stroke: rgba(255,255,255,0.35); stroke-width: 2; stroke-dasharray: 6 8; }
     .campaign-map-title {
       position: absolute; left: 32px; top: 24px; color: #fff; font-weight: 300; font-size: 22px; letter-spacing: 0.32em; text-transform: uppercase;
@@ -479,7 +418,8 @@
     .unit-btn svg path.solid { fill: #fff; fill-rule: evenodd; }
     /* A unit's portrait from the sheet (loop/scripts/unit-portraits.mjs), a painted tile on the shelf */
     .unit-portrait {
-      display: block; width: 40px; height: 40px; border-radius: 8px; background-image: url("units/portraits.webp"); background-repeat: no-repeat;
+      --s: 40px; display: block; width: var(--s); height: var(--s); border-radius: 8px;
+      background: #e9dcc0 url("units/portraits.webp") no-repeat calc(var(--col, 0) * var(--s) * -1) calc(var(--row, 0) * var(--s) * -1) / calc(var(--cols, 1) * var(--s)) auto;
       box-shadow: 0 1px 2px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.25); transition: transform 0.12s;
     }
     .unit-btn:hover .unit-portrait { transform: translateY(-1px) scale(1.06); }
@@ -709,89 +649,16 @@
         height: 26px;
       }
     }
-    /* The wood skin (body.skin-wood, on unless ?ui=plain): the same interface in the workshop's materials. Shapes and layout are untouched;
-       the dark glass panels become maple and walnut planks with a brass line and cream lettering, to sit with the toy sets behind them. */
-    body.skin-wood {
-      --brass: #f1cf8a; --cream: #fff3d6; --walnut: #3b2212;
-      --grain: repeating-linear-gradient(91deg, rgba(70,36,12,0.16) 0 1px, transparent 1px 7px, rgba(255,224,170,0.07) 7px 8px, transparent 8px 19px);
-      --plank: var(--grain), linear-gradient(180deg, #cf9152, #ad6e37 58%, #915829);
-      --plank-dark: var(--grain), linear-gradient(180deg, #5a361b, #40260f);
-    }
-    body.skin-wood #hud, body.skin-wood .budget-label, body.skin-wood #unitPanel { color: var(--cream); text-shadow: 0 1px 2px rgba(48,22,4,0.95); }
-    body.skin-wood .btn { border-color: var(--brass); color: var(--cream); }
-    body.skin-wood .btn:hover { border-color: #fff0c8; }
-    body.skin-wood .btn.active { border-color: #ffe27a; color: #fff6c4; }
-    body.skin-wood .btn-start, body.skin-wood #btnStopBattle { background: var(--plank); box-shadow: inset 0 -3px 0 rgba(60,30,8,0.35), 0 3px 8px rgba(30,14,2,0.35); }
-    body.skin-wood .btn-start:hover { filter: brightness(1.08); }
-    /* Clear and the corner tabs keep their slanted end, which is drawn as a background image: only the colour under it changes */
-    body.skin-wood .btn-clear, body.skin-wood .btn-corner { background-color: #a66a35; --slant: var(--brass); }
-    body.skin-wood .btn-clear:hover, body.skin-wood .btn-corner:hover { background-color: #b87a42; --slant: #fff0c8; }
-    body.skin-wood .btn-corner.active { --slant: #ffe27a; }
-    /* The corner tabs are the same plank as Start and Clear, the end toward the middle of the bar rounded like Clear's instead of cut on a
-       slant: the slant's drawn line never quite met the bottom rim, a break at the lower corner */
-    body.skin-wood .btn-corner, body.skin-wood .btn-corner:hover,
-    body.skin-wood #btnCampaign, body.skin-wood #btnCampaign:hover, body.skin-wood #btnUnlimited, body.skin-wood #btnUnlimited:hover {
-      background: var(--plank); clip-path: none; border-top: none;
-      box-shadow: inset 0 -3px 0 rgba(60,30,8,0.35), 0 3px 8px rgba(30,14,2,0.35);
-    }
-    body.skin-wood .btn-corner:hover { filter: brightness(1.08); }
-    body.skin-wood .hud-side.right .btn-corner:first-child { border-left: 2px solid var(--brass); border-radius: 0 0 0 26px; padding-left: 22px; }
-    body.skin-wood .hud-side.left .btn-corner:last-child { border-right: 2px solid var(--brass); border-radius: 0 0 26px 0; padding-right: 22px; }
-    body.skin-wood .hud-side.right .btn-corner:first-child:hover, body.skin-wood .hud-side.left .btn-corner:last-child:hover { border-color: #fff0c8; }
-    body.skin-wood #unitGrid { scrollbar-width: thin; scrollbar-color: var(--brass) rgba(60,30,8,0.3); }
-    /* Clear is a smaller leaf of the same plank as Start, tucked under its left shoulder: the same wood, rim and rounded hang, not a flat
-       slanted tab of another colour beside it */
-    body.skin-wood .btn-start { position: relative; z-index: 1; }
-    body.skin-wood .btn-clear, body.skin-wood .btn-clear:hover {
-      background: var(--plank); clip-path: none;
-      border: 2px solid var(--brass); border-top: none; border-right: none; border-radius: 0 0 0 30px;
-      padding: 8px 30px 12px 20px; margin-right: -22px; min-width: 0; font-size: 14px;
-      box-shadow: inset 0 -3px 0 rgba(60,30,8,0.35), 0 3px 8px rgba(30,14,2,0.35);
-    }
-    body.skin-wood .btn-clear:hover { filter: brightness(1.08); border-color: #fff0c8; }
-    @media (max-width: 600px) { body.skin-wood .btn-clear, body.skin-wood .btn-clear:hover { padding: 7px 22px 10px 10px; margin-right: -16px; font-size: 11px; border-radius: 0 0 0 22px; } }
-    body.skin-wood #mapName:hover { color: #ffe9a8; }
-    body.skin-wood .budget-label::before { background: rgba(92,54,24,0.5); border-color: var(--brass); }
-    body.skin-wood .budget-label > span { background: var(--plank); border-color: var(--brass); }
-    body.skin-wood #factionLabel::before { background: var(--plank); border-color: var(--brass); opacity: 0.94; }
-    body.skin-wood .faction-tab { background: #8a5226; border-color: rgba(241,207,138,0.75); color: #ffe6b4; }
-    body.skin-wood .faction-tab:hover { background: #a2642f; color: #fff; }
-    body.skin-wood .faction-tab.active { background: #f0c684; border-color: #fff0c8; color: var(--walnut); }
-    body.skin-wood .faction-tab.active svg { filter: none; }
-    body.skin-wood .unit-btn { color: var(--cream); }
-    body.skin-wood .unit-btn svg { stroke: var(--cream); }
-    body.skin-wood .unit-btn svg path.solid { fill: var(--cream); }
-    body.skin-wood .unit-btn.selected .unit-portrait { box-shadow: 0 0 0 2px var(--brass), 0 2px 4px rgba(0,0,0,0.5); }
-    body.skin-wood .unit-btn.selected { border-bottom-color: var(--brass); background: rgba(60,30,8,0.28); border-radius: 6px 6px 0 0; }
-    body.skin-wood .result-band { background: var(--plank-dark); color: var(--cream); box-shadow: inset 0 0 0 2px rgba(241,207,138,0.55); }
-    body.skin-wood .result-actions .btn:hover { color: #ffe27a; }
-    body.skin-wood #mapOverlay, body.skin-wood #campaignOverlay { background: var(--grain), #2c1a0c; }
-    body.skin-wood .map-picker-item { background: #4b2d15; border-color: rgba(241,207,138,0.45); color: #ffe9c0; }
-    body.skin-wood .map-picker-thumb { background: #3a2210; opacity: 0.94; }
-    body.skin-wood .map-picker-label { border-top-color: rgba(241,207,138,0.3); }
-    body.skin-wood .map-picker-item:hover { color: #fff; border-color: var(--brass); }
-    body.skin-wood .map-picker-item.active { border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass); }
-    body.skin-wood .map-picker-item.active .map-picker-label { background: var(--brass); color: var(--walnut); }
-    body.skin-wood .campaign-map-land path { fill: #6a4222; stroke: #a8703a; }
-    body.skin-wood .campaign-map-land path.campaign-map-hill { fill: #7c5029; }
-    body.skin-wood .campaign-map-route path { stroke: rgba(241,207,138,0.55); }
-    body.skin-wood .campaign-item { background: #4b2d15; border-color: var(--brass); color: var(--cream); }
-    body.skin-wood .campaign-item.active { background: var(--brass); color: var(--walnut); box-shadow: 0 0 0 5px rgba(241,207,138,0.22); }
-    body.skin-wood .campaign-card { background: rgba(58,34,16,0.92); border-left-color: var(--brass); color: var(--cream); }
-    body.skin-wood .touch-camera-btn { background: rgba(120,72,32,0.8); border-color: rgba(241,207,138,0.6); }
   </style>
+  <!-- the interface in wood and brass, on unless ?ui=plain (body.skin-wood) -->
+  <link rel="stylesheet" href="/src/ui/skin.css" />
 </head>
 <body>
   <canvas id="renderCanvas"></canvas>
 
   <div id="titleIntro" aria-hidden="true">
-    <div class="title-intro-stage">
-      <div class="title-intro-word">
-        <span class="title-letter title-letter-m" data-letter="M">M</span>
-        <span class="title-letter title-letter-o" data-letter="O">O</span>
-        <span class="title-letter title-letter-v" data-letter="V">V</span>
-      </div>
-    </div>
+    <div class="title-cover-word">MOVBattle</div>
+    <div class="title-cover-line"></div>
   </div>
 
   <div id="hud">
@@ -838,6 +705,12 @@
       <label><input type="radio" name="manualView" value="first" /> First-person</label>
       <label><input type="radio" name="manualView" value="third" /> Third-person</label>
     </fieldset>
+    <fieldset>
+      <legend>Picture</legend>
+      <label><input type="radio" name="picture" value="auto" /> Automatic</label>
+      <label><input type="radio" name="picture" value="full" /> Full</label>
+      <label><input type="radio" name="picture" value="light" /> Light, for a slower computer</label>
+    </fieldset>
     <div class="settings-keys">Space starts or pauses &middot; Tab starts or stops the battle, or lets a unit go</div>
     <button class="btn" id="btnSettingsClose" type="button">Close</button>
   </div>
@@ -858,6 +731,7 @@
 
   <div id="campaignOverlay" aria-hidden="true">
     <div class="campaign-map">
+      <canvas id="campaignRelief" hidden></canvas>
       <svg class="campaign-map-land" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <path d="M60 330 C90 220 210 170 330 190 C420 120 560 110 640 170 C760 140 900 200 930 300 C960 400 880 500 760 500 C660 560 520 540 430 500 C320 540 170 520 110 460 C60 420 40 380 60 330 Z"/>
         <path class="campaign-map-hill" d="M300 300 C340 250 420 250 450 290 C470 330 420 360 360 350 C320 345 290 330 300 300 Z"/>
@@ -865,10 +739,11 @@
         <path d="M820 80 C860 60 920 70 930 110 C930 150 870 160 830 140 C800 125 800 95 820 80 Z"/>
         <path d="M120 90 C150 70 200 80 205 110 C205 140 160 150 130 135 C105 122 105 102 120 90 Z"/>
       </svg>
-      <svg class="campaign-map-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="campaignRoute" vector-effect="non-scaling-stroke"/></svg>
+      <svg class="campaign-map-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="cord-shadow" vector-effect="non-scaling-stroke"/><path id="campaignRoute" vector-effect="non-scaling-stroke"/><path class="cord-twist" vector-effect="non-scaling-stroke"/></svg>
       <div class="campaign-map-title">Campaign</div>
       <div class="campaign-nodes" id="campaignList"></div>
       <div class="campaign-card">
+        <img id="campaignCardPhoto" alt="" hidden />
         <div class="campaign-header" id="campaignCardName">Campaign</div>
         <div class="campaign-subtitle" id="campaignScenarioSubtitle">Select a campaign.</div>
         <div class="campaign-scenario-list" id="campaignScenarioList"></div>

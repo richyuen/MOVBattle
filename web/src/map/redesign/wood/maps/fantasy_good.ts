@@ -62,7 +62,7 @@ function quiltTexture(scene: Scene, name: string, soft = false): DynamicTexture 
   c.fillRect(0, 0, S, S);
   const diamond = (x: number, y: number, k: number) => { c.beginPath(); c.moveTo(x, y - k); c.lineTo(x + k, y); c.lineTo(x, y + k); c.lineTo(x - k, y); c.closePath(); };
   for (let j = -1; j <= 4; j++) for (let i = -1; i <= 2; i++) {
-    const x = i * 2 * h + (j % 2 ? h : 0), y = j * h;
+    const x = i * 2 * h + (j % 2 ? 0 : h), y = j * h;
     const g = c.createRadialGradient(x - h * 0.25, y - h * 0.3, 0, x, y, h);
     g.addColorStop(0, "#ffffff");
     g.addColorStop(0.55, soft ? "#fcfcfc" : "#f2f2f2");
@@ -75,7 +75,8 @@ function quiltTexture(scene: Scene, name: string, soft = false): DynamicTexture 
   c.strokeStyle = soft ? "rgba(150,125,85,0.16)" : "rgba(120,100,70,0.45)";
   c.lineWidth = 2;
   c.setLineDash([7, 6]);
-  for (let k = -4; k <= 8; k++) {
+  // (through the buttons, as the swell between them is: render/surfaces.ts QuiltPlugin)
+  for (let k = -4; k <= 8; k += 2) {
     c.beginPath(); c.moveTo(k * h, 0); c.lineTo(k * h + S, S); c.stroke();
     c.beginPath(); c.moveTo(k * h, 0); c.lineTo(k * h - S, S); c.stroke();
   }
@@ -102,17 +103,17 @@ function paints(shop: SetShop): Paints {
   const quilt = quiltTexture(shop.scene, "fgWood_quilt"), softQuilt = quiltTexture(shop.scene, "fgWood_quiltSoft", true);
   return {
     ...h,
-    satin: shop.paint("satin", rgb(1, 0.92, 0.77), { rough: 0.5, texture: softQuilt, tile: 6, glow: 0.09 }),
+    satin: shop.paint("satin", rgb(0.93, 0.82, 0.66), { rough: 0.5, texture: softQuilt, tile: 6, glow: 0.06, quilt: "satin" }),
     velvet: shop.paint("velvet", rgb(0.08, 0.6, 0.6), { rough: 1, texture: h.felt, tile: 3, glow: 0.08 }),
-    velvetDeep: shop.paint("velvetDeep", rgb(0.03, 0.27, 0.31), { rough: 1, texture: quilt, tile: 3, glow: 0.06 }),
+    velvetDeep: shop.paint("velvetDeep", rgb(0.03, 0.27, 0.31), { rough: 1, texture: quilt, tile: 3, glow: 0.06, quilt: "velvet" }),
     roll: shop.paint("ringRoll", rgb(0.1, 0.55, 0.56), { rough: 1, texture: h.felt, tile: 2, glow: 0.08 }),
     gold: shop.paint("gold", rgb(1, 0.76, 0.28), { rough: 0.25, metal: 0.6, glow: 0.1 }),
     pearl: shop.paint("pearl", rgb(0.98, 0.95, 0.92), { rough: 0.12, metal: 0.05, glow: 0.12 }),
     ivory: shop.paint("ivory", rgb(0.97, 0.95, 0.9), { rough: 0.35, glow: 0.08 }),
     cotton: shop.paint("cotton", rgb(0.98, 0.99, 1), { rough: 1, texture: h.felt, tile: 5, glow: 0.14 }),
     cottonShade: shop.paint("cottonShade", rgb(0.82, 0.88, 0.98), { rough: 1, texture: h.felt, tile: 5, glow: 0.12 }),
-    water: shop.paint("water", rgb(0.08, 0.74, 0.86), { rough: 0.05, glow: 0.18, alpha: 0.88 }),
-    fall: shop.paint("fall", rgb(0.12, 0.72, 0.92), { rough: 0.05, glow: 0.35 }),
+    water: shop.paint("water", rgb(0.08, 0.74, 0.86), { rough: 0.05, glow: 0.18, alpha: 0.88, wet: "water" }),
+    fall: shop.paint("fall", rgb(0.12, 0.72, 0.92), { rough: 0.05, glow: 0.35, wet: "water" }),
     foam: shop.paint("foam", rgb(0.95, 0.99, 1), { rough: 0.3, glow: 0.3 }),
     glass: shop.paint("glass", rgb(0.8, 0.6, 0.95), { rough: 0.04, metal: 0.15, glow: 0.22 }),
     perfume: shop.paint("perfume", rgb(0.95, 0.7, 0.85), { rough: 0.1, glow: 0.35 }),

@@ -182,7 +182,7 @@ export class SceneMirrorSource {
       info = { ...info, kind: "inst", source: this._live.get(src)!.slot };
     } else if (node instanceof Mesh) {
       mat = this._material(node.material);
-      info = { ...info, kind: "mesh", geo: this._geometry(node), mat, group: node.renderingGroupId, billboard: node.billboardMode, layer: node.layerMask, vertexAlpha: node.hasVertexAlpha, sideOrientation: node.sideOrientation };
+      info = { ...info, kind: "mesh", geo: this._geometry(node), mat, group: node.renderingGroupId, billboard: node.billboardMode, layer: node.layerMask, vertexAlpha: node.hasVertexAlpha, sideOrientation: node.sideOrientation, glows: this._scene.getGlowLayerByName("glow")?.hasMesh(node) ?? true };
       if (node.hasThinInstances) this._warn(`thin instances on ${node.name}`);
     } else info = { ...info, kind: "node", billboard: node.billboardMode };
     this._live.set(node, { slot, node, parent, mat });
@@ -350,6 +350,7 @@ export class SceneMirrorSink {
           mesh.hasVertexAlpha = e.vertexAlpha;
           mesh.sideOrientation = e.sideOrientation;
           mesh.isPickable = false;
+          if (e.glows === false) scene.getGlowLayerByName("glow")?.addExcludedMesh(mesh);
           node = mesh;
           this.counts.meshes++;
         } else { node = new TransformNode(e.name, scene); node.billboardMode = e.billboard; }

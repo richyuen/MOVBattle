@@ -1,5 +1,5 @@
 // Team bases (render/polish.ts "bases"): from a pulled-back view a man is a few pixels and the two armies are hard to tell apart at a glance,
-// so each living man stands on a soft disc of his side's colour, as a toy soldier stands on its base. Drawn only, from the render loop: one
+// so each living man stands on a painted ring of his side's colour, as a miniature stands on its base. Drawn only, from the render loop: one
 // flat mesh a team, a thin instance a man, laid on the drawn ground under him. It fades out as the camera comes in, where the men's own
 // enamel reads and a disc would only clutter the grass. Nothing of the units is touched (a changed material would un-join a drawn batch).
 
@@ -17,7 +17,7 @@ import { withOwnRandom, seededRandom } from "../physics/random";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 
 /** Unseen nearer than .near m, at full strength (.alpha) from .far m; a disc is the man's body radius times .wide plus .rim m, .lift m over the ground */
-export const TEAM_BASES = { near: 24, far: 58, alpha: 0.6, wide: 1.5, rim: 0.3, lift: 0.05 };
+export const TEAM_BASES = { near: 26, far: 62, alpha: 0.72, wide: 1.25, rim: 0.22, lift: 0.05 };
 
 export class TeamBases {
   private readonly _discs: Mesh[] = [];
@@ -30,15 +30,15 @@ export class TeamBases {
   }
 
   private _build(): void {
-    // a soft-edged disc: solid to two thirds of the way out, then fading, with a slightly stronger ring where the solid part ends
+    // a thin wash of colour inside a firm painted ring: men in a press overlap theirs, and discs solid enough to see alone ran together into a glow
     const tex = new DynamicTexture("teamBase", 128, this._scene, true);
     const ctx = tex.getContext() as CanvasRenderingContext2D;
     const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, "rgba(255,255,255,0.55)");
-    g.addColorStop(0.55, "rgba(255,255,255,0.6)");
-    g.addColorStop(0.68, "rgba(255,255,255,1)");
-    g.addColorStop(0.8, "rgba(255,255,255,0.45)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
+    g.addColorStop(0, "rgba(255,255,255,0.12)");
+    g.addColorStop(0.66, "rgba(255,255,255,0.2)");
+    g.addColorStop(0.72, "rgba(255,255,255,1)");
+    g.addColorStop(0.9, "rgba(255,255,255,1)");
+    g.addColorStop(0.96, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     tex.update();

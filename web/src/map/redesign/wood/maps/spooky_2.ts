@@ -47,6 +47,7 @@ const MOON_NIGHT: RoomLook = {
   fillGround: rgb(0.12, 0.12, 0.3),
   fillPower: 0.42,
   haze: 2.4,
+  flowers: 0,
   // a low moon off to one side: long shadows across the board
   sun: { up: 26, turn: -35 },
 };
@@ -149,10 +150,10 @@ function nightPaints(shop: SetShop): Paints {
     pumpkin: shop.paint("pumpkinPaint", rgb(0.9, 0.52, 0.18), { rough: 0.28, glow: 0.12 }),
     wax: shop.paint("wax", rgb(0.95, 0.88, 0.7), { rough: 0.35, glow: 0.18 }),
     bone: shop.paint("bone", rgb(0.92, 0.85, 0.68), { rough: 0.35, glow: 0.1, grain: 0.15 }),
-    resinTop: shop.paint("smokeResin", rgb(0.82, 0.84, 1), { rough: 0.05, glow: 0.5, alpha: 0.88 }),
+    resinTop: shop.paint("smokeResin", rgb(0.82, 0.84, 1), { rough: 0.05, glow: 0.5, alpha: 0.88, wet: "mist" }),
     resinBed: shop.paint("smokeResinBed", rgb(0.36, 0.4, 0.72), { rough: 0.9, glow: 0.2 }),
     mist: shop.paint("mistPaint", rgb(0.95, 0.95, 1), { rough: 0.6, glow: 0.6 }),
-    cotton: shop.paint("cottonMist", rgb(0.88, 0.9, 1), { rough: 1, glow: 0.45, alpha: 0.3 }),
+    cotton: shop.paint("cottonMist", rgb(0.5, 0.55, 0.86), { rough: 1, glow: 0.14, alpha: 0.24 }),
     stone: shop.paint("headstone", rgb(0.56, 0.6, 0.78), { rough: 0.4, texture: h.grain, tile: 2, glow: 0.1 }),
     graveLight: shop.paint("graveLight", rgb(1, 0.35, 0.85), { rough: 0.3, glow: 1.3 }),
     glowPool: shop.paint("glowPool", rgb(0.95, 0.25, 0.75), { rough: 0.8, glow: 0.9, alpha: 0.32 }),

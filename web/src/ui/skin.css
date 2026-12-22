@@ -1,0 +1,371 @@
+/* The interface in the workshop's materials (body.skin-wood, on unless ?ui=plain, which leaves index.html's dark glass as it is): pale maple boards
+   with brass rims and burnt lettering, enamel where a thing matters or belongs to a side, walnut behind. The timber is painted by
+   loop/scripts/ui-woods.mjs (ui/woodPaint.ts) and the lettering is our own (ui/typeface.ts). Sizes are in rem: a rem is 16 pixels on a 1920 by 1080 screen and grows and shrinks with it. */
+
+:root {
+  --maple: url("/ui/maple.jpg") 0 0 / 640px 240px;
+  --walnut: url("/ui/walnut.jpg") 0 0 / 640px 240px;
+  --birch: url("/ui/birch.jpg") 0 0 / 384px 192px;
+  --bench: url("/ui/bench.jpg") 0 0 / 1200px 600px;
+}
+html.wood { font-size: clamp(12.8px, min(calc(100vw / 120), calc(100vh / 67.5)), 24px); }
+
+body.skin-wood {
+  --face: "MOVBattle Block", "Segoe UI Black", "Arial Black", Roboto, sans-serif;
+  --plain: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --ink: #3a1c09;
+  --ink-soft: rgba(58, 28, 9, 0.74);
+  --cream: #fff3d6;
+  --brass-line: #e2b45c;
+  --brass: linear-gradient(168deg, #fff2c4 0%, #ecc470 20%, #b8822f 47%, #f6da95 60%, #a87426 100%);
+  --lit: linear-gradient(180deg, rgba(255, 250, 230, 0.42) 0%, rgba(255, 246, 220, 0.08) 30%, rgba(70, 30, 4, 0) 62%, rgba(70, 30, 4, 0.2) 100%);
+  --lit-dark: linear-gradient(180deg, rgba(255, 214, 150, 0.16) 0%, rgba(255, 214, 150, 0.03) 30%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.3) 100%);
+  --sheen: radial-gradient(130% 90% at 50% -18%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.16) 46%, rgba(255, 255, 255, 0) 62%);
+  --red: linear-gradient(180deg, #ee4a2a 0%, #d62b13 48%, #ab1b0a 100%);
+  --blue: linear-gradient(180deg, #3d8cf2 0%, #1b61d6 48%, #1045a4 100%);
+  --green: linear-gradient(180deg, #7cbb3a 0%, #559a22 48%, #3b7414 100%);
+  /* a board's own thickness under it, then the shadow it throws */
+  --ply: 0 1px 0 #a87038, 0 2px 0 #8d5a2a, 0 3px 0 #74471e;
+  --ply-dark: 0 1px 0 #3a2110, 0 2px 0 #2d180b, 0 3px 0 #221106;
+  --fall: 0 0.55rem 1.1rem rgba(22, 9, 0, 0.42), 0 0.15rem 0.3rem rgba(22, 9, 0, 0.35);
+  --cut: inset 0 1px 0 rgba(255, 250, 230, 0.75), inset 0 -1px 1px rgba(92, 46, 10, 0.4);
+  --burnt: 0 1px 0 rgba(255, 247, 222, 0.72);
+}
+
+/* ---- the cover the page opens under ---- */
+body.skin-wood #titleIntro { background: radial-gradient(ellipse at 50% 42%, rgba(255, 190, 110, 0.2), rgba(20, 8, 0, 0.62) 78%), var(--bench); }
+body.skin-wood .title-cover-word {
+  font: 800 clamp(34px, 5.6vw, 6.4rem)/1 var(--face); letter-spacing: 0.015em; text-indent: 0; color: #f7dca2;
+  text-shadow: 0 -1px 0 #fff6da, 0 1px 0 #d9a95c, 0 2px 0 #c08d42, 0 3px 0 #a5742f, 0 4px 0 #855a20, 0 1rem 1.6rem rgba(12, 4, 0, 0.6);
+  opacity: 0; transition: opacity 0.35s ease;
+}
+html.face-ready body.skin-wood .title-cover-word { opacity: 1; }
+
+/* ---- boards ---- */
+body.skin-wood .btn, body.skin-wood #mapName {
+  min-width: 0; min-height: 0; border: 2px solid transparent; border-radius: 0.7rem; padding: 0.7rem 1.1rem 0.62rem;
+  font: 800 0.88rem/1 var(--face); letter-spacing: 0.035em; white-space: nowrap; color: var(--ink); text-shadow: var(--burnt);
+  background: var(--lit) padding-box, var(--maple) padding-box, var(--brass) border-box;
+  box-shadow: var(--cut), var(--ply), var(--fall); clip-path: none; cursor: pointer; opacity: 1;
+  transition: translate 0.12s ease, filter 0.12s ease;
+}
+body.skin-wood .btn:hover, body.skin-wood #mapName:hover, body.skin-wood #btnCampaign, body.skin-wood #btnUnlimited {
+  color: var(--ink); clip-path: none; border: 2px solid transparent;
+  background: var(--lit) padding-box, var(--maple) padding-box, var(--brass) border-box;
+}
+body.skin-wood .btn:hover, body.skin-wood #mapName:hover { filter: brightness(1.07) saturate(1.06); }
+body.skin-wood .btn:active, body.skin-wood #mapName:active { translate: 0 2px; }
+body.skin-wood .btn.active { color: #7a1a08; }
+body.skin-wood .btn:focus-visible, body.skin-wood #mapName:focus-visible, body.skin-wood .map-picker-item:focus-visible, body.skin-wood .campaign-item:focus-visible, body.skin-wood .unit-btn:focus-visible .unit-portrait, body.skin-wood .faction-tab:focus-visible { outline: 3px solid #fff3c4; outline-offset: 2px; }
+body.skin-wood .btn.remove-active { background: var(--sheen) padding-box, var(--red) padding-box, var(--brass) border-box; color: var(--cream); text-shadow: 0 1px 2px rgba(70, 6, 0, 0.8); }
+
+/* the top of the screen: signs hung from its edge */
+body.skin-wood #hud { padding: 0 1rem; color: var(--cream); text-shadow: 0 1px 2px rgba(40, 18, 2, 0.95); }
+body.skin-wood .hud-side { gap: 0.45rem; }
+body.skin-wood .hud-side .btn, body.skin-wood #mapName { margin-top: -0.7rem; padding: 1.45rem 1.05rem 0.72rem; border-radius: 0 0 0.8rem 0.8rem; }
+body.skin-wood .hud-side .btn:active, body.skin-wood #mapName:active { translate: 0 2px; }
+body.skin-wood #mapName { font-size: 1rem; }
+body.skin-wood #mapName::after { content: "\25be"; opacity: 1; margin-left: 0.5em; color: #a63a16; }
+body.skin-wood #mapName:disabled { cursor: default; }
+body.skin-wood .hud-start-group { gap: 0; }
+body.skin-wood .btn-start, body.skin-wood .btn-start:hover, body.skin-wood #btnStopBattle, body.skin-wood #btnPauseBattle {
+  position: relative; z-index: 1; margin-top: -0.8rem; padding: 1.85rem 2.9rem 1.35rem; min-width: 11rem;
+  border: 3px solid transparent; border-top: 0; border-radius: 0 0 2.1rem 2.1rem; font-size: 2rem; letter-spacing: 0.02em;
+  color: var(--cream); text-shadow: 0 -1px 0 rgba(90, 8, 0, 0.7), 0 2px 3px rgba(80, 6, 0, 0.75);
+  background: var(--sheen) padding-box, var(--red) padding-box, var(--brass) border-box;
+  box-shadow: inset 0 -0.5rem 0.8rem rgba(100, 6, 0, 0.45), 0 1px 0 #96671f, 0 2px 0 #7c5317, 0 4px 0 #5e3d0e, var(--fall);
+}
+body.skin-wood .btn-clear, body.skin-wood .btn-clear:hover { position: absolute; right: 100%; margin: -0.7rem -1.7rem 0 0; padding: 1.4rem 2.5rem 0.78rem 1.3rem; font-size: 0.95rem; border-radius: 0 0 0.4rem 1.5rem; }
+body.skin-wood #btnStopBattle, body.skin-wood #btnPauseBattle { position: absolute; font-size: 1.4rem; min-width: 7.5rem; padding: 1.7rem 1.6rem 1.05rem; margin-top: -0.8rem; }
+body.skin-wood #btnPauseBattle { background: var(--lit) padding-box, var(--maple) padding-box, var(--brass) border-box; color: var(--ink); text-shadow: var(--burnt); box-shadow: var(--ply), var(--fall); }
+
+/* what the page has to say: a strip of walnut under Start */
+body.skin-wood #hudInfo { display: flex; justify-content: center; margin-top: 0.9rem; }
+body.skin-wood #campaignStatus:not(:empty), body.skin-wood #statusText:not(:empty), body.skin-wood #selectedUnit:not(:empty) {
+  width: fit-content; min-height: 0; margin: 0 auto; padding: 0.5rem 1.15rem 0.46rem; border: 2px solid transparent; border-radius: 0.6rem;
+  font: 500 0.9rem/1.2 var(--face); letter-spacing: 0.03em; color: var(--cream); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box; box-shadow: var(--ply-dark), var(--fall);
+}
+body.skin-wood #statusText:not(:empty) { margin-top: 0.6rem; animation: sign-in 0.22s cubic-bezier(0.2, 1.4, 0.5, 1); }
+body.skin-wood #selectedUnit:not(:empty) { margin-top: 0.6rem; }
+@keyframes sign-in { from { opacity: 0; translate: 0 -0.6rem; } }
+
+/* each side's tally, on a plate in its own enamel */
+body.skin-wood .budget-label {
+  width: auto; height: auto; min-width: 10.4rem; gap: 0.1rem; padding: 0.8rem 1.5rem 0.7rem 1.1rem; align-items: stretch;
+  border: 3px solid transparent; border-left: 0; border-bottom: 0; border-radius: 0 1.7rem 0 0;
+  font: 800 1.35rem/1 var(--face); letter-spacing: 0.01em; color: var(--cream); text-shadow: 0 1px 2px rgba(60, 4, 0, 0.75);
+  background: var(--sheen) padding-box, var(--red) padding-box, var(--brass) border-box;
+  box-shadow: inset 0 -0.4rem 0.8rem rgba(80, 4, 0, 0.35), 0 -0.1rem 1rem rgba(22, 9, 0, 0.35);
+}
+body.skin-wood .budget-label.team-b { border: 3px solid transparent; border-right: 0; border-bottom: 0; border-radius: 1.7rem 0 0 0; padding: 0.8rem 1.1rem 0.7rem 1.5rem; background: var(--sheen) padding-box, var(--blue) padding-box, var(--brass) border-box; text-shadow: 0 1px 2px rgba(0, 14, 60, 0.75); box-shadow: inset 0 -0.4rem 0.8rem rgba(0, 16, 70, 0.4), 0 -0.1rem 1rem rgba(22, 9, 0, 0.35); }
+body.skin-wood .budget-label::before { display: none; }
+body.skin-wood .budget-label > span { min-width: 0; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+body.skin-wood .budget-label.team-b > span { border: 0; padding: 0; }
+body.skin-wood .budget-label .budget-units { font-size: 2.1rem; }
+/* a turned peg and a coin */
+body.skin-wood .budget-label .budget-units::after {
+  width: 1.3rem; height: 1.9rem; border-radius: 0; color: #ffe2b4;
+  background: radial-gradient(circle at 50% 0.48rem, currentColor 0.44rem, transparent 0.49rem), radial-gradient(ellipse 0.62rem 1.1rem at 50% 100%, currentColor 96%, transparent 100%);
+}
+body.skin-wood .budget-label .budget-amount::after {
+  width: 1.3rem; height: 1.3rem; border-radius: 50%;
+  background: radial-gradient(circle, transparent 0 0.32rem, rgba(120, 74, 14, 0.75) 0.33rem 0.4rem, transparent 0.41rem), radial-gradient(circle at 34% 28%, #fff3c0, #f0c25a 46%, #b57e24);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- the tray of units ---- */
+body.skin-wood #unitPanel { width: min(100%, 55rem); overflow: visible; padding: 0 1.2rem 0.5rem; color: var(--ink); text-shadow: var(--burnt); }
+body.skin-wood #unitPanel::before {
+  content: ""; position: absolute; z-index: -1; inset: 1.5rem 0 -0.6rem; border: 3px solid transparent; border-bottom: 0; border-radius: 1.7rem 1.7rem 0 0;
+  background: linear-gradient(180deg, rgba(255, 250, 230, 0.5) 0%, rgba(255, 246, 220, 0.06) 22%, rgba(70, 30, 4, 0) 60%, rgba(70, 30, 4, 0.22) 100%) padding-box, var(--maple) padding-box, var(--brass) border-box;
+  box-shadow: 0 -0.2rem 1.5rem rgba(22, 9, 0, 0.42), var(--cut);
+}
+body.skin-wood #unitPanel::after { content: ""; position: absolute; z-index: -1; inset: 2.05rem 0.5rem -0.6rem; border: 1.5px solid rgba(112, 62, 20, 0.36); border-bottom: 0; border-radius: 1.25rem 1.25rem 0 0; box-shadow: 0 1px 0 rgba(255, 248, 226, 0.5); pointer-events: none; }
+body.skin-wood #factionLabel, body.skin-wood #unitGrid { margin: 0; }
+body.skin-wood #factionLabel::before { display: none; }
+body.skin-wood #factionLabel { padding: 0.5rem 0 0.1rem; font: 800 1.02rem/1.1 var(--face); letter-spacing: 0.06em; color: var(--ink); }
+
+/* the factions, enamelled counters stood along the tray's lip */
+body.skin-wood #factionTabs { gap: 0.3rem; padding: 0.45rem 0.4rem 0.2rem; scrollbar-width: none; }
+body.skin-wood .faction-tab {
+  flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin: 0; padding: 0; border: 0 !important; border-radius: 50%; clip-path: none; color: var(--cream);
+  background: radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 44%), radial-gradient(circle, transparent 58%, rgba(30, 10, 0, 0.42) 100%), var(--enamel, #8a5226);
+  box-shadow: 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, 0 0.25rem 0.4rem rgba(40, 16, 2, 0.5); transition: translate 0.16s cubic-bezier(0.2, 1.5, 0.5, 1), scale 0.16s cubic-bezier(0.2, 1.5, 0.5, 1);
+}
+body.skin-wood .faction-tab svg { width: 1.55rem; height: 1.55rem; stroke-width: 1.9; filter: none; }
+body.skin-wood .faction-tab:hover { color: #fff; translate: 0 -0.15rem; }
+body.skin-wood .faction-tab.active { color: #fff; translate: 0 -0.2rem; scale: 1.16; z-index: 1; box-shadow: 0 0 0 2.5px #ffe39a, 0 0 0 4px #8a5a1a, 0 0 1rem rgba(255, 222, 130, 0.75), 0 0.35rem 0.5rem rgba(40, 16, 2, 0.5); }
+
+body.skin-wood #unitGrid { padding: 0.55rem 0.2rem 0.2rem; gap: 0.35rem 0.4rem; max-height: 14.6rem; scrollbar-width: thin; scrollbar-color: #a06a30 rgba(90, 44, 10, 0.18); }
+body.skin-wood .unit-btn { width: 5.25rem; padding: 0; gap: 0.36rem; border: 0; opacity: 1; color: var(--ink); font: 500 0.68rem/1.08 var(--face); letter-spacing: 0.012em; text-shadow: var(--burnt); background: none; }
+body.skin-wood .unit-btn.selected { background: none; border: 0; }
+body.skin-wood .unit-btn > svg { width: 4.3rem; height: 4.3rem; padding: 0.8rem; stroke: var(--ink); filter: none; border-radius: 0.75rem; background: var(--birch); }
+body.skin-wood .unit-btn svg path.solid { fill: var(--ink); }
+body.skin-wood .unit-portrait {
+  --s: 4.4rem; position: relative; overflow: hidden; width: var(--s); height: var(--s); border-radius: 0.8rem; background: radial-gradient(circle at 50% 34%, rgba(255, 252, 240, 0.85), rgba(255, 244, 214, 0) 70%), var(--birch);
+  box-shadow: 0 0 0 1px rgba(98, 52, 14, 0.5), inset 0 2px 3px rgba(96, 50, 12, 0.38), inset 0 -1px 0 rgba(255, 252, 238, 0.9), 0 1px 0 1px rgba(255, 248, 226, 0.75);
+  transition: translate 0.15s cubic-bezier(0.2, 1.5, 0.5, 1), scale 0.15s cubic-bezier(0.2, 1.5, 0.5, 1);
+}
+body.skin-wood .unit-portrait::after { content: ""; position: absolute; inset: 0; background: url("/units/portraits.webp") no-repeat calc(var(--col, 0) * var(--s) * -1) calc(var(--row, 0) * var(--s) * -1) / calc(var(--cols, 1) * var(--s)) auto; }
+body.skin-wood .unit-btn:hover .unit-portrait { transform: none; translate: 0 -0.2rem; scale: 1.05; }
+body.skin-wood .unit-btn.selected .unit-portrait { translate: 0 -0.2rem; scale: 1.05; box-shadow: 0 0 0 3px #ffe08c, 0 0 0 4.5px #8a5a1a, 0 0.5rem 0.8rem rgba(50, 20, 2, 0.45), 0 0 1.1rem rgba(255, 214, 110, 0.7); }
+body.skin-wood .unit-btn span { min-height: 2.16em; }
+body.skin-wood .unit-empty { color: var(--ink-soft); font: 500 0.9rem var(--face); }
+
+/* ---- the settings, the held unit, the badges ---- */
+body.skin-wood #settingsPanel {
+  top: 3.9rem; right: 1rem; min-width: 21rem; padding: 1.1rem 1.25rem 1.2rem; border: 3px solid transparent; border-radius: 1.1rem; color: var(--ink); font: 0.95rem/1.5 var(--plain);
+  background: var(--lit) padding-box, var(--maple) padding-box, var(--brass) border-box; box-shadow: var(--cut), var(--ply), 0 1.2rem 2.4rem rgba(22, 9, 0, 0.5);
+}
+body.skin-wood #settingsPanel.visible { animation: sign-in 0.2s cubic-bezier(0.2, 1.4, 0.5, 1); }
+body.skin-wood #settingsPanel .settings-title { font: 800 1.5rem/1 var(--face); margin-bottom: 0.9rem; text-shadow: var(--burnt); }
+body.skin-wood #settingsPanel fieldset { border: 0; border-radius: 0.7rem; padding: 0.55rem 0.8rem 0.6rem; margin-bottom: 0.8rem; background: rgba(255, 247, 222, 0.42); box-shadow: inset 0 1px 3px rgba(80, 40, 8, 0.45), 0 1px 0 rgba(255, 250, 232, 0.7); }
+body.skin-wood #settingsPanel legend { float: left; width: 100%; padding: 0 0 0.35rem; font: 800 0.78rem/1.25 var(--face); letter-spacing: 0.02em; opacity: 1; color: var(--ink); }
+body.skin-wood #settingsPanel label { clear: both; display: flex; align-items: center; gap: 0.6rem; padding: 0.22rem 0; font-weight: 600; }
+body.skin-wood #settingsPanel input[type="radio"] { appearance: none; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; cursor: pointer; background: radial-gradient(circle, #6b4018, #48280c); box-shadow: 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, inset 0 2px 3px rgba(0, 0, 0, 0.55); }
+body.skin-wood #settingsPanel input[type="radio"]:checked { background: radial-gradient(circle at 34% 26%, #fff 0 12%, rgba(255, 255, 255, 0) 34%), radial-gradient(circle, #ea4322 0 52%, #8f1406 62%, #48280c 66%); }
+body.skin-wood #settingsPanel .settings-keys { font-size: 0.88rem; font-weight: 600; opacity: 1; color: var(--ink); margin-bottom: 0.9rem; max-width: 24rem; text-wrap: balance; }
+
+body.skin-wood #manualHud {
+  bottom: 1.8rem; min-width: 20rem; padding: 0.75rem 1.2rem 0.7rem; border: 3px solid transparent; border-radius: 1rem; color: var(--cream); font: 500 0.86rem/1.2 var(--face); letter-spacing: 0.02em;
+  background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box; box-shadow: var(--ply-dark), var(--fall);
+}
+body.skin-wood #manualHud .mh-name { font: 800 1.25rem/1 var(--face); margin-bottom: 0.5rem; }
+body.skin-wood #manualHud .mh-bar { height: 1rem; border: 0; border-radius: 0.5rem; background: #1d0d05; box-shadow: 0 0 0 2px #c4923f, inset 0 2px 3px #000; }
+body.skin-wood #manualHud .mh-fill { border-radius: 0.5rem; background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1) 45%, rgba(0, 0, 0, 0.18)) !important; }
+body.skin-wood #manualHud .mh-hits { font-size: 0.8rem; opacity: 0.95; margin-top: 0.5rem; }
+/* the second badge hangs under the first, and under the Stop and Pause tabs a finger has */
+body.skin-wood #hudBadge { top: 14px !important; }
+body.skin-wood #replayBadge:not([style*="display"]) ~ #hudBadge { top: 3.8rem !important; }
+body.skin-wood.touch-device.in-battle #hudBadge { top: 4.6rem !important; }
+body.skin-wood #replayBadge, body.skin-wood #hudBadge {
+  padding: 0.5rem 1.2rem 0.46rem !important; border: 2px solid transparent; border-radius: 0.6rem !important; font: 500 0.9rem/1.2 var(--face) !important; letter-spacing: 0.04em !important; color: var(--cream) !important;
+  background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box !important; box-shadow: var(--ply-dark), var(--fall);
+}
+
+/* ---- how it ended: a board on two ropes, swung in, and the ways on at the foot ---- */
+body.skin-wood #resultOverlay { align-items: center; }
+body.skin-wood .result-band { width: auto; padding: 0; background: none; box-shadow: none; }
+body.skin-wood .result-band-top {
+  position: relative; margin-top: 4.2rem; padding: 1.7rem 4.4rem 1.9rem; border: 4px solid transparent; border-radius: 1.6rem;
+  background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box; box-shadow: inset 0 0 0 0.35rem rgba(20, 8, 0, 0.35), inset 0 0 0 0.45rem rgba(226, 180, 92, 0.5), var(--ply-dark), 0 1.4rem 2.6rem rgba(16, 6, 0, 0.5);
+  transform-origin: 50% -4.2rem;
+}
+body.skin-wood #resultOverlay.visible .result-band-top { animation: sign-drop 0.62s cubic-bezier(0.25, 1.25, 0.45, 1), sign-swing 2.8s 0.3s ease-out; }
+body.skin-wood .result-band-top::before, body.skin-wood .result-band-top::after {
+  content: ""; position: absolute; top: calc(-4.6rem - 4px); width: 0.62rem; height: 5.2rem; border-radius: 0.3rem;
+  background: linear-gradient(90deg, rgba(40, 18, 2, 0.55), rgba(255, 240, 200, 0.35) 40%, rgba(40, 18, 2, 0.6)), repeating-linear-gradient(-34deg, #d3a562 0 0.26rem, #8c5e26 0.26rem 0.38rem);
+  box-shadow: 0.2rem 0.3rem 0.5rem rgba(16, 6, 0, 0.35);
+}
+body.skin-wood .result-band-top::before { left: 3.2rem; }
+body.skin-wood .result-band-top::after { right: 3.2rem; }
+@keyframes sign-drop { from { translate: 0 -22rem; } }
+@keyframes sign-swing { 0% { rotate: -3.4deg; } 22% { rotate: 2.3deg; } 44% { rotate: -1.3deg; } 66% { rotate: 0.6deg; } 84% { rotate: -0.2deg; } 100% { rotate: 0deg; } }
+body.skin-wood #resultTitle {
+  font: 800 6.2rem/0.86 var(--face); letter-spacing: 0.005em; color: #f4e3bd;
+  text-shadow: 0 -2px 0 rgba(255, 255, 255, 0.5), 0 1px 0 #e6b56c, 0 2px 0 #daa65a, 0 3px 0 #cd974b, 0 4px 0 #bd863d, 0 5px 0 #a97331, 0 6px 0 #926026, 0 7px 0 #7a4e1c, 0 0.9rem 1.2rem rgba(8, 2, 0, 0.7);
+}
+body.skin-wood #resultOverlay[data-winner="0"] #resultTitle { color: #e8371a; }
+body.skin-wood #resultOverlay[data-winner="1"] #resultTitle { color: #2a74e4; }
+body.skin-wood .result-band-bottom { margin-bottom: 2.4rem; }
+body.skin-wood .result-actions { gap: 1rem; align-items: center; }
+body.skin-wood .result-actions .btn, body.skin-wood .result-actions .btn:hover { padding: 0.95rem 1.7rem 0.88rem; border: 3px solid transparent; border-radius: 1rem; font: 800 1.25rem/1 var(--face); letter-spacing: 0.03em; color: var(--ink); }
+body.skin-wood .result-actions #btnResultSecondary { position: static; transform: none; opacity: 1; font: 800 1.25rem/1 var(--face); }
+body.skin-wood #btnResultPrimary::before { content: "Press [Tab] to\a0"; }
+@media (pointer: coarse) { body.skin-wood #btnResultPrimary::before { content: none; } }
+body.skin-wood .result-actions #btnResultHighlights { color: var(--cream); text-shadow: 0 1px 2px rgba(0, 14, 60, 0.8); background: var(--sheen) padding-box, var(--blue) padding-box, var(--brass) border-box; }
+
+/* ---- full screens: the bench top, framed ---- */
+body.skin-wood #mapOverlay, body.skin-wood #campaignOverlay { background: radial-gradient(ellipse at 50% 24%, rgba(255, 196, 120, 0.2), rgba(255, 190, 110, 0) 46%, rgba(12, 4, 0, 0.6) 100%), var(--bench); }
+body.skin-wood #mapOverlay.visible, body.skin-wood #campaignOverlay.visible { animation: screen-in 0.24s ease; }
+@keyframes screen-in { from { opacity: 0; } }
+body.skin-wood .campaign-map-title {
+  left: 2.4rem; top: 0; z-index: 2; margin-top: -0.6rem; padding: 2rem 2rem 1.1rem; border: 3px solid transparent; border-radius: 0 0 1.2rem 1.2rem;
+  font: 800 2.1rem/1 var(--face); letter-spacing: 0.01em; color: var(--ink); text-shadow: var(--burnt);
+  background: var(--lit) padding-box, var(--maple) padding-box, var(--brass) border-box; box-shadow: var(--cut), var(--ply), var(--fall);
+}
+
+/* the maps as mounted photographs */
+body.skin-wood #mapOverlay { scrollbar-width: thin; scrollbar-color: #b9843c rgba(0, 0, 0, 0.3); }
+body.skin-wood .map-picker { max-width: 112rem; margin: 0 auto; padding: 6.4rem 2.6rem 3rem; }
+body.skin-wood .map-picker-note { position: absolute; left: 14.5rem; top: 1.55rem; margin: 0; font: 500 0.98rem/1.3 var(--face); letter-spacing: 0.02em; color: #f1d7a6; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+body.skin-wood .map-picker-grid { grid-template-columns: repeat(auto-fill, minmax(16.6rem, 1fr)); gap: 1.7rem 1.5rem; }
+body.skin-wood .map-picker-item {
+  position: relative; overflow: visible; padding: 0.62rem 0.62rem 0; border: 0; border-radius: 0.5rem; color: var(--ink); text-align: center;
+  font: 800 1rem/1 var(--face); letter-spacing: 0.02em; background: var(--lit), var(--birch); box-shadow: var(--cut), 0 1px 0 #b98d58, 0 2px 0 #9c7140, 0 3px 0 #7f582c, 0 0.7rem 1.2rem rgba(8, 2, 0, 0.55);
+  transition: translate 0.18s cubic-bezier(0.2, 1.4, 0.5, 1), rotate 0.18s ease, scale 0.18s cubic-bezier(0.2, 1.4, 0.5, 1), box-shadow 0.18s ease;
+}
+body.skin-wood .map-picker-thumb { opacity: 1; border-radius: 0.22rem; background: #6b4526; box-shadow: 0 0 0 1px rgba(70, 34, 8, 0.65), 0 1px 0 2px rgba(255, 252, 238, 0.8); }
+body.skin-wood .map-picker-label { padding: 0.8rem 0.3rem 0.85rem; border: 0; text-shadow: var(--burnt); }
+body.skin-wood .map-picker-item:hover { color: var(--ink); translate: 0 -0.4rem; scale: 1.035; rotate: -0.5deg; z-index: 2; box-shadow: var(--cut), 0 1px 0 #b98d58, 0 2px 0 #9c7140, 0 3px 0 #7f582c, 0 1.4rem 2rem rgba(8, 2, 0, 0.6); }
+body.skin-wood .map-picker-item:nth-child(3n):hover { rotate: 0.6deg; }
+body.skin-wood .map-picker-item.active { box-shadow: 0 0 0 3px #f2cd7c, 0 0 0 5px #8a5a1a, 0 0 1.6rem rgba(255, 206, 110, 0.55), 0 0.9rem 1.4rem rgba(8, 2, 0, 0.6); }
+body.skin-wood .map-picker-item.active .map-picker-label { background: none; color: #a9210c; }
+/* a pin through the one in play */
+body.skin-wood .map-picker-item.active::after { content: ""; position: absolute; top: -0.55rem; left: 50%; width: 1.35rem; height: 1.35rem; margin-left: -0.68rem; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff 0 9%, #ff8a6a 26%, #d62b13 58%, #8f1406 100%); box-shadow: 0 0.35rem 0.4rem rgba(20, 4, 0, 0.55); }
+body.skin-wood .map-picker > .campaign-actions { position: fixed; right: 2.6rem; top: 0; z-index: 3; margin: 0; }
+body.skin-wood .map-picker > .campaign-actions .btn { margin-top: -0.7rem; padding: 1.7rem 1.5rem 0.9rem; border-radius: 0 0 0.9rem 0.9rem; font-size: 1.05rem; letter-spacing: 0.03em; text-transform: none; }
+
+/* the campaign on a carved relief (ui/campaignMap.ts draws it); where there is none, the flat land of the plain skin in wood colours */
+body.skin-wood #campaignRelief { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+body.skin-wood .campaign-map-land path { fill: #8a5a30; stroke: #c08a4c; }
+body.skin-wood .campaign-map-land path.campaign-map-hill { fill: #a16c3b; }
+body.skin-wood .campaign-map.carved .campaign-map-land { display: none; }
+body.skin-wood .campaign-nodes, body.skin-wood .campaign-map-route { inset: 0 26rem 0 0; width: auto; height: auto; }
+body.skin-wood .campaign-map-route { width: calc(100% - 26rem); height: 100%; overflow: visible; }
+body.skin-wood .campaign-map-route path { stroke-dasharray: none; stroke-linecap: round; stroke-linejoin: round; }
+body.skin-wood .campaign-map-route path.cord-shadow { stroke: rgba(20, 6, 0, 0.42); stroke-width: 0.5rem; }
+body.skin-wood .campaign-map-route path#campaignRoute { stroke: #a3240f; stroke-width: 0.36rem; }
+body.skin-wood .campaign-map-route path.cord-twist { stroke: #ef7a55; stroke-width: 0.16rem; stroke-dasharray: 0.3rem 0.34rem; }
+body.skin-wood .campaign-item, body.skin-wood .campaign-item.active {
+  width: 4.7rem; height: 4.7rem; border: 0; color: var(--ink); background: none; box-shadow: none; font: 800 1rem/1 var(--face); transition: scale 0.16s cubic-bezier(0.2, 1.5, 0.5, 1);
+}
+body.skin-wood .campaign-item:hover { scale: 1.08; z-index: 3; }
+body.skin-wood .campaign-item.active { scale: 1.16; z-index: 2; }
+body.skin-wood .campaign-item-face {
+  --s: 4.1rem; position: absolute; inset: 0; margin: auto; width: var(--s); height: var(--s); border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 50% 32%, rgba(255, 252, 240, 0.9), rgba(255, 244, 214, 0) 72%), var(--birch);
+  box-shadow: 0 0 0 0.24rem #e3b45c, 0 0 0 0.34rem #80551a, inset 0 0.15rem 0.3rem rgba(80, 40, 8, 0.5), 0 0.6rem 0.9rem rgba(16, 5, 0, 0.6);
+}
+body.skin-wood .campaign-item-face::after { content: ""; position: absolute; inset: 0; background: url("/units/portraits.webp") no-repeat calc(var(--col, 0) * var(--s) * -1) calc(var(--row, 0) * var(--s) * -1) / calc(var(--cols, 1) * var(--s)) auto; }
+body.skin-wood .campaign-item.active .campaign-item-face { box-shadow: 0 0 0 0.26rem #ffe39a, 0 0 0 0.4rem #8a5a1a, 0 0 1.7rem 0.5rem rgba(255, 214, 120, 0.7), 0 0.6rem 0.9rem rgba(16, 5, 0, 0.6); }
+body.skin-wood .campaign-item-number {
+  position: absolute; left: -0.3rem; top: -0.25rem; z-index: 1; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; padding-top: 0.04rem;
+  font: 800 0.95rem/1 var(--face); color: var(--cream); text-shadow: 0 1px 1px rgba(60, 4, 0, 0.8);
+  background: radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 46%), #c92a12; box-shadow: 0 0 0 0.12rem #e3b45c, 0 0.2rem 0.35rem rgba(16, 5, 0, 0.6);
+}
+body.skin-wood .campaign-item.cleared .campaign-item-number { background: radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 46%), #4f9420; }
+body.skin-wood .campaign-item-title {
+  top: calc(100% + 0.42rem); padding: 0.32rem 0.6rem 0.27rem; border-radius: 0.3rem; font: 800 0.82rem/1 var(--face); letter-spacing: 0.02em; color: var(--ink); text-shadow: var(--burnt);
+  background: var(--lit), var(--birch); box-shadow: 0 0 0 1px rgba(90, 48, 14, 0.55), 0 2px 0 #8a5f30, 0 0.35rem 0.5rem rgba(16, 5, 0, 0.5);
+}
+body.skin-wood .campaign-item.active .campaign-item-title { color: #a9210c; }
+
+body.skin-wood .campaign-card {
+  right: 1.8rem; top: 1.8rem; bottom: 1.8rem; width: 23.4rem; display: flex; flex-direction: column; padding: 1.15rem; border: 4px solid transparent; border-radius: 1.4rem; color: var(--cream);
+  background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box; box-shadow: inset 0 0 0 0.3rem rgba(20, 8, 0, 0.3), var(--ply-dark), 0 1.4rem 3rem rgba(6, 1, 0, 0.6);
+}
+body.skin-wood #campaignCardPhoto { display: block; flex: none; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border: 0.5rem solid transparent; border-radius: 0.4rem; background: var(--birch) border-box; box-shadow: 0 0 0 1px rgba(20, 8, 0, 0.7), 0 0.6rem 1rem rgba(6, 1, 0, 0.55); rotate: -0.8deg; margin-bottom: 1.1rem; }
+body.skin-wood .campaign-header { font: 800 1.75rem/1 var(--face); letter-spacing: 0.005em; text-transform: none; color: #ffe2a4; text-shadow: 0 1px 0 #6b4212, 0 2px 4px rgba(0, 0, 0, 0.7); }
+body.skin-wood .campaign-subtitle { margin-top: 0.6rem; font: 0.95rem/1.35 var(--plain); color: rgba(255, 240, 210, 0.86); white-space: normal; }
+body.skin-wood .campaign-scenario-list { flex: 1; min-height: 0; margin-top: 0.9rem; gap: 0.42rem; overflow-y: auto; padding: 0.15rem 0.15rem 0.5rem; scrollbar-width: thin; scrollbar-color: #b9843c rgba(0, 0, 0, 0.3); }
+body.skin-wood .campaign-scenario-item, body.skin-wood .campaign-scenario-item.cleared {
+  flex: 0 1 5.1rem; min-height: 4rem; display: flex; align-items: center; gap: 0.7rem; padding: 0.4rem 0.7rem 0.4rem 0.4rem; border-radius: 0.55rem; font: 800 0.95rem/1.1 var(--face); letter-spacing: 0.02em; text-transform: none; color: var(--ink); text-shadow: var(--burnt);
+  background: var(--lit), var(--maple); box-shadow: var(--cut), 0 2px 0 #7a4c20, 0 0.3rem 0.5rem rgba(6, 1, 0, 0.45); transition: translate 0.12s ease, filter 0.12s ease;
+}
+body.skin-wood .campaign-scenario-item b { flex: none; align-self: stretch; display: grid; place-items: center; width: 2.1rem; border-radius: 0.4rem; font: inherit; font-size: 1.15rem; color: var(--cream); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); background: var(--lit-dark), var(--walnut); }
+body.skin-wood .campaign-scenario-item.cleared b { background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 50%), #4f9420; }
+body.skin-wood .stage-say { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+body.skin-wood .stage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 0.1rem; }
+/* who waits there, a face to a kind */
+body.skin-wood .stage-army { display: flex; gap: 0.3rem; font: 500 0.72rem/1 var(--face); }
+body.skin-wood .stage-foe { display: flex; align-items: center; gap: 0.18rem; padding-right: 0.3rem; border-radius: 0.3rem; background: rgba(255, 249, 230, 0.55); box-shadow: inset 0 1px 1px rgba(90, 46, 10, 0.35); }
+body.skin-wood .stage-face { --s: 2rem; width: var(--s); height: var(--s); border-radius: 0.3rem; background: url("/units/portraits.webp") no-repeat calc(var(--col, 0) * var(--s) * -1) calc(var(--row, 0) * var(--s) * -1) / calc(var(--cols, 1) * var(--s)) auto; }
+body.skin-wood .stage-won { font-style: normal; font-size: 1.25rem; color: #2f7a12; }
+body.skin-wood .campaign-scenario-item.active::before { content: none; }
+body.skin-wood .campaign-scenario-item.active { color: var(--ink); box-shadow: 0 0 0 2px #ffe39a, 0 0 0.9rem rgba(255, 214, 120, 0.45), 0 2px 0 #7a4c20; }
+body.skin-wood .campaign-scenario-item:hover, body.skin-wood .campaign-scenario-item.cleared:hover { color: var(--ink); translate: 0.25rem 0; filter: brightness(1.08); }
+body.skin-wood .campaign-card .campaign-actions { flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
+body.skin-wood .campaign-card .campaign-actions .btn { font-size: 0.82rem; letter-spacing: 0.02em; text-transform: none; padding: 0.68rem 0.95rem 0.6rem; }
+body.skin-wood #btnCloseCampaign { margin-left: auto; }
+
+/* ---- a finger's buttons ---- */
+body.skin-wood .touch-camera-btn { color: var(--ink); border: 0; background: var(--lit), var(--maple); box-shadow: 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, 0 0.35rem 0.6rem rgba(22, 9, 0, 0.45); }
+body.skin-wood .touch-arrow-stack { gap: 0; padding: 0.2rem 0; border-radius: 1.3rem; background: var(--lit), var(--maple); box-shadow: 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, 0 0.35rem 0.6rem rgba(22, 9, 0, 0.45); }
+body.skin-wood .touch-camera-btn.touch-arrow-btn { background: none; box-shadow: none; }
+body.skin-wood .touch-arrow-btn::before { filter: none; border-bottom-color: var(--ink); border-left-width: 10px; border-right-width: 10px; border-bottom-width: 14px; }
+body.skin-wood .touch-arrow-btn.down::before { border-top: 14px solid var(--ink); }
+body.skin-wood .touch-arrow-btn:active::before, body.skin-wood .touch-arrow-btn.is-active::before { border-bottom-color: #c4301a; border-top-color: #c4301a; }
+body.skin-wood .touch-camera-btn:active, body.skin-wood .touch-camera-btn.is-active { filter: brightness(1.12); }
+
+/* ---- small screens ---- */
+@media (max-width: 968px) {
+  body.skin-wood .budget-label, body.skin-wood .budget-label.team-b { min-width: 0; bottom: calc(var(--tray-h, 110px) + 0.5rem); padding: 0.55rem 0.8rem 0.5rem; border: 2px solid transparent; border-radius: 0.9rem; font-size: 1.05rem; }
+  body.skin-wood .budget-label { left: 0.5rem; }
+  body.skin-wood .budget-label.team-b { left: auto; right: 0.5rem; }
+  body.skin-wood .budget-label .budget-units { font-size: 1.4rem; }
+  body.skin-wood .budget-label > span { gap: 0.6rem; }
+  body.skin-wood .budget-label .budget-units::after { height: 1.5rem; }
+  body.skin-wood #unitPanel { padding: 0 0.4rem 0.3rem; }
+  body.skin-wood #factionTabs { justify-content: safe center; }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  body.skin-wood #hud { padding: 0 0.4rem; }
+  body.skin-wood .hud-topbar { gap: 0.3rem; }
+  body.skin-wood .hud-side { gap: 0.25rem; }
+  body.skin-wood .hud-side .btn, body.skin-wood #mapName { padding: 1.3rem 0.5rem 0.6rem; font-size: 0.72rem; letter-spacing: 0; white-space: normal; line-height: 1.08; }
+  body.skin-wood #btnHealthBars { flex: none; width: 4.7rem; }
+  body.skin-wood .btn-start, body.skin-wood .btn-start:hover { min-width: 0; padding: 1.6rem 1.35rem 1rem; font-size: 1.45rem; border-radius: 0 0 1.5rem 1.5rem; }
+  body.skin-wood .btn-clear, body.skin-wood .btn-clear:hover { padding: 1.3rem 1.8rem 0.7rem 0.75rem; margin-right: -1.4rem; font-size: 0.75rem; }
+  /* one row of units, run through with a thumb */
+  body.skin-wood #unitGrid { flex-wrap: nowrap; justify-content: safe center; overflow: auto hidden; max-height: none; gap: 0.3rem; padding-top: 0.6rem; }
+  body.skin-wood .unit-btn { flex: none; width: 4.4rem; font-size: 0.66rem; }
+  body.skin-wood .unit-portrait { --s: 3.7rem; }
+  body.skin-wood .faction-tab { width: 2.6rem; height: 2.6rem; min-height: 0; }
+  body.skin-wood .result-band-top { padding: 1.3rem 2rem 1.5rem; margin-top: 3.2rem; }
+  body.skin-wood #resultTitle { font-size: clamp(2.6rem, 12vw, 5rem); }
+  body.skin-wood .result-band-top::before { left: 1.6rem; }
+  body.skin-wood .result-band-top::after { right: 1.6rem; }
+  body.skin-wood .result-actions { flex-wrap: wrap; gap: 0.6rem; }
+  body.skin-wood .result-actions .btn { font-size: 1rem; padding: 0.8rem 1.1rem 0.72rem; }
+  body.skin-wood .map-picker { padding: 5.6rem 1rem 2rem; }
+  body.skin-wood .map-picker-note { left: 1rem; right: 1rem; top: 4rem; font-size: 0.8rem; }
+  body.skin-wood .map-picker-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1rem 0.9rem; }
+  body.skin-wood .campaign-map-title { left: 1rem; padding: 1.4rem 1.2rem 0.8rem; font-size: 1.4rem; }
+  body.skin-wood .map-picker > .campaign-actions { right: 1rem; }
+}
+/* upright: the relief above, its card below */
+@media (max-aspect-ratio: 1/1) {
+  body.skin-wood .campaign-nodes, body.skin-wood .campaign-map-route { inset: 3.6rem 0 50% 0; }
+  body.skin-wood .campaign-map-route { width: 100%; height: calc(50% - 3.6rem); }
+  body.skin-wood .campaign-card { left: 0.6rem; right: 0.6rem; top: 52%; bottom: 0.6rem; width: auto; padding: 0.9rem; }
+  body.skin-wood #campaignCardPhoto { display: none; }
+  body.skin-wood .campaign-item, body.skin-wood .campaign-item.active { width: 3.1rem; height: 3.1rem; }
+  body.skin-wood .campaign-item-face { --s: 2.8rem; }
+  body.skin-wood .campaign-item-number { width: 1.35rem; height: 1.35rem; font-size: 0.75rem; }
+  body.skin-wood .campaign-item-title { font-size: 0.62rem; padding: 0.24rem 0.4rem 0.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.skin-wood #resultOverlay.visible .result-band-top, body.skin-wood #statusText:not(:empty), body.skin-wood #mapOverlay.visible, body.skin-wood #campaignOverlay.visible { animation: none; }
+}

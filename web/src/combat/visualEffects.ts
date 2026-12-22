@@ -1,13 +1,28 @@
 import {
   Scene, Vector3, Quaternion, Mesh, MeshBuilder, Color3, TransformNode, Matrix,
-  PBRMetallicRoughnessMaterial, ParticleSystem, StandardMaterial, DynamicTexture, Material, VertexData,
+  PBRMetallicRoughnessMaterial, ParticleSystem, StandardMaterial, Material, VertexData,
 } from "@babylonjs/core";
 import { getMaterialFactory } from "../units/materialFactory";
-import { createSmoke, createSparks, createFire, createDust } from "./particleFactory";
+import { BURST, JET, WHIRL_END } from "../render/cotton";
+
+/**
+ * Takes `n` of the battle's random numbers. The dust, smoke, fire and chips below were once meshes and sprites made here, each naming itself and
+ * scattering by Math.random; they are drawn by render/cotton.ts now, on numbers of its own, and what they used to take is still taken, so a seeded
+ * battle comes out as it always did. (Their sum is kept on the class: a draw whose result goes nowhere is dead code to the bundler, which deletes it,
+ * and the built game then fought other battles than the dev server.)
+ */
+export function spend(n: number): void {
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.random();
+  VisualEffects.spent = sum;
+}
+const WOOL_TAN = new Color3(0.86, 0.78, 0.62), SMOKE_GREY = new Color3(0.4, 0.4, 0.45), SMOKE_DARK = new Color3(0.3, 0.3, 0.32);
 
 interface TimedEffect {
   root: TransformNode;
   remaining: number;
+  /** Its end strikes someone: nothing of it goes on once the battle is over */
+  strikes?: boolean;
   update?: (dt: number, elapsed: number) => void;
   dispose?: () => void;
   particles?: ParticleSystem[];
@@ -43,27 +58,6 @@ const GEAR_TOSS_MIN = 0.6;
 const GEAR_TOSS_MAX = 1.1;
 const GEAR_BOARD_LEAN = 0.35;
 const GEAR_BLADE_RAISE = 0.28;
-// The burst as sprites (see the spec at VisualEffects._spawnFireball): fire sprite counts (white core, pale-yellow body, orange rim), seconds to full size and
-// to gone, and the dust and smoke sprites under and over it with their lives.
-const FIREBALL_CORE = 3;
-const FIREBALL_BODY = 5;
-const FIREBALL_RIM = 7;
-const FIREBALL_GROW = 0.28;
-const FIREBALL_LIFE = 0.9;
-// How far behind the blast point, along the camera's line of sight, the fire sprites stand, per unit of fire scale.
-const FIREBALL_BEHIND = 1.6;
-// The fire's place in the see-through draw order (dust two below it, smoke one below): it is drawn last, over them.
-const FIREBALL_ALPHA_INDEX = 1002;
-const DUST_SPRITES = 10;
-const DUST_LIFE = 1.8;
-// The dust a charging beast's foot kicks up (spawnKickDust): sprites, ring spread and height, size from and to (m), drift out and up (m/s), life, peak alpha
-const KICK_DUST = { count: 5, spread: 0.35, lift: 0.25, born: 0.5, grown: 1.5, out: 0.6, rise: 0.5, life: 1.1, peak: 0.75 };
-/*
- * [S] the mammoth's trample seen (364; tribal.mammoth card "trample anyone who comes close", tribal.mammoth.jpg: the ground thrown up under its feet):
- * where a stomp lands, a ring of dust runs out across the ground and earth is thrown up. TRAMPLE_RING.sprites feathered tan dust sprites on a ring that
- * spreads from .from to .to of the stomp's radius over .life s, each swelling .born -> .grown m and rising .rise m; a flat dust band on the ground under them
- * (.band of the radius wide, alpha .bandPeak); .clods dark earth clods thrown up and out (.toss m/s up, .fling out) and falling back under .gravity.
- */
 /*
  * [S] 473 the Pharaoh's kneel aura (audit 468 pharaoh c.1: "kneel aura missing - TABS: golden rays circle him and a golden circle forms on the ground"; card
  * Abilities Pharaoh Kneel). KNEEL_AURA round his feet, .radius m out: a gold ring .ring m thick lying on the ground and a pale gold disc inside it at
@@ -71,8 +65,7 @@ const KICK_DUST = { count: 5, spread: 0.35, lift: 0.25, born: 0.5, grown: 1.5, o
  * the life and wheeling round him at .spin rad/s; the whole fades in fast and out over its .life s. Self-lit, in the glow layer so the gold blooms.
  */
 const WIND_RING = { rows: [0.35, 1.0, 1.65, 2.2], streaks: 4, segs: 6, arc: 1.1, thick: 0.09, wave: 0.12, spin: 7, from: 0.55, grow: 0.25, fade: 0.5, alpha: 0.9, ground: 0.45, white: new Color3(1, 1, 1) };
-const SOLAR_MAELSTROM_FX = { ring: 0.16, disc: 0.3, arms: 6, segs: 7, twist: 2.6, tall: 2.4, wide: 0.22, spin: 4.5, from: 0.75, grow: 0.12, implode: 0.18, flash: 2.2,
-  gold: new Color3(1, 0.72, 0.15), pale: new Color3(1, 0.88, 0.45), white: new Color3(1, 0.97, 0.8) };
+const SOLAR_MAELSTROM_FX = { ring: 0.16, disc: 0.3, from: 0.75, grow: 0.12, implode: 0.18, gold: new Color3(1, 0.72, 0.15), pale: new Color3(1, 0.88, 0.45) };
 const KNEEL_AURA = { radius: 2.4, ring: 0.14, disc: 0.28, rays: 12, rayTall: 2.6, rayWide: 0.09, rayAt: 0.62, grow: 0.25, spin: 1.4, life: 2.2, gold: new Color3(1, 0.78, 0.2), pale: new Color3(1, 0.9, 0.5) };
 /*
  * [S] 473 the Super Boxer's punch burst (audit 468 super_boxer c.3: "hit burst missing - TABS: a burst of light at contact"; legacy.super_boxer.jpg, card
@@ -80,12 +73,6 @@ const KNEEL_AURA = { radius: 2.4, ring: 0.14, disc: 0.28, rays: 12, rayTall: 2.6
  * gold shell .shell of it, and .rays thin gold rays .ray m long shooting out round it; all fading over .life s. Self-lit, in the glow layer.
  */
 const PUNCH_BURST = { from: 0.2, radius: 1.75, swell: 0.18, shell: 1.25, rays: 10, ray: 1.6, rayWide: 0.07, life: 0.7, core: new Color3(1, 0.98, 0.9), gold: new Color3(1, 0.8, 0.3) };
-const TRAMPLE_RING = {
-  sprites: 12, from: 0.25, to: 1.0, born: 0.7, grown: 1.8, rise: 0.4, life: 1.2, peak: 0.85,
-  band: 0.22, bandPeak: 0.5, clods: 8, toss: 4.2, fling: 2.2, gravity: 9.8, clod: 0.16,
-};
-const SMOKE_SPRITES = 6;
-const SMOKE_LIFE = 2.4;
 /*
  * [S] heal beam (351; medieval.healer.jpg, faction medieval.jpg: a thick glowing gold beam joins the staff's orb to the man being healed). A gold core
  * HEAL_BEAM.core m thick inside a see-through halo .halo m thick at .haloAlpha, both self-lit (so the glow layer haloes them), re-aimed every frame from the orb to his
@@ -103,17 +90,10 @@ const SMOKE_LIFE = 2.4;
  * last .fade s.
  */
 /** [S] 419 a man on fire (spawnBodyFlames): heights over his feet, m. */
-const BODY_FLAMES = {
-  tongues: 9, spread: 0.2, low: 0.55, high: 1.35, tall: 0.42, wide: 0.17, flicker: 13, fade: 0.5, smokeEvery: 0.3,
-  orange: new Color3(1, 0.45, 0.08), yellow: new Color3(1, 0.88, 0.3), smoke: new Color3(0.35, 0.33, 0.32),
-};
-/** [S] 419 the hwacha's launch smoke (spawnLaunchSmoke). */
-const LAUNCH_SMOKE = { puffs: 14, wide: 1.2, tall: 0.6, from: 0.15, to: 0.6, drift: 0.9, rise: 0.4, stagger: 0.45, seconds: 1.6, fade: 0.4, alpha: 0.9, glow: 0.35, white: new Color3(0.93, 0.93, 0.9) };
-/** [S] 495 the Shadow Walker's Assassin Poof (spawnShadowPoof): a dark violet cloud a man high, held for the after-shot (~.16 s), gone before the windup (~1.1 s). */
+const BODY_FLAMES = { tall: 1.8, wide: 0.34, high: 1.77, fade: 0.5, smokeEvery: 0.3, smoke: new Color3(0.35, 0.33, 0.32) };
 /** [S] 497 the Shadow Walker's stacking hit marks (spawnWalkerMarks). */
 // capture 497: .13 m orbs in (.35,1.6,.3) read as one small yellow glint at the knight's hip: bigger, three sparks, a deeper green under the glow
 const WALKER_MARK = { orb: 0.2, sparks: 3, radius: 0.36, height: 0.5, speed: 2.4, seconds: 8, fade: 1.5, green: new Color3(0.08, 0.9, 0.12) };
-const SHADOW_POOF = { puffs: 12, wide: 1.1, tall: 1.7, from: 0.2, to: 0.75, grow: 0.25, rise: 0.5, stagger: 0.2, seconds: 0.8, fade: 0.4, alpha: 0.88, glow: 0.6, ring: 1.6, dark: new Color3(0.16, 0.05, 0.22) };
 /** [S] 418 the Firework Arrow's burst (spawnFireworkBurst): spark ball .radius m (half the card's 2.5 m blast each way), .lift up off the ground. */
 const FIREWORK_BURST = {
   sparks: 26, radius: 1.25, long: 0.34, thick: 0.05, grow: 0.45, fall: 0.35, lift: 0.9, coreSize: 0.45, seconds: 0.65,
@@ -126,10 +106,7 @@ const CONFETTI = {
 };
 /** [S] 417 the Samurai's block slash (spawnSlashArc). */
 const SLASH_ARC = { arc: 2.2, radius: 0.75, band: 0.16, steps: 12, tilt: 0.6, sweep: 0.7, seconds: 0.3, white: new Color3(1, 1, 0.92) };
-const FLAME_JET = {
-  blobs: 12, near: 0.4, far: 1.4, farPer: 0.19, swell: 0.35, lobes: 3, lobe: 0.5, lobeOff: 0.68, flicker: 0.14, fade: 0.2,
-  white: new Color3(1, 0.97, 0.85), yellow: new Color3(1, 0.78, 0.04),
-};
+const FLAME_JET = { near: 0.4, far: 1.4, farPer: 0.19, fade: 0.2 };
 const BLOOD_DRAIN = { every: 0.07, drop: 0.07, spurt: 0.9, up: 1.6, life: 0.7, stain: 0.16, red: new Color3(1.1, 0.03, 0.02), dark: new Color3(0.6, 0.02, 0.02) };
 // [S] 531 the Solar Architect's ray and burst (spec at spawnSolarRay)
 const SOLAR_RAY = { core: 0.16, halo: 0.34, haloAlpha: 0.45, life: 0.45, orb: 0.55, burst: 0.7, white: new Color3(1.4, 1.3, 1.05), gold: new Color3(1.3, 0.75, 0.15) };
@@ -182,8 +159,12 @@ export function boneSpikeRowNear(from: Vector3, to: Vector3): Vector3 {
 }
 
 export class VisualEffects {
+  /** The last of the random numbers taken and not used (spend) */
+  static spent = 0;
   private _scene: Scene;
   private _effects: TimedEffect[] = [];
+  /** Asks for a burst of dust, smoke, fire or shavings (render/cotton.ts), drawn on the page or sent there by the worker; nothing of the battle hangs on it */
+  burst: ((kind: number, at: Vector3, a: number, b: number, color: Color3) => void) | null = null;
 
   constructor(scene: Scene) {
     this._scene = scene;
@@ -198,9 +179,11 @@ export class VisualEffects {
     return m;
   }
 
-  update(dt: number): void {
+  /** The battle is `over`: what was still going on runs out, all but what would strike someone */
+  update(dt: number, over = false): void {
     for (let i = this._effects.length - 1; i >= 0; i--) {
       const e = this._effects[i];
+      if (over && e.strikes) continue;
       e.remaining -= dt;
       if (e.update) e.update(dt, e.remaining);
       if (e.remaining <= 0) {
@@ -213,159 +196,41 @@ export class VisualEffects {
   }
 
   /**
-   * [S] 419 a man on fire (BODY_FLAMES; dynasty.dragon card: the Dragon's breath sets its targets alight): .tongues unlit flame cones, orange outside a
-   * yellow core, standing on his shoulders, chest and hips (`at` follows him; null when he is gone), each flickering in height on its own beat, and a
-   * grey smoke puff rising off him every .smokeEvery s; it burns .seconds and dies down over the last .fade.
+   * [S] 419 a man on fire (BODY_FLAMES; dynasty.dragon card: the Dragon's breath sets its targets alight): flames of cotton off his shoulders, chest
+   * and hips (`at` follows him; null when he is gone), and a grey smoke puff rising off him every .smokeEvery s; it burns .seconds and dies down
+   * over the last .fade. (They were eighteen flat cones.)
    */
   spawnBodyFlames(at: () => Vector3 | null, seconds: number): void {
     const F = BODY_FLAMES;
-    const root = new TransformNode("bodyFlames", this._scene);
-    const glow = this._scene.getGlowLayerByName("glow");
-    const unlit = (c: Color3, alpha: number): StandardMaterial => {
-      const m = new StandardMaterial("bodyFlameMat", this._scene);
-      m.disableLighting = true;
-      m.emissiveColor = c;
-      m.diffuseColor = c;
-      m.alpha = alpha;
-      return m;
-    };
-    const outer = unlit(F.orange, 0.9), inner = unlit(F.yellow, 0.95);
-    const tongues: { m: Mesh; core: Mesh; beat: number; tall: number }[] = [];
-    for (let i = 0; i < F.tongues; i++) {
-      const a = (i / F.tongues) * Math.PI * 2;
-      const r = F.spread * (i % 2 ? 1 : 0.55);
-      const y = F.low + (F.high - F.low) * ((i * 0.618034) % 1);
-      const tall = F.tall * (0.7 + 0.6 * ((i * 0.381966) % 1));
-      const m = MeshBuilder.CreateCylinder("bodyFlame", { height: 1, diameterTop: 0, diameterBottom: F.wide, tessellation: 5 }, this._scene);
-      m.parent = root;
-      m.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      m.material = outer;
-      m.isPickable = false;
-      const core = MeshBuilder.CreateCylinder("bodyFlameCore", { height: 0.6, diameterTop: 0, diameterBottom: F.wide * 0.55, tessellation: 5 }, this._scene);
-      core.parent = m;
-      core.position.y = -0.15;
-      core.material = inner;
-      core.isPickable = false;
-      glow?.addExcludedMesh(m);
-      glow?.addExcludedMesh(core);
-      tongues.push({ m, core, beat: i * 1.7, tall });
-    }
-    let clock = 0, smokeClock = 0;
+    spend(558);
+    let smokeClock = 0;
     this._effects.push({
-      root,
+      root: new TransformNode("bodyFlames", this._scene),
       remaining: seconds,
       update: (dt, remaining) => {
         const where = at();
-        if (!where) { root.setEnabled(false); return; }
-        root.position.copyFrom(where);
-        clock += dt;
-        const k = Math.min(1, remaining / F.fade);
-        for (const t of tongues) {
-          const h = t.tall * k * (0.75 + 0.35 * Math.sin(clock * F.flicker + t.beat));
-          t.m.scaling.set(1, Math.max(0.01, h), 1);
-          t.m.position.y = (t.m.position.y - (t.m.metadata ?? 0)) + h / 2;
-          t.m.metadata = h / 2;
-        }
+        if (!where) return;
+        if (remaining > F.fade * 0.4) this.burst?.(BURST.burn, where, F.tall, F.wide, WOOL_TAN);
         smokeClock += dt;
         if (smokeClock >= F.smokeEvery && remaining > F.fade) {
           smokeClock = 0;
-          this.spawnSmokePuff(where.add(new Vector3(0, F.high + F.tall, 0)), F.smoke);
+          this.spawnSmokePuff(where.add(new Vector3(0, F.high, 0)), F.smoke);
         }
       },
-      dispose: () => { outer.dispose(); inner.dispose(); },
     });
   }
 
-  /**
-   * [S] 419 the hwacha's launch smoke (LAUNCH_SMOKE; dynasty.hwacha.jpg: a white faceted cloud billowing from the rack as the volley leaves): .puffs flat-shaded
-   * pale balls spread .wide across and .tall up the rack face at `at`, each swelling from .from to .to m across over the cloud's .seconds while drifting
-   * .drift m along `dir` and .rise m up, fading out over its last .fade.
-   */
+  /** [S] 419 the hwacha's launch smoke (dynasty.hwacha.jpg: a white cloud billowing from the rack as the volley leaves), rolling off along `dir` */
   spawnLaunchSmoke(at: Vector3, dir: Vector3): void {
-    const S = LAUNCH_SMOKE;
-    const root = new TransformNode("launchSmoke", this._scene);
-    root.position.copyFrom(at);
-    const flat = new Vector3(dir.x, 0, dir.z);
-    if (flat.lengthSquared() < 1e-6) flat.set(0, 0, 1);
-    flat.normalize();
-    const across = new Vector3(flat.z, 0, -flat.x);
-    const matl = new StandardMaterial("launchSmokeMat", this._scene);
-    matl.diffuseColor = S.white;
-    matl.emissiveColor = S.white.scale(S.glow);
-    matl.specularColor = new Color3(0, 0, 0);
-    const puffs: { m: Mesh; base: Vector3; out: Vector3; delay: number }[] = [];
-    for (let i = 0; i < S.puffs; i++) {
-      const u = ((i * 0.618034) % 1) - 0.5, v = ((i * 0.381966 + 0.2) % 1) - 0.5;
-      const m = MeshBuilder.CreateIcoSphere("launchSmokePuff", { radius: 0.5, subdivisions: 1 }, this._scene);
-      m.convertToFlatShadedMesh();
-      m.parent = root;
-      m.material = matl;
-      m.isPickable = false;
-      const base = across.scale(u * S.wide).add(new Vector3(0, v * S.tall, 0));
-      m.position.copyFrom(base);
-      m.scaling.setAll(0.001);
-      puffs.push({ m, base, out: flat.scale(S.drift * (0.6 + 0.8 * ((i * 0.37) % 1))).add(new Vector3(0, S.rise, 0)), delay: (i / S.puffs) * S.stagger });
-    }
-    this._effects.push({
-      root,
-      remaining: S.seconds,
-      update: (_dt, remaining) => {
-        const t = 1 - Math.max(0, Math.min(1, remaining / S.seconds));
-        for (const p of puffs) {
-          const k = Math.max(0, Math.min(1, (t * S.seconds - p.delay) / (S.seconds - p.delay)));
-          const grow = 1 - (1 - k) * (1 - k);
-          p.m.scaling.setAll(Math.max(0.001, k > 0 ? S.from + (S.to - S.from) * grow : 0.001));
-          p.m.position.copyFrom(p.base.add(p.out.scale(grow)));
-        }
-        matl.alpha = t < 1 - S.fade ? S.alpha : S.alpha * Math.max(0, (1 - t) / S.fade);
-      },
-      dispose: () => matl.dispose(),
-    });
+    spend(434);
+    const l = Math.hypot(dir.x, dir.z);
+    this.burst?.(BURST.launch, at, l > 1e-3 ? dir.x / l : 0, l > 1e-3 ? dir.z / l : 1, WOOL_TAN);
   }
 
-  /**
-   * [S] 495 the Shadow Walker's Assassin Poof (card: the poof vanishes him and puts him by the enemy; audit 489 c.1: "no smoke or shadow puff at
-   * departure or arrival"). The 20-particle grey puff (spawnSmokePuff) stopped emitting after .15 s and never showed in a capture shot.
-   * SHADOW_POOF: a man-high column of .puffs flat-shaded near-black violet balls round `at`, .wide m across and .tall m up, each swelling from .from
-   * to .to m across (staggered over .stagger s) while rising .rise m, the cloud held .seconds and faded over its last .fade; a dark violet ring on the
-   * ground .ring m across under it. Self-lit (.glow) so it reads dark on the field, not black.
-   */
+  /** [S] 495 the Shadow Walker's Assassin Poof (card: the poof vanishes him and puts him by the enemy): a man-high column of near-black violet wool */
   spawnShadowPoof(at: Vector3): void {
-    const S = SHADOW_POOF;
-    const root = new TransformNode("shadowPoof", this._scene);
-    root.position.set(at.x, 0, at.z);
-    const matl = new StandardMaterial("shadowPoofMat", this._scene);
-    matl.diffuseColor = S.dark;
-    matl.emissiveColor = S.dark.scale(S.glow);
-    matl.specularColor = new Color3(0, 0, 0);
-    const puffs: { m: Mesh; base: Vector3; delay: number }[] = [];
-    for (let i = 0; i < S.puffs; i++) {
-      const a = i * 2.39996, r = S.wide * 0.5 * (0.35 + 0.65 * ((i * 0.618034) % 1)), y = S.tall * (((i * 0.381966) % 1) * 0.85 + 0.1);
-      const m = MeshBuilder.CreateIcoSphere("shadowPoofPuff", { radius: 0.5, subdivisions: 1 }, this._scene);
-      m.convertToFlatShadedMesh();
-      m.parent = root; m.material = matl; m.isPickable = false;
-      const base = new Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
-      m.position.copyFrom(base); m.scaling.setAll(0.001);
-      puffs.push({ m, base, delay: (i / S.puffs) * S.stagger });
-    }
-    const ring = MeshBuilder.CreateTorus("shadowPoofRing", { diameter: S.ring, thickness: 0.12, tessellation: 16 }, this._scene);
-    ring.parent = root; ring.position.y = 0.05; ring.material = matl; ring.isPickable = false;
-    this._effects.push({
-      root,
-      remaining: S.seconds,
-      update: (_dt, remaining) => {
-        const t = 1 - Math.max(0, Math.min(1, remaining / S.seconds)), el = t * S.seconds;
-        for (const p of puffs) {
-          const k = Math.max(0, Math.min(1, (el - p.delay) / S.grow));
-          const swell = 1 - (1 - k) * (1 - k);
-          p.m.scaling.setAll(k > 0 ? S.from + (S.to - S.from) * swell : 0.001);
-          p.m.position.set(p.base.x, p.base.y + S.rise * t, p.base.z);
-        }
-        ring.scaling.setAll(0.6 + 0.5 * t);
-        matl.alpha = t < 1 - S.fade ? S.alpha : S.alpha * Math.max(0, (1 - t) / S.fade);
-      },
-      dispose: () => matl.dispose(),
-    });
+    spend(403);
+    this.burst?.(BURST.poof, new Vector3(at.x, 0, at.z), 1, 0, WOOL_TAN);
   }
 
   /**
@@ -581,89 +446,21 @@ export class VisualEffects {
     });
   }
 
-  /** The Dragon's flame jet (FLAME_JET) from `from()` (the mouth) to `to()` (the man), both read every frame, for `seconds`; `look` swaps its
-   * core and rim colours and its near/far radii (the Mad Mechanic's light-blue claw fire, MECHANIC_FIRE). */
-  spawnFlameJet(from: () => Vector3 | null, to: () => Vector3 | null, seconds: number, look?: { white: Color3; yellow: Color3; near: number; far: number; farPer: number }): void {
-    const F = look ? { ...FLAME_JET, ...look } : FLAME_JET;
-    const root = new TransformNode("flameJet", this._scene);
-    // the root's +y runs from the mouth (y -len/2) to the man (y +len/2)
-    // unlit, self-lit flame colours (the lit fx material read pale tan against the grass)
-    const flat = (c: Color3): StandardMaterial => {
-      const m = new StandardMaterial("flameJetMat", this._scene);
-      m.disableLighting = true;
-      m.emissiveColor = c;
-      m.diffuseColor = c;
-      m.backFaceCulling = false;
-      return m;
-    };
-    const coreMat = flat(F.white);
-    const rimMat = flat(F.yellow);
-    const cores: Mesh[] = [];
-    const lobes: Mesh[][] = [];
-    for (let i = 0; i < F.blobs; i++) {
-      const core = MeshBuilder.CreateIcoSphere("flameJetCore", { radius: 1, subdivisions: 1, flat: true }, this._scene);
-      core.material = coreMat;
-      cores.push(core);
-      const ring: Mesh[] = [];
-      for (let k = 0; k < F.lobes; k++) {
-        const lobe = MeshBuilder.CreateIcoSphere("flameJetRim", { radius: 1, subdivisions: 1, flat: true }, this._scene);
-        lobe.material = rimMat;
-        ring.push(lobe);
-      }
-      lobes.push(ring);
-    }
-    // kept out of the glow layer: bloomed, the jet washed out to a flat white bar with no rim
-    const glowLayer = this._scene.getGlowLayerByName("glow");
-    for (const m of [...cores, ...lobes.flat()]) { m.isPickable = false; m.parent = root; glowLayer?.addExcludedMesh(m); }
-    root.rotationQuaternion = new Quaternion();
-    let t = 0;
-    const aim = (): void => {
+  /** The Dragon's flame jet (FLAME_JET) from `from()` (the mouth) to `to()` (the man), both read every frame, for `seconds`: cotton lit from inside.
+   * `look` says what else it is made of (the Mad Mechanic's light-blue claw fire, frost, the Banshee's ghost stream) and how wide it opens.
+   * (It was a string of forty-eight flat balls.) */
+  spawnFlameJet(from: () => Vector3 | null, to: () => Vector3 | null, seconds: number, look?: { of: number; near: number; far: number; farPer: number }): void {
+    const F = look ?? { of: JET.fire, ...FLAME_JET };
+    spend(1488);
+    const blow = (remaining: number): void => {
       const a = from();
       const b = to();
-      if (!a || !b) { root.setEnabled(false); return; }
-      const d = b.subtract(a);
-      const len = d.length();
-      if (len < 0.05) { root.setEnabled(false); return; }
-      root.setEnabled(true);
-      root.position.copyFrom(a.add(b).scale(0.5));
-      const up = Vector3.Up();
-      const axis = Vector3.Cross(up, d.normalize());
-      const angle = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(up, d))));
-      if (axis.lengthSquared() < 1e-8) root.rotationQuaternion!.copyFrom(angle > 1 ? Quaternion.RotationAxis(Vector3.Right(), Math.PI) : Quaternion.Identity());
-      else Quaternion.RotationAxisToRef(axis.normalize(), angle, root.rotationQuaternion!);
-      const far = Math.min(F.far, F.near + len * F.farPer);
-      cores.forEach((core, i) => {
-        const along = (i + 0.5) / F.blobs;
-        const r = (F.near + (far - F.near) * Math.pow(Math.min(1, along / F.swell), 0.6)) * (1 + F.flicker * Math.sin(t * 31 + i * 2.1));
-        const y = (along - 0.5) * len;
-        core.position.set(0, y, 0);
-        core.scaling.setAll(r);
-        core.rotation.set(i * 0.7, t * 2 + i, 0);
-        lobes[i].forEach((lobe, k) => {
-          const phi = i * 2.1 + (k * Math.PI * 2) / F.lobes + t * 4;
-          lobe.position.set(Math.cos(phi) * r * F.lobeOff, y + Math.sin(t * 23 + k * 1.3 + i) * r * 0.1, Math.sin(phi) * r * F.lobeOff);
-          lobe.scaling.setAll(r * F.lobe * (1 + F.flicker * Math.sin(t * 29 + k * 1.7 + i * 0.9)));
-          lobe.rotation.set(t * 3 + k, i + k * 2, t * 2);
-        });
-      });
+      if (!a || !b || remaining < FLAME_JET.fade * 0.5) return;
+      const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, len = Math.hypot(x, y, z);
+      this.burst?.(BURST.jet, a, Math.min(F.far, F.near + len * F.farPer), F.of, new Color3(x, y, z));
     };
-    aim();
-    this._effects.push({
-      root,
-      remaining: seconds,
-      update: (dt, remaining) => {
-        t += dt;
-        aim();
-        const k = Math.max(0, Math.min(1, remaining / F.fade));
-        if (k < 1) {
-          coreMat.transparencyMode = 2;
-          rimMat.transparencyMode = 2;
-          coreMat.alpha = k;
-          rimMat.alpha = k;
-        }
-      },
-      dispose: () => { coreMat.dispose(); rimMat.dispose(); },
-    });
+    blow(seconds);
+    this._effects.push({ root: new TransformNode("flameJet", this._scene), remaining: seconds, update: (_dt, remaining) => blow(remaining) });
   }
 
   /** A healer's gold beam (HEAL_BEAM) from `from()` to `to()`, both read every frame, for `seconds`. */
@@ -813,19 +610,9 @@ export class VisualEffects {
     const S = { high: 3.2, puffs: 11, puff: 1.3, squash: 0.55, spread: 1.15, every: 0.3, bolts: 5, life: 1.7 };
     const root = new TransformNode("stormCloud", this._scene);
     root.position.set(center.x, center.y + S.high, center.z);
-    const slate = new Color3(0.16, 0.17, 0.22), dark = new Color3(0.09, 0.09, 0.12);
-    const glow = this._scene.getGlowLayerByName("glow");
-    const mats = [slate, dark].map((c) => { const m = getMaterialFactory().createUnique("cloth", c); m.emissiveColor = c; m.disableLighting = true; return m; });
-    for (let i = 0; i < S.puffs; i++) {
-      const a = (i / S.puffs) * Math.PI * 2 * 1.618, r = i === 0 ? 0 : radius * S.spread * Math.sqrt(i / S.puffs);
-      const size = S.puff * (0.75 + Math.random() * 0.5) * (i === 0 ? 1.4 : 1);
-      const puff = MeshBuilder.CreateIcoSphere("stormCloudPuff", { radius: size / 2, subdivisions: 1 }, this._scene);
-      puff.parent = root; puff.position.set(Math.cos(a) * r, (Math.random() - 0.3) * 0.35, Math.sin(a) * r);
-      puff.scaling.y = S.squash; puff.rotation.y = i * 1.3;
-      puff.material = mats[i % 3 === 0 ? 1 : 0];
-      puff.convertToFlatShadedMesh();
-      glow?.addExcludedMesh(puff);
-    }
+    // (its size, its place and its own mesh, for each of its S.puffs flat balls as they were)
+    spend(33 * S.puffs);
+    this.burst?.(BURST.cloud, root.position, radius * S.spread, S.life, WOOL_TAN);
     let elapsed = 0, fired = 0;
     const strike = (): void => {
       const spot = center.clone();
@@ -843,7 +630,6 @@ export class VisualEffects {
         elapsed += dt;
         while (fired < S.bolts && elapsed >= fired * S.every) strike();
       },
-      dispose: () => { for (const m of mats) m.dispose(); },
     });
   }
 
@@ -1187,130 +973,6 @@ export class VisualEffects {
     });
   }
 
-  // ══════════════════ FIREBALL ══════════════════
-  /*
-   * A cannon or bomb burst, rebuilt as sprites (220). Spec, read off the reference:
-   *   trailer_3_sheet_03 r1c1, r1c2: one soft, overexposed fireball about two men across, its heart clipped to white, cream-yellow through the body and pale
-   *   orange only at the feathered rim; no hard edge, no outline and no solid shape anywhere in it; the flung bodies stand dark against it. r2c1: by the
-   *   time the bodies land the fire is gone and only smoke and dust hang over the crater.
-   * So:
-   *   Fireball: FIREBALL_CORE near-white, FIREBALL_BODY pale-yellow and FIREBALL_RIM pale-orange feathered camera-facing discs, all additive so where they
-   *   overlap the heart clips to white; the core small and central, the body round it, the rim widest and outermost. Each swells to full size by
-   *   FIREBALL_GROW and is gone by FIREBALL_LIFE (about a second), so it is at its brightest while the bodies are thrown and out before they land.
-   *   Dust: DUST_SPRITES feathered tan discs blended normally on the ground, billowing out low and wide under the fire and thinning over DUST_LIFE.
-   *   Smoke: SMOKE_SPRITES feathered grey discs rising slowly out of the fire and outlasting it.
-   *   No solid lobes, shells, flecks, smoke balls or dust domes: every soft part is a sprite. The shot ball and the clods stay solid: they are things.
-   */
-  private _spawnFireball(position: Vector3, scale: number): void {
-    const root = new TransformNode("fireball", this._scene);
-    const glow = this._scene.getGlowLayerByName("glow");
-    const fire = Math.min(scale * 1.2, 1.6);
-    const dust = Math.min(scale, 1.4);
-    type Sprite = { mesh: Mesh; mat: StandardMaterial; born: number; grown: number; grow: number; drift: Vector3; life: number; peak: number };
-    const sprites: Sprite[] = [];
-    const add = (name: string, color: Color3, additive: boolean, at: Vector3, born: number, grown: number, grow: number, drift: Vector3, life: number, peak: number): void => {
-      const mesh = MeshBuilder.CreatePlane(name, { size: 1 }, this._scene);
-      mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      mesh.isPickable = false;
-      mesh.parent = root;
-      mesh.position.copyFrom(at);
-      const mat = this._envelopeMat(color, additive);
-      mesh.material = mat;
-      // Draw order among see-through meshes: dust first, then smoke, then the additive fire over both, so the fireball is composited over the dust and not
-      // buried under it (depth still tests against the solid scene, so the guns and men in front stay in front)
-      mesh.alphaIndex = additive ? FIREBALL_ALPHA_INDEX : name === "burstSmoke" ? FIREBALL_ALPHA_INDEX - 1 : FIREBALL_ALPHA_INDEX - 2;
-      glow?.addExcludedMesh(mesh);
-      sprites.push({ mesh, mat, born, grown, grow, drift, life, peak });
-    };
-    const ring = (count: number, out: number, lift: number, k: number): Vector3 => {
-      const angle = (k / count) * Math.PI * 2 + Math.random() * 0.7;
-      const reach = out * (0.6 + Math.random() * 0.5);
-      return new Vector3(position.x + Math.cos(angle) * reach, position.y + lift, position.z + Math.sin(angle) * reach);
-    };
-    const still = Vector3.Zero();
-    // The fire stands behind the men it throws, as the camera sees it: its sprites are set back FIREBALL_BEHIND along the line of sight, so a body in the
-    // burst occludes the glow and reads dark against it (trailer_3_sheet_03 r1c2) instead of being washed pale by the additive light in front of it
-    const eye = this._scene.activeCamera?.globalPosition;
-    const back = eye ? position.subtract(eye) : Vector3.Zero();
-    back.y = 0;
-    if (back.lengthSquared() > 1e-6) back.normalize().scaleInPlace(FIREBALL_BEHIND * fire);
-    const behind = (at: Vector3): Vector3 => at.addInPlace(back);
-    for (let k = 0; k < FIREBALL_RIM; k++) {
-      const at = behind(ring(FIREBALL_RIM, 0.75 * fire, (0.6 + Math.random() * 0.6) * fire, k));
-      add("fireRim", new Color3(1, 0.62, 0.3), true, at, 0.6 * fire, 2.0 * fire, FIREBALL_GROW, new Vector3(0, 0.5 * fire, 0), FIREBALL_LIFE * (0.8 + Math.random() * 0.3), 0.55);
-    }
-    for (let k = 0; k < FIREBALL_BODY; k++) {
-      const at = behind(ring(FIREBALL_BODY, 0.4 * fire, (0.7 + Math.random() * 0.4) * fire, k));
-      add("fireBody", new Color3(1, 0.9, 0.6), true, at, 0.5 * fire, 1.7 * fire, FIREBALL_GROW, new Vector3(0, 0.4 * fire, 0), FIREBALL_LIFE * (0.75 + Math.random() * 0.25), 0.7);
-    }
-    for (let k = 0; k < FIREBALL_CORE; k++) {
-      const at = behind(ring(FIREBALL_CORE, 0.12 * fire, 0.8 * fire, k));
-      add("fireCore", new Color3(1, 0.98, 0.92), true, at, 0.4 * fire, 1.3 * fire, FIREBALL_GROW * 0.8, still, FIREBALL_LIFE * 0.6, 0.95);
-    }
-    for (let k = 0; k < DUST_SPRITES; k++) {
-      const spread = Math.sqrt((k + 0.5) / DUST_SPRITES);
-      const at = ring(DUST_SPRITES, 1.2 * spread * dust, 0.25 * dust, k);
-      const away = at.subtract(position);
-      away.y = 0;
-      const tan = new Color3(0.78, 0.62, 0.42).scale(0.85 + 0.25 * Math.random());
-      add("burstDust", tan, false, at, 0.8 * dust, 2.2 * dust, 0.5, away.scale(1.2), DUST_LIFE * (0.75 + Math.random() * 0.4), 0.8);
-    }
-    for (let k = 0; k < SMOKE_SPRITES; k++) {
-      const at = ring(SMOKE_SPRITES, 0.5 * fire, 1.1 * fire, k);
-      add("burstSmoke", new Color3(0.55, 0.53, 0.5), false, at, 0.7 * fire, 2.4 * fire, 1.2, new Vector3(0, 0.55, 0), SMOKE_LIFE * (0.8 + Math.random() * 0.4), 0.55);
-    }
-    let age = 0;
-    this._effects.push({
-      root,
-      remaining: SMOKE_LIFE * 1.25,
-      update: (dt) => {
-        age += dt;
-        for (const sp of sprites) {
-          const u = Math.min(1, age / sp.life);
-          const g = Math.min(1, age / sp.grow);
-          sp.mesh.scaling.setAll(Math.max(0.001, sp.born + (sp.grown - sp.born) * (1 - (1 - g) * (1 - g))));
-          sp.mesh.position.addInPlace(sp.drift.scale(dt * (1 - u)));
-          // In at full strength fast, then thinning away over the rest of its life
-          sp.mat.alpha = u >= 1 ? 0 : sp.peak * (u < 0.12 ? u / 0.12 : 1 - (u - 0.12) / 0.88);
-        }
-      },
-      dispose: () => {
-        for (const sp of sprites) {
-          glow?.removeExcludedMesh(sp.mesh);
-          sp.mat.dispose();
-        }
-      },
-    });
-  }
-
-  /** A feathered sprite material in one colour: the shared soft disc texture, unlit, no depth write, faded by its own alpha. */
-  private _envelopeMat(color: Color3, additive = false): StandardMaterial {
-    if (!this._softDisc) {
-      const tex = new DynamicTexture("softDiscTex", { width: 64, height: 64 }, this._scene, false);
-      const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      g.addColorStop(0, "rgba(255,255,255,1)");
-      g.addColorStop(0.5, "rgba(255,255,255,0.7)");
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.clearRect(0, 0, 64, 64);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 64, 64);
-      tex.hasAlpha = true;
-      tex.update();
-      this._softDisc = tex;
-    }
-    const m = new StandardMaterial("envelopeMat", this._scene);
-    m.diffuseTexture = this._softDisc;
-    m.useAlphaFromDiffuseTexture = true;
-    m.disableLighting = true;
-    m.emissiveColor = color;
-    m.backFaceCulling = false;
-    m.disableDepthWrite = true;
-    if (additive) m.alphaMode = 1; // ALPHA_ADD
-    return m;
-  }
-  private _softDisc: DynamicTexture | null = null;
-
   /** A straight white-gold shaft arriving vertically, no lightning or dome. */
   spawnDivineRay(position: Vector3): void {
     const root=new TransformNode("divineRay",this._scene);root.position.copyFrom(position);
@@ -1455,21 +1117,7 @@ export class VisualEffects {
    * Spawn an expanding smoke cloud at position. Used for ninja teleport.
    */
   spawnSmokePuff(position: Vector3, color?: Color3): void {
-    const root = new TransformNode("smoke", this._scene);
-    const pos = position.clone();
-    root.position = pos;
-    const clr = color ?? new Color3(0.4, 0.4, 0.45);
-
-    const ps = createSmoke(this._scene, pos, clr, 20);
-    ps.targetStopDuration = 0.15;
-    ps.start();
-
-    const totalDuration = 0.6;
-    this._effects.push({
-      root,
-      remaining: totalDuration,
-      particles: [ps],
-    });
+    this.burst?.(BURST.smoke, position, 1, 0, color ?? SMOKE_GREY);
   }
 
   // ══════════════════ BONE SPIKES (bone mage) ══════════════════
@@ -1649,57 +1297,16 @@ export class VisualEffects {
    */
 
   // ══════════════════ KICKED DUST (mammoth charge) ══════════════════
-  /**
-   * [S] 363 dust kicked up by a charging beast's foot: KICK_DUST.count feathered tan discs on the ground round the foot (the cannon burst's dust sprites,
-   * smaller), each swelling from .born to .grown m (times `scale`) and drifting up and out, thinning away over .life s. Sprites, not particles: a
-   * deterministic capture steps time without the particle clock.
-   */
+  /** [S] 363 dust kicked up by a charging beast's foot, `scale` times a horse's */
   spawnKickDust(position: Vector3, scale = 1): void {
-    const K = KICK_DUST;
-    const root = new TransformNode("kickDust", this._scene);
-    const glow = this._scene.getGlowLayerByName("glow");
-    const sprites: { mesh: Mesh; mat: StandardMaterial; drift: Vector3 }[] = [];
-    for (let k = 0; k < K.count; k++) {
-      const a = (k / K.count) * Math.PI * 2 + position.x * 1.7 + position.z * 2.3;
-      const mesh = MeshBuilder.CreatePlane("kickDust", { size: 1 }, this._scene);
-      mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      mesh.isPickable = false;
-      mesh.parent = root;
-      mesh.position.set(position.x + Math.cos(a) * K.spread * scale, position.y + K.lift * scale, position.z + Math.sin(a) * K.spread * scale);
-      const mat = this._envelopeMat(new Color3(0.74, 0.6, 0.42).scale(0.9 + 0.1 * (k % 3)), false);
-      mesh.material = mat;
-      mesh.alphaIndex = FIREBALL_ALPHA_INDEX - 2;
-      glow?.addExcludedMesh(mesh);
-      sprites.push({ mesh, mat, drift: new Vector3(Math.cos(a) * K.out, K.rise, Math.sin(a) * K.out).scale(scale) });
-    }
-    let age = 0;
-    this._effects.push({
-      root,
-      remaining: K.life,
-      update: (dt) => {
-        age += dt;
-        const u = Math.min(1, age / K.life);
-        const g = 1 - (1 - u) * (1 - u);
-        for (const sp of sprites) {
-          sp.mesh.scaling.setAll(Math.max(0.001, (K.born + (K.grown - K.born) * g) * scale));
-          sp.mesh.position.addInPlace(sp.drift.scale(dt * (1 - u)));
-          sp.mat.alpha = K.peak * (u < 0.1 ? u / 0.1 : 1 - (u - 0.1) / 0.9);
-        }
-      },
-      dispose: () => {
-        for (const sp of sprites) {
-          glow?.removeExcludedMesh(sp.mesh);
-          sp.mat.dispose();
-        }
-      },
-    });
+    spend(155);
+    this.burst?.(BURST.kick, position, scale, 0, WOOL_TAN);
   }
 
   /*
    * [S] 536 the Solar Architect's Solar Maelstrom round `center` (card: "a golden spinning maelstrom"), `radius` m, `seconds` long. SOLAR_MAELSTROM_FX:
-   * a pale-gold disc and a gold ring on the ground; .arms swirling gold blades rising in a funnel, each .segs flat segments laid along a spiral from the
-   * rim in toward the middle, climbing .tall m, each .wide m wide; the whole wheel spins .spin rad/s; it swells in over .grow of its life, and in the
-   * last .implode of it the vortex pulls in to its middle and a white-gold flash .flash m across bursts there.
+   * a pale-gold disc and a gold ring on the ground, and golden fire (render/cotton.ts) carried round and up over them; it swells in over .grow of its
+   * life, and in the last .implode of it the vortex pulls in to its middle and bursts there. (The fire was forty-two flat planks.)
    */
   spawnSolarMaelstrom(center: Vector3, radius: number, seconds: number): void {
     const K = SOLAR_MAELSTROM_FX;
@@ -1710,45 +1317,31 @@ export class VisualEffects {
       m.diffuseColor = c; m.emissiveColor = c; m.disableLighting = true; m.alpha = alpha; m.backFaceCulling = false;
       return m;
     };
-    const ringMat = mat(K.gold, 1), discMat = mat(K.pale, K.disc), armMat = mat(K.gold, 0.85), flashMat = mat(K.white, 0);
+    const ringMat = mat(K.gold, 1), discMat = mat(K.pale, K.disc);
     const ring = MeshBuilder.CreateTorus("solarMaelstromRing", { diameter: radius * 2, thickness: K.ring, tessellation: 40 }, this._scene);
     ring.scaling.y = 0.3; ring.material = ringMat; ring.parent = root; ring.isPickable = false;
     const disc = MeshBuilder.CreateDisc("solarMaelstromDisc", { radius, tessellation: 40 }, this._scene);
     disc.rotation.x = Math.PI / 2; disc.position.y = 0.01; disc.material = discMat; disc.parent = root; disc.isPickable = false;
-    const wheel = new TransformNode("solarMaelstromWheel", this._scene);
-    wheel.parent = root;
-    for (let a = 0; a < K.arms; a++) {
-      const a0 = (a / K.arms) * Math.PI * 2;
-      for (let s = 0; s < K.segs; s++) {
-        const t = s / K.segs, r = radius * (1 - 0.8 * t), ang = a0 + t * K.twist;
-        const seg = MeshBuilder.CreateBox("solarMaelstromArm", { width: K.wide, height: K.wide * 0.35, depth: (radius * 1.1) / K.segs + K.wide }, this._scene);
-        seg.position.set(Math.cos(ang) * r, 0.15 + t * K.tall, Math.sin(ang) * r);
-        seg.rotation.set(-0.35, -ang, 0.5); // laid along the swirl, tipped up into the funnel
-        seg.material = armMat; seg.parent = wheel; seg.isPickable = false;
-      }
-    }
-    const flash = MeshBuilder.CreateIcoSphere("solarMaelstromFlash", { radius: K.flash / 2, subdivisions: 2 }, this._scene);
-    flash.position.y = K.tall * 0.5; flash.material = flashMat; flash.parent = root; flash.isPickable = false;
-    let age = 0;
+    spend(1333);
+    let age = 0, burst = false;
     const pose = (): void => {
       const u = Math.min(1, age / seconds);
       const swell = K.from + (1 - K.from) * Math.min(1, u / K.grow); // 536.6b full-ish from its first frame (the ability shot is the cast tick)
       const pull = u > 1 - K.implode ? (u - (1 - K.implode)) / K.implode : 0;
       const k = Math.max(0.05, swell * (1 - pull * 0.95));
-      wheel.scaling.set(k, 0.4 + 0.6 * swell, k);
-      wheel.rotation.y = age * K.spin * (1 + pull * 2);
       ring.scaling.x = ring.scaling.z = k;
       disc.scaling.x = disc.scaling.y = k;
-      ringMat.alpha = swell; discMat.alpha = K.disc * swell; armMat.alpha = 0.85 * swell;
-      flashMat.alpha = pull > 0 ? Math.sin(pull * Math.PI) : 0;
-      flash.scaling.setAll(0.3 + pull * 1.2);
+      ringMat.alpha = swell; discMat.alpha = K.disc * swell;
+      if (burst) return;
+      burst = u >= 1;
+      this.burst?.(BURST.whirl, root.position, radius * (burst ? 1 : k), burst ? WHIRL_END : pull * 0.99, WOOL_TAN);
     };
     pose();
     this._effects.push({
       root,
       remaining: seconds + 0.15,
       update: (dt) => { age += dt; pose(); },
-      dispose: () => { ringMat.dispose(); discMat.dispose(); armMat.dispose(); flashMat.dispose(); },
+      dispose: () => { ringMat.dispose(); discMat.dispose(); },
     });
   }
 
@@ -1892,7 +1485,7 @@ export class VisualEffects {
     });
     const life = Math.max(...shots.map(s => s.delay + s.duration), 0.6) + 0.05;
     let landed = false;
-    this._effects.push({ root, remaining: life, update: (_dt, remaining) => {
+    this._effects.push({ root, remaining: life, strikes: true, update: (_dt, remaining) => {
       const age = life - remaining;
       for (const s of shots) {
         const u = Math.min(1, Math.max(0, (age - s.delay) / s.duration));
@@ -1944,7 +1537,7 @@ export class VisualEffects {
     };
     place(0);
     let blasted = false;
-    this._effects.push({ root, remaining: 0.7, update: (_dt, remaining) => {
+    this._effects.push({ root, remaining: 0.7, strikes: true, update: (_dt, remaining) => {
       const age = 0.7 - remaining;
       place(age);
       if (!blasted && age >= 0.45) {
@@ -2041,86 +1634,10 @@ export class VisualEffects {
     });
   }
 
-  /** [S] 364 a stomp's dust ring and thrown earth on the ground at `center` (spec at TRAMPLE_RING), `radius` m out. Sprites and meshes, no particles. */
+  /** [S] 364 a stomp's dust ring and thrown earth on the ground at `center` (tribal.mammoth.jpg: the ground thrown up under its feet), `radius` m out. */
   spawnTrampleRing(center: Vector3, radius: number): void {
-    const T = TRAMPLE_RING;
-    const root = new TransformNode("trampleRing", this._scene);
-    const glow = this._scene.getGlowLayerByName("glow");
-    const dust = new Color3(0.74, 0.6, 0.42);
-    const sprites: { mesh: Mesh; mat: StandardMaterial; a: number }[] = [];
-    for (let k = 0; k < T.sprites; k++) {
-      const a = (k / T.sprites) * Math.PI * 2 + center.x * 0.7;
-      const mesh = MeshBuilder.CreatePlane("trampleDust", { size: 1 }, this._scene);
-      mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      mesh.isPickable = false;
-      mesh.parent = root;
-      const mat = this._envelopeMat(dust.scale(0.88 + 0.06 * (k % 3)), false);
-      mesh.material = mat;
-      mesh.alphaIndex = FIREBALL_ALPHA_INDEX - 2;
-      glow?.addExcludedMesh(mesh);
-      sprites.push({ mesh, mat, a });
-    }
-    // the flat band of dust on the ground under the ring
-    const band = MeshBuilder.CreateTorus("trampleBand", { diameter: 2, thickness: T.band * 2, tessellation: 24 }, this._scene);
-    band.scaling.y = 0.05;
-    band.isPickable = false;
-    band.parent = root;
-    band.position.set(center.x, center.y + 0.05, center.z);
-    const bandMat = this._envelopeMat(dust.scale(0.8), false);
-    band.material = bandMat;
-    glow?.addExcludedMesh(band);
-    // earth clods thrown up off the ring
-    const earth = new StandardMaterial("trampleClod", this._scene);
-    earth.diffuseColor = new Color3(0.38, 0.26, 0.16);
-    earth.emissiveColor = new Color3(0.12, 0.08, 0.05);
-    const clods: { mesh: Mesh; v: Vector3 }[] = [];
-    for (let k = 0; k < T.clods; k++) {
-      const a = ((k + 0.5) / T.clods) * Math.PI * 2 + center.z * 0.9;
-      const mesh = MeshBuilder.CreateIcoSphere("trampleClod", { radius: T.clod * (0.7 + 0.3 * (k % 3)), subdivisions: 1, flat: true }, this._scene);
-      mesh.isPickable = false;
-      mesh.parent = root;
-      mesh.material = earth;
-      mesh.position.set(center.x + Math.cos(a) * radius * T.from, center.y + 0.1, center.z + Math.sin(a) * radius * T.from);
-      clods.push({ mesh, v: new Vector3(Math.cos(a) * T.fling, T.toss * (0.75 + 0.25 * ((k * 7) % 4) / 3), Math.sin(a) * T.fling) });
-    }
-    let age = 0;
-    const pose = () => {
-      const u = Math.min(1, age / T.life);
-      const g = 1 - (1 - u) * (1 - u);
-      const r = radius * (T.from + (T.to - T.from) * g);
-      const fade = u < 0.08 ? u / 0.08 : 1 - (u - 0.08) / 0.92;
-      for (const sp of sprites) {
-        sp.mesh.position.set(center.x + Math.cos(sp.a) * r, center.y + 0.3 + T.rise * g, center.z + Math.sin(sp.a) * r);
-        sp.mesh.scaling.setAll(Math.max(0.001, T.born + (T.grown - T.born) * g));
-        sp.mat.alpha = T.peak * fade;
-      }
-      band.scaling.set(r, 0.05, r);
-      bandMat.alpha = T.bandPeak * fade;
-    };
-    pose();
-    this._effects.push({
-      root,
-      remaining: T.life,
-      update: (dt) => {
-        age += dt;
-        pose();
-        for (const c of clods) {
-          if (c.mesh.position.y < center.y && c.v.y < 0) continue;
-          c.v.y -= T.gravity * dt;
-          c.mesh.position.addInPlace(c.v.scale(dt));
-          c.mesh.rotation.x += dt * 6;
-        }
-      },
-      dispose: () => {
-        for (const sp of sprites) {
-          glow?.removeExcludedMesh(sp.mesh);
-          sp.mat.dispose();
-        }
-        glow?.removeExcludedMesh(band);
-        bandMat.dispose();
-        earth.dispose();
-      },
-    });
+    spend(651);
+    this.burst?.(BURST.trample, center, radius, 0, WOOL_TAN);
   }
 
   // ══════════════════ TORNADO / SPIN DUST ══════════════════
@@ -2128,70 +1645,19 @@ export class VisualEffects {
    * Spawn swirling dust/wind lines around a position. Follows a unit.
    */
   spawnTornadoDust(position: Vector3): void {
-    const root = new TransformNode("tornado", this._scene);
-    const pos = position.clone();
-    root.position = pos;
-
-    const ps = createDust(this._scene, pos, new Color3(0.7, 0.65, 0.5), 25);
-    // Swirl upward with wider spread
-    ps.direction1 = new Vector3(-1, 0.5, -1);
-    ps.direction2 = new Vector3(1, 2.5, 1);
-    ps.minEmitPower = 1;
-    ps.maxEmitPower = 2;
-    ps.minLifeTime = 0.3;
-    ps.maxLifeTime = 0.6;
-    ps.targetStopDuration = 0.2;
-    ps.start();
-
-    this._effects.push({
-      root,
-      remaining: 0.7,
-      particles: [ps],
-    });
+    this.burst?.(BURST.spin, position, 0.8, 0, WOOL_TAN);
   }
 
   // ══════════════════ IMPACT DUST ══════════════════
-  /** Burst of tan dust spheres on every hit. */
+  /** Balls of dust off every hit. */
   spawnImpactDust(position: Vector3, intensity = 1, color = new Color3(0.75, 0.68, 0.5)): void {
-    const root = new TransformNode("impactDust", this._scene);
-    const pos = position.clone();
-    pos.y += 0.3;
-    root.position = pos;
-
-    const ps = createDust(this._scene, pos, color, Math.max(6, Math.round(12 * intensity)));
-    ps.minSize *= Math.max(0.65, intensity * 0.8);
-    ps.maxSize *= Math.max(0.75, intensity);
-    ps.minEmitPower *= Math.max(0.8, intensity * 0.9);
-    ps.maxEmitPower *= Math.max(0.9, intensity);
-    ps.targetStopDuration = 0.1;
-    ps.start();
-
-    this._effects.push({
-      root,
-      remaining: 0.45 + Math.max(0, intensity - 1) * 0.12,
-      particles: [ps],
-    });
+    this.burst?.(BURST.hit, position, intensity, 0, color);
   }
 
   // ══════════════════ HIT SPARKS ══════════════════
   /** Bright sparks that fly outward on melee hit. */
   spawnHitSparks(position: Vector3, intensity = 1): void {
-    const root = new TransformNode("hitSparks", this._scene);
-    const pos = position.clone();
-    pos.y += 0.5;
-    root.position = pos;
-
-    const ps = createSparks(this._scene, pos, new Color3(1, 0.95, 0.7), Math.max(8, Math.round(15 * intensity)));
-    ps.minEmitPower *= Math.max(0.85, intensity * 0.9);
-    ps.maxEmitPower *= Math.max(0.9, intensity);
-    ps.targetStopDuration = 0.05;
-    ps.start();
-
-    this._effects.push({
-      root,
-      remaining: 0.3 + Math.max(0, intensity - 1) * 0.08,
-      particles: [ps],
-    });
+    this.burst?.(BURST.flecks, position, intensity, 0, WOOL_TAN);
   }
 
   // ══════════════════ HIT DEBRIS ══════════════════
@@ -2199,65 +1665,11 @@ export class VisualEffects {
    * A few wood chips of mixed shape and size knocked loose by a hit, as a chisel throws them off a turned figure (the men are wooden toys:
    * these were dark red lumps): a long shaving, a splinter and a flat chip, in pale maple and oak. They tumble out, drop, and then lie
    * where they land for the rest of the battle, flat on the ground, so the melee floor collects them like a workshop's.
-   * Lit and matte, so nothing glows. The oldest landed chunks are cleared past LITTER_CAP.
    */
   spawnHitDebris(position: Vector3, intensity = 1): void {
-    const root = new TransformNode("hitDebris", this._scene);
-    root.position = position.clone();
-    root.position.y += 0.9;
-    const mats = this._debrisMats();
-    const floorY = -root.position.y + 0.05;
-
-    const chunks: { mesh: Mesh; size: number; velocity: Vector3; spin: Vector3; landed: boolean }[] = [];
     const count = Math.max(2, Math.round(3 * intensity));
-    for (let i = 0; i < count; i++) {
-      // Shaving, splinter or chip: no two chunks of a hit share a shape (one geometry each, as before, so the battle's random numbers stand)
-      const mesh = MeshBuilder.CreateBox("hitChunk", i % 3 === 0 ? { width: 1.5, height: 0.16, depth: 0.5 } : i % 3 === 1 ? { width: 1.7, height: 0.2, depth: 0.22 } : { width: 0.9, height: 0.24, depth: 0.7 }, this._scene);
-      mesh.material = mats[i % 2];
-      mesh.parent = root;
-      mesh.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.9;
-      const speed = (1.3 + Math.random() * 1.5) * Math.min(1.3, intensity);
-      // One big lump and the rest progressively smaller, big enough to read on the ground at battle distance
-      const size = (0.26 - 0.04 * i) * (0.8 + Math.random() * 0.35);
-      mesh.scaling.setAll(size);
-      chunks.push({
-        mesh,
-        size,
-        velocity: new Vector3(Math.cos(angle) * speed, 1.6 + Math.random() * 1.6, Math.sin(angle) * speed),
-        spin: new Vector3(4 + Math.random() * 6, Math.random() * 4, 4 + Math.random() * 6),
-        landed: false,
-      });
-    }
-
-    const settle = (chunk: (typeof chunks)[number]): void => {
-      chunk.landed = true;
-      chunk.mesh.position.y = floorY + chunk.size * 0.15;
-      // Lie flat: keep the yaw, drop the tumble, squash it into the grass
-      chunk.mesh.rotation.set(0, chunk.mesh.rotation.y, 0);
-      chunk.mesh.scaling.set(chunk.size * 1.15, chunk.size * 0.45, chunk.size * 1.15);
-      // Hand it over to the battle floor in world space, frozen
-      chunk.mesh.setParent(null);
-      chunk.mesh.freezeWorldMatrix();
-      this._litter.push(chunk.mesh);
-      while (this._litter.length > VisualEffects.LITTER_CAP) this._litter.shift()!.dispose();
-    };
-
-    this._effects.push({
-      root,
-      remaining: 1.2,
-      update: (dt) => {
-        for (const chunk of chunks) {
-          if (chunk.landed) continue;
-          chunk.velocity.y -= 14 * dt;
-          chunk.mesh.position.addInPlace(chunk.velocity.scale(dt));
-          chunk.mesh.rotation.addInPlace(chunk.spin.scale(dt));
-          if (chunk.mesh.position.y < floorY) settle(chunk);
-        }
-      },
-      // Anything still in the air when the effect ends lands where it is
-      dispose: () => { for (const chunk of chunks) if (!chunk.landed && !chunk.mesh.isDisposed()) settle(chunk); },
-    });
+    spend(count * 41);
+    this.burst?.(BURST.chips, position, count + 2, 0, WOOL_TAN);
   }
 
   // ══════════════════ SHATTER ══════════════════
@@ -2606,8 +2018,8 @@ export class VisualEffects {
    * A dead man's shield and weapon (RuntimeUnit.shedGear) lie loose beside him where they read over the grass (trailer_2_sheet_02 r1c2: a round shield on its
    * rim by the dead, a sword lying clear): each lands GEAR_TOSS_MIN..MAX off where it was held, on its own heading; a board stands leaning on its rim
    * GEAR_BOARD_LEAN off upright, a weapon lies along the ground with its grip end raised GEAR_BLADE_RAISE; then it is set down so its lowest point is on the
-   * ground. Laid at once, not flown: effects stop with the battle, and gear still in the air at the result hung there. Kept as litter, the oldest cleared past a
-   * quarter of LITTER_CAP.
+   * ground. Laid at once, not flown: effects stop with the battle, and gear still in the air at the result hung there. Kept as litter, the oldest cleared past
+   * GEAR_LITTER_CAP.
    */
   spawnGearLitter(gear: TransformNode[]): void {
     for (const node of gear) {
@@ -2625,44 +2037,16 @@ export class VisualEffects {
       node.position.y -= lowest;
       node.freezeWorldMatrix();
       this._gearLitter.push(node);
-      while (this._gearLitter.length > VisualEffects.LITTER_CAP / 4) this._gearLitter.shift()!.dispose();
+      while (this._gearLitter.length > VisualEffects.GEAR_LITTER_CAP) this._gearLitter.shift()!.dispose();
     }
   }
   private _gearLitter: TransformNode[] = [];
-
-  /** Landed debris chunks, kept until the battle is cleared */
-  private _litter: Mesh[] = [];
-  private static readonly LITTER_CAP = 240;
-  private _debrisMatPair?: PBRMetallicRoughnessMaterial[];
-
-  /** The two woods every chip shares, pale maple and oak, made once */
-  private _debrisMats(): PBRMetallicRoughnessMaterial[] {
-    if (!this._debrisMatPair) {
-      this._debrisMatPair = [
-        getMaterialFactory().createUnique("wood", new Color3(0.96, 0.74, 0.42)),
-        getMaterialFactory().createUnique("wood", new Color3(0.66, 0.4, 0.17)),
-      ];
-    }
-    return this._debrisMatPair;
-  }
+  private static readonly GEAR_LITTER_CAP = 60;
 
   // ══════════════════ FIRE BURST ══════════════════
-  /** Cluster of orange-red flame spheres. */
+  /** A burst of flame: glowing wool that chars and goes out. */
   spawnFireBurst(position: Vector3): void {
-    const root = new TransformNode("fireBurst", this._scene);
-    const pos = position.clone();
-    pos.y += 0.3;
-    root.position = pos;
-
-    const ps = createFire(this._scene, pos, 20);
-    ps.targetStopDuration = 0.15;
-    ps.start();
-
-    this._effects.push({
-      root,
-      remaining: 0.6,
-      particles: [ps],
-    });
+    this.burst?.(BURST.flame, position, 1, 0, WOOL_TAN);
   }
 
   /** A short flash at the whip tip, with two expanding fronts and outward sparks. */
@@ -2705,119 +2089,48 @@ export class VisualEffects {
   }
 
   // ══════════════════ EXPLOSION BURST ══════════════════
-  /** A lumpy two-tone fireball, fat yellow lobes each inside an orange shell with a few orange flecks thrown clear, that burns out piece by piece, a head-sized white smoke puff, the dark ball, a low bank of tan dust puffs billowing out along the ground wider than the fire and a spray of clods that outlasts the smoke. No particles. */
-  spawnExplosionBurst(position: Vector3, scale = 1, shot?: Color3): void {
-    // The fire, dust and smoke are sprites (see the spec at _spawnFireball); only the shot ball and the clods it kicks up are solid
-    this._spawnFireball(position, scale);
+  /** A siege shot landing or a bomb going off: a heart of fire going to smoke, a skirt of dust and flung splinters (render/cotton.ts), and the shot itself, a dark ball that hops out of it and comes to rest. */
+  spawnExplosionBurst(position: Vector3, scale = 1, shot?: Color3, stone = false): void {
+    spend(1073);
+    this.burst?.(BURST.blast, position, scale, stone ? 1 : 0, WOOL_TAN);
     const root = new TransformNode("explosionBurst", this._scene);
     root.position = position.clone();
     root.position.y += 0.6 * scale;
-    const mats = getMaterialFactory();
-    const ballMat = mats.createUnique("stone", shot ?? new Color3(0.1, 0.1, 0.11)); // shot: the ball's colour when it is not iron (a wood catapult's pale stone)
-    const clodMat = mats.createUnique("stone", new Color3(0.24, 0.2, 0.16));
-    const floorY = -root.position.y + 0.08;
-
-    // The shot itself: a dark ball that hops out of the burst and comes to rest.
-    const ball = MeshBuilder.CreateSphere("burstBall", { diameter: 1, segments: 4 }, this._scene);
+    const ballMat = getMaterialFactory().createUnique("stone", shot ?? new Color3(0.1, 0.1, 0.11)); // shot: the ball's colour when it is not iron (a wood catapult's pale stone)
+    if (!stone) { ballMat.roughness = 0.3; ballMat.metallic = shot ? 0 : 0.6; } // turned and lacquered, or iron
+    const ball = MeshBuilder.CreateSphere("burstBall", { diameter: 1, segments: 8 }, this._scene);
     ball.material = ballMat;
     ball.parent = root;
     const ballSize = 0.34 * scale;
     ball.scaling.setAll(ballSize);
-    const ballFloor = floorY + ballSize * 0.5;
+    const ballFloor = -root.position.y + 0.08 + ballSize * 0.5;
     const ballAngle = Math.random() * Math.PI * 2;
     const ballVelocity = new Vector3(Math.cos(ballAngle) * 1.6 * scale, 3.4, Math.sin(ballAngle) * 1.6 * scale);
-
-    // Nine dark faceted clods of mixed shape and size thrown clear on high arcs, landing round the crater and lying there.
-    const chunks: { mesh: TransformNode; size: number; velocity: Vector3 }[] = [];
-    const CLODS = 9;
-    for (let i = 0; i < CLODS; i++) {
-      const chunk = i % 3 === 2
-        ? MeshBuilder.CreateBox("burstClod", { width: 1, height: 0.6, depth: 0.75 }, this._scene)
-        : MeshBuilder.CreatePolyhedron("burstClod", { type: i % 3, size: 0.5 }, this._scene);
-      chunk.material = clodMat;
-      chunk.parent = root;
-      chunk.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
-      const angle = (i / CLODS) * Math.PI * 2 + Math.random() * 1.1;
-      const speed = (1.2 + Math.random() * 1.8) * scale;
-      chunk.position.y = floorY + 0.35;
-      chunks.push({
-        mesh: chunk,
-        size: (0.16 + Math.random() * Math.random() * 0.2) * scale,
-        velocity: new Vector3(Math.cos(angle) * speed, 3.5 + Math.random() * 3, Math.sin(angle) * speed),
-      });
-    }
-
-    const totalDuration = 1.9;
+    spend(351);
     this._effects.push({
       root,
-      remaining: totalDuration,
+      remaining: 1.9,
       update: (dt, remaining) => {
-        const fade = Math.max(0.001, Math.min(1, remaining / 0.35));
         ballVelocity.y -= 14 * dt;
         ball.position.addInPlace(ballVelocity.scale(dt));
-        if (ball.position.y < ballFloor) {
-          ball.position.y = ballFloor;
-          ballVelocity.setAll(0);
-        }
-        for (const chunk of chunks) {
-          chunk.velocity.y -= 14 * dt;
-          chunk.mesh.position.addInPlace(chunk.velocity.scale(dt));
-          // Landed clods sit proud of the ground instead of sinking into the grass.
-          const rest = floorY + chunk.size * 0.3;
-          if (chunk.mesh.position.y < rest) {
-            chunk.mesh.position.y = rest;
-            chunk.velocity.setAll(0);
-          }
-          chunk.mesh.scaling.setAll(chunk.size * fade);
-        }
+        if (ball.position.y < ballFloor) { ball.position.y = ballFloor; ballVelocity.setAll(0); }
+        ball.scaling.setAll(ballSize * Math.max(0.001, Math.min(1, remaining / 0.35)));
       },
-      dispose: () => {
-        ballMat.dispose();
-        clodMat.dispose();
-      },
+      dispose: () => ballMat.dispose(),
     });
   }
 
   // ══════════════════ PERSISTENT SMOKE ══════════════════
   /** Dark smoke cloud that lingers after explosions. */
   spawnPersistentSmoke(position: Vector3): void {
-    const root = new TransformNode("pSmoke", this._scene);
-    const pos = position.clone();
-    pos.y += 0.4;
-    root.position = pos;
-
-    const ps = createSmoke(this._scene, pos, new Color3(0.3, 0.3, 0.32), 15);
-    ps.minLifeTime = 0.4;
-    ps.maxLifeTime = 0.8;
-    ps.targetStopDuration = 0.3;
-    ps.start();
-
-    this._effects.push({
-      root,
-      remaining: 1.0,
-      particles: [ps],
-    });
+    this.burst?.(BURST.smoke, new Vector3(position.x, position.y + 0.4, position.z), 1.35, 0, SMOKE_DARK);
   }
 
   // ══════════════════ GROUND SCORCH ══════════════════
-  /** Flat dark disc left on the ground by explosions. */
-  spawnGroundScorch(position: Vector3): void {
-    const disc = MeshBuilder.CreateDisc("scorch", { radius: 0.5, tessellation: 12 }, this._scene);
-    disc.position = position.clone();
-    disc.position.y = 0.04;
-    disc.rotation.x = Math.PI / 2;
-    const mat = this._fxMat(new Color3(0.15, 0.12, 0.08), new Color3(0.03, 0.024, 0.016), 0.4);
-    disc.material = mat;
-
-    const totalDuration = 3.0;
-    this._effects.push({
-      root: disc as unknown as TransformNode,
-      remaining: totalDuration,
-      update: (_dt, remaining) => {
-        mat.alpha = Math.max(0, 0.4 * (remaining / totalDuration));
-      },
-      dispose: () => mat.dispose(),
-    });
+  /** The ground burnt where a shot or a spell went off (render/battleMarks.ts): it stays burnt for the battle. A stone only dents it (its blast has). */
+  spawnGroundScorch(position: Vector3, stone = false): void {
+    spend(31);
+    if (!stone) this.burst?.(BURST.scorch, position, 1.1, 0, SMOKE_DARK);
   }
 
   /**
@@ -2903,8 +2216,6 @@ export class VisualEffects {
       e.dispose?.();
     }
     this._effects.length = 0;
-    for (const m of this._litter) m.dispose();
-    this._litter.length = 0;
     for (const g of this._gearLitter) g.dispose();
     this._gearLitter.length = 0;
   }

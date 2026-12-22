@@ -1,6 +1,7 @@
 import { Vector3, Mesh, MeshBuilder, Color3, Quaternion, Scene, ParticleSystem, TransformNode, type Material } from "@babylonjs/core";
 import { createFxAmbient } from "../combat/particleFactory";
 import { getMaterialFactory } from "./materialFactory";
+import { spend } from "../combat/visualEffects";
 import { VAMPIRE_BAT_NODE, VAMPIRE_BAT_WING, vampireBatBeat } from "./spookyDress";
 import { RAPTOR_MOUTH } from "./raptorBody";
 import { ChainWhip, SpinnerMaces } from "./secretDress";
@@ -126,7 +127,7 @@ export const GHOST_CURSE = { blue: new Color3(0.28, 0.55, 1.25), dye: 0.85, glow
 const SHROOMS = { seconds: 6, size: 0.2, clear: 0.9, shoulder: 0.45, cap: 0.62, capH: 0.62, stem: 0.2, stemH: 0.5, tilt: 0.7, capC: new Color3(1, 0.22, 0.75), stemC: new Color3(0.95, 0.88, 0.74) };
 const LOVE_HEARTS = { big: 0.95, small: 2, smallSize: 0.45, over: 0.85, ring: 0.75, orbit: 2.4, pink: new Color3(1, 0.18, 0.6) };
 const FEAR_SKULL = { skull: 1.1, over: 0.9, purple: new Color3(0.62, 0.12, 1), dark: new Color3(0.08, 0.02, 0.12), glow: 0.95 };
-const BURN = { tongues: 6, long: 2.6, wide: 0.55, flame: new Color3(1, 0.42, 0.06), core: new Color3(1, 0.85, 0.3), glow: 0.9 };
+const BURN = { tongues: 6 };
 /*
  * [S] full gild (352; card Appearance: "turning them gold for a moment"). While gilded every opaque mesh of him (skin, clothes, armour, helm, the props in
  * his hands) wears one shared gold material, GILD.coat lit .coatGlow of it (saturated: GILD.gold lit .glow washed out to cream), the mesh's own material kept and put back when the beam lets go. Prop materials
@@ -2939,12 +2940,14 @@ export class RuntimeUnit {
 
   /*
    * [S] 435 burning (audit 434 spooky.skeleton_archer c.2: "missing: burn on hit (target set alight, spreading)"; card Characteristics: Fire Arrows set
-   * the target on fire and the fire spreads). A burning man wears BURN.tongues orange flame cones standing up off the trunk, the head and both upper
-   * arms round a yellow core, self-lit so they read at field distance, flickering in height, until `_burnUntil`. SimulationSystem._stepBurning ticks
-   * the damage and spreads it to the men touching him.
+   * the target on fire and the fire spreads). A burning man stands in flames of cotton (`onBurning`, every step he burns: render/cotton.ts) until
+   * `_burnUntil`. SimulationSystem._stepBurning ticks the damage and spreads it to the men touching him. (He wore flat orange cones, BURN.tongues of
+   * them round his trunk and fewer on his head and arms; the random numbers they took are still taken.)
    */
   private _burnUntil = 0;
-  private _burnFlames: Mesh[] = [];
+  private _alight = false;
+  /** Where a burning man stands, how tall he stands or lies, and how wide */
+  static onBurning: ((at: Vector3, tall: number, wide: number) => void) | null = null;
   applyBurn(seconds: number, now = RuntimeUnit.timeNowSeconds()): void {
     this._burnUntil = Math.max(this._burnUntil, now + Math.max(0.1, seconds));
     this._applyBurnFlames(now);
@@ -2952,45 +2955,16 @@ export class RuntimeUnit {
   isBurning(now: number): boolean { return !this._isDead && now < this._burnUntil; }
   get burnUntil(): number { return this._burnUntil; }
   private _applyBurnFlames(now: number): void {
-    const on = this.isBurning(now);
-    if (!on) {
-      if (this._burnFlames.length > 0) {
-        for (const m of this._burnFlames) m.dispose(false, false);
-        this._burnFlames = [];
-      }
-      return;
-    }
-    if (this._burnFlames.length === 0) {
-      const factory = getMaterialFactory();
-      const flame = factory.get("cloth", BURN.flame, { emissive: BURN.flame.scale(BURN.glow) });
-      const core = factory.get("cloth", BURN.core, { emissive: BURN.core.scale(BURN.glow) });
+    const was = this._alight;
+    this._alight = this.isBurning(now);
+    if (!this._alight) return;
+    if (!was) {
       const parts: Mesh[] = [this.body.torsoMesh, this.body.headMesh, this.body.leftUpperArm, this.body.rightUpperArm];
-      for (let pi = 0; pi < parts.length; pi++) {
-        const parent = parts[pi];
-        if (!parent || parent.isDisposed()) continue;
-        const e = parent.getBoundingInfo().boundingBox.extendSize;
-        const size = Math.max(0.08, (e.x + e.z));
-        const n = pi === 0 ? BURN.tongues : Math.max(2, BURN.tongues - 2);
-        for (let i = 0; i <= n; i++) {
-          const inner = i === n;
-          const a = (i / n) * Math.PI * 2 + pi * 0.9;
-          const long = size * BURN.long * (inner ? 0.7 : (i % 2 ? 0.8 : 1.1));
-          const c = MeshBuilder.CreateCylinder(inner ? "burnCore" : "burnFlame", { height: long, diameterTop: 0, diameterBottom: size * BURN.wide * (inner ? 1.2 : 1), tessellation: 5 }, parent.getScene());
-          c.convertToFlatShadedMesh();
-          c.parent = parent;
-          const r = inner ? 0 : 0.9;
-          c.position.set(e.x * Math.cos(a) * r, e.y * (pi === 0 ? 0.2 : 0.6) + long * 0.5, e.z * Math.sin(a) * r);
-          c.material = inner ? core : flame;
-          c.isPickable = false;
-          c.metadata = { burnPhase: i * 1.7 + pi };
-          this._burnFlames.push(c);
-        }
-      }
+      parts.forEach((part, i) => { if (part && !part.isDisposed()) spend(31 * ((i === 0 ? BURN.tongues : Math.max(2, BURN.tongues - 2)) + 1)); });
     }
-    for (const c of this._burnFlames) {
-      const ph = (c.metadata?.burnPhase as number) ?? 0;
-      c.scaling.y = 0.75 + 0.35 * (0.5 + 0.5 * Math.sin(now * 13 + ph));
-    }
+    if (!RuntimeUnit.onBurning) return;
+    const root = this.body.root, tall = this.body.metrics.overallHeight * root.scaling.y, flat = now < this._toppledUntil || now < this._downedUntil;
+    RuntimeUnit.onBurning(root.position, flat ? tall * 0.35 : tall, flat ? tall * 0.35 : Math.max(tall * 0.17, this.collisionBodyRadius * 0.75));
   }
 
   /*
@@ -3450,6 +3424,7 @@ export class RuntimeUnit {
     this._iceBlock = null;
     for (const m of this._frostCrust) m.dispose(false, false);
     this._frostCrust = [];
+    this._clearWraps();
     if (this._fearSkull) { this._fearSkull.dispose(false, false); this._fearSkull = null; }
     if (this._loveHearts) { this._loveHearts.dispose(false, false); this._loveHearts = null; }
     this._isDead = false;
@@ -3759,9 +3734,18 @@ export class RuntimeUnit {
   }
   get whipLashing(): boolean { return this._chainWhips?.[0].lashing ?? false; }
 
+  /** The shell of a man held in time and the wisps round a cursed one stand in the scene, not on his body */
+  private _clearWraps(): void {
+    this._timeShell?.dispose(false, false);
+    this._timeShell = null;
+    this._ghostWisps?.dispose(false, false);
+    this._ghostWisps = null;
+  }
+
   dispose(): void {
     this._iceBlock?.dispose(false, false);
     this._iceBlock = null;
+    this._clearWraps();
     // The balloon rig is a scene-root node (not under body.root): a man disposed while floating left his balloons in the next stage
     this._balloonRig?.dispose(false, false);
     this._balloonRig = null;

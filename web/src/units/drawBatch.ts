@@ -1,3 +1,4 @@
+import { WOOD_AT } from "../render/wood";
 import { Bone, Matrix, Mesh, Skeleton, Vector3, VertexBuffer, VertexData, type AbstractMesh, type Material, type Scene, type TransformNode } from "@babylonjs/core";
 import { withOwnRandom } from "../physics/random";
 import { boneBuffer, pieceWorld, pinNonUniformScaling, reversed } from "./shadowProxy";
@@ -141,7 +142,8 @@ export class DrawBatches {
     mesh.material = material;
     const turned = reversed(material, mesh);
     const has = KINDS.map((kind) => first.isVerticesDataPresent(kind));
-    const positions: number[] = [], normals: number[] = [], colors: number[] = [], uvs: number[] = [], uvs2: number[] = [], indices: number[] = [], bones: number[] = [], weights: number[] = [];
+    const positions: number[] = [], normals: number[] = [], colors: number[] = [], uvs: number[] = [], uvs2: number[] = [], indices: number[] = [], bones: number[] = [], weights: number[] = [], logs: number[] = [];
+    const cut = sources.some((s) => s.isVerticesDataPresent(WOOD_AT));
     const pieces: Piece[] = [];
     sources.forEach((src, bone) => {
       new Bone(`b${bone}`, skeleton, null, Matrix.Identity());
@@ -162,6 +164,11 @@ export class DrawBatches {
       }
       if (has[2]) { const u = src.getVerticesData(VertexBuffer.UVKind)!; for (let i = 0; i < count * 2; i++) uvs.push(u[i]); }
       if (has[3]) { const u = src.getVerticesData(VertexBuffer.UV2Kind)!; for (let i = 0; i < count * 2; i++) uvs2.push(u[i]); }
+      if (cut) {
+        // a piece that does not say where in its log it lies is given the place the shader would give it by itself (render/wood.ts)
+        const w = src.getVerticesData(WOOD_AT);
+        for (let i = 0; i < count * 3; i++) logs.push(w ? w[i] : p[i] * 20 + (i % 3 === 0 ? 2.3 : i % 3 === 2 ? 1.1 : 0));
+      }
       for (let i = 0; i < count; i++) { bones.push(bone, 0, 0, 0); weights.push(1, 0, 0, 0); }
       for (const i of tris) indices.push(base + i);
       const sphere = src.getBoundingInfo().boundingSphere;
@@ -174,6 +181,7 @@ export class DrawBatches {
     if (has[2]) data.uvs = uvs;
     if (has[3]) data.uvs2 = uvs2;
     data.applyToMesh(mesh);
+    if (cut) mesh.setVerticesData(WOOD_AT, logs, false, 3);
     mesh.skeleton = skeleton;
     mesh.numBoneInfluencers = 1;
     mesh.renderingGroupId = first.renderingGroupId;

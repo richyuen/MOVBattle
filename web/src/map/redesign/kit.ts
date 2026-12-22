@@ -5,6 +5,7 @@
 import { Color3, MeshBuilder, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
 import type { HeightField } from "../terrain";
+import { beginFloor, endFloor } from "../../render/floor";
 
 /** What a map design gets: the scene, the layout it must keep, and the old build's meshes (already hidden; a design may read their shapes). */
 export interface MapSetContext {
@@ -77,11 +78,13 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
   const battleRandom = Math.random;
   Math.random = sceneryRandom;
   const beforeDesign = new Set(scene.meshes);
-  let undo: (() => void) | void;
+  let undo: (() => void) | void, lift: () => void;
+  beginFloor(field ?? (() => 0));
   try {
     undo = design.build({ scene, mapId, layout, height: field ?? (() => 0), old });
   } finally {
     Math.random = battleRandom;
+    lift = endFloor();
   }
   let triangles = 0, meshes = 0;
   for (const mesh of scene.meshes) {
@@ -93,6 +96,7 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
   return {
     ...layout,
     dispose: () => {
+      lift();
       undo?.();
       layout.dispose?.();
     },

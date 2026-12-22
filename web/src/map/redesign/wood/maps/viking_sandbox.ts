@@ -69,7 +69,7 @@ const design: MapDesign = {
     const undo = room(shop, WINTER);
 
     const snow = shop.paint("snowFelt", rgb(0.95, 0.96, 0.99), { rough: 1, texture: paints.felt, tile: 3.5, glow: 0.12 });
-    const rink = shop.paint("rinkIce", rgb(0.62, 0.86, 0.94), { rough: 0.05, metal: 0.1, glow: 0.12 });
+    const rink = shop.paint("rinkIce", rgb(0.46, 0.76, 0.88), { rough: 0.05, metal: 0.1, glow: 0.12, wet: "ice" });
     const cotton = shop.paint("cottonSnow", rgb(0.97, 0.98, 1), { rough: 1, texture: paints.felt, tile: 1.5, glow: 0.12 });
     const iceShell = shop.paint("iceShell", rgb(0.62, 0.9, 1), { rough: 0.02, glow: 0.14, alpha: 0.45 });
     const iceCore = shop.paint("iceCore", rgb(0.6, 0.86, 0.96), { rough: 0.2, glow: 0.18 });

@@ -101,7 +101,7 @@ interface Paints extends HousePaints {
 
 function farmPaints(shop: SetShop): Paints {
   const h = housePaints(shop);
-  const fall = shop.paint("waterfall", rgb(0.55, 0.9, 0.9), { rough: 0.06, glow: 0.25, alpha: 0.78 });
+  const fall = shop.paint("waterfall", rgb(0.3, 0.8, 0.82), { rough: 0.06, glow: 0.25, alpha: 0.78, wet: "water" });
   fall.mat.backFaceCulling = false;
   return {
     ...h,

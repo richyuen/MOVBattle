@@ -96,7 +96,8 @@ const design: MapDesign = {
     }
 
     // the bridge: a maple deck plank on a cream arch block, spindle rails along both edges
-    shop.put(paints.maple, box(12.4, 0.5, 9.4), at(0, -0.5, 1), { pick: true });
+    // (a hair above the felt it rests on at either end, which flickered through it)
+    shop.put(paints.maple, box(12.4, 0.5, 9.4), at(0, -0.455, 1), { pick: true });
     archBlock(shop, paints.cream, 0, SEA_Y - 0.5, -2.4, 9.6, 16.9, 1.6);
     archBlock(shop, paints.cream, 0, SEA_Y - 0.5, 4.4, 9.6, 16.9, 1.6);
     shop.put(paints.ochre, box(9.6, 0.6, 7.2), at(0, -1.1, 1));

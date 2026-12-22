@@ -76,7 +76,7 @@ function winterPaints(shop: SetShop): Paints {
     ...h,
     snow: shop.paint("snowFelt", rgb(0.87, 0.91, 0.96), { rough: 1, texture: h.felt, tile: 3.5, glow: 0.06 }),
     cotton: shop.paint("cottonSnow", rgb(0.95, 0.97, 1), { rough: 1, texture: h.felt, tile: 1.5, glow: 0.1 }),
-    mirror: shop.paint("mirrorIce", rgb(0.66, 0.86, 0.96), { rough: 0.04, metal: 0.25, glow: 0.14 }),
+    mirror: shop.paint("mirrorIce", rgb(0.5, 0.78, 0.9), { rough: 0.04, metal: 0.25, glow: 0.14, wet: "ice" }),
     cherry: shop.paint("cherryBox", rgb(0.56, 0.24, 0.12), { rough: 0.35, texture: h.grain, tile: 10, glow: 0.04 }),
     ice: shop.paint("icicle", rgb(0.78, 0.92, 1), { rough: 0.05, glow: 0.2, alpha: 0.85 }),
     pine: shop.paint("pineEnamel", rgb(0.16, 0.42, 0.28), { rough: 0.22, glow: 0.06 }),
