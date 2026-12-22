@@ -78,14 +78,14 @@ export class ReliefShop extends SetShop {
   }
 
   /** The rounded edge of a board: a strip inside its outline that takes the light as a bevel does, though it lies flat; `tilt` is how far it leans out, 0 to 1 */
-  edge(paint: Paint, outline: Pt[], y: number, wide: number, cut: Cut, tint: Color3, tilt = 0.8): void {
-    const n = outline.length, v = this._laid.get(paint)!, turn = areaOf(outline) > 0 ? 1 : -1, up = Math.sqrt(1 - tilt * tilt), out = outward(outline);
+  edge(paint: Paint, outline: Pt[], y: number | HeightField, wide: number, cut: Cut, tint: Color3, tilt = 0.8): void {
+    const n = outline.length, high = (x: number, z: number): number => (typeof y === "number" ? y : y(x, z)), v = this._laid.get(paint)!, turn = areaOf(outline) > 0 ? 1 : -1, up = Math.sqrt(1 - tilt * tilt), out = outward(outline);
     for (let k = 0; k < n; k++) {
       const e = (k + 1) % n, q = v.p.length / 3;
       for (const j of [k, e]) {
         const [x, z] = outline[j], [ox, oz] = out[j];
-        this._lay(paint, x, y, z, cut, tint, ox * tilt, up, oz * tilt);
-        this._lay(paint, x - ox * wide, y, z - oz * wide, cut, tint);
+        this._lay(paint, x, high(x, z), z, cut, tint, ox * tilt, up, oz * tilt);
+        this._lay(paint, x - ox * wide, high(x - ox * wide, z - oz * wide), z - oz * wide, cut, tint);
       }
       // (anticlockwise from above)
       if (turn > 0) v.i.push(q, q + 2, q + 1, q + 2, q + 3, q + 1); else v.i.push(q, q + 1, q + 2, q + 2, q + 1, q + 3);

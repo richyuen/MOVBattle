@@ -12,11 +12,13 @@ export const PALE = stain(0.94, 0.88, 0.76);
 const GREY = stain(0.74, 0.68, 0.59), PLAIN = stain(1, 1, 1), ROUND = Math.PI * 2;
 /** What a block is stained */
 export const stone = (seed: number): Color3 => between(GREY, PALE, hash(seed, 27));
+/** Blocks of another stone than the castle's: from one stain to another */
+export const stones = (dark: Color3, pale: Color3) => (seed: number): Color3 => between(dark, pale, hash(seed, 27));
 /** How high a course is, m, more or less */
 const COURSE = 0.84;
 
 /** A straight wall in courses, `w` wide, `h` high and `d` deep, its foot and its middle at the frame's; `open`: how far either side of the middle it is left open at a height */
-export function courses(shop: ReliefShop, wood: Paint, m: Matrix, w: number, h: number, d: number, seed: number, open?: (v: number) => number): void {
+export function courses(shop: ReliefShop, wood: Paint, m: Matrix, w: number, h: number, d: number, seed: number, open?: (v: number) => number, rock = stone): void {
   const n = Math.max(1, Math.round(h / COURSE)), t = h / n;
   for (let k = 0; k < n; k++) {
     const o = open?.((k + 0.5) * t) ?? 0;
@@ -27,11 +29,17 @@ export function courses(shop: ReliefShop, wood: Paint, m: Matrix, w: number, h: 
         const s = seed * 131 + k * 17 + j * 3 + (o > 0 && a > 0 ? 7 : 0);
         let l = (1.3 + 0.9 * hash(s, 28)) * (j === 0 && k % 2 ? 0.55 : 1);
         if (b - u - l < 0.6) l = b - u;
-        shop.put(wood, box(l - 0.06, t - 0.05, d + 0.12 * (hash(s, 29) - 0.5)), by(m, u + l / 2, k * t, 0), { tint: stone(s) });
+        shop.put(wood, box(l - 0.06, t - 0.05, d + 0.12 * (hash(s, 29) - 0.5)), by(m, u + l / 2, k * t, 0), { tint: rock(s) });
         u += l;
       }
     }
   }
+}
+
+/** The slabs along the top of a wall that ends there: `w` wide, at height `h`, over `d` of wall */
+export function coping(shop: ReliefShop, wood: Paint, m: Matrix, w: number, h: number, d: number, seed: number, rock = stone): void {
+  const n = Math.max(1, Math.round(w / 1.25)), l = w / n;
+  for (let k = 0; k < n; k++) shop.put(wood, box(l - 0.05, 0.22, d + 0.26), by(m, (k + 0.5) * l - w / 2, h - 0.03, 0, (hash(seed + k, 30) - 0.5) * 0.06, 0, (hash(seed + k, 31) - 0.5) * 0.07), { tint: rock(seed + k * 3) });
 }
 
 /** A block of a round wall `r` m across the half: its outer face bowed over `wide` radians about the frame's z, `tall` m high and `deep` m into the wall */
@@ -52,31 +60,32 @@ export function cone(shop: ReliefShop, wood: Paint, m: Matrix, r: number, h: num
  * A round tower of blocks, `r` m across the half and `h` m high to its parapet, which stands out on corbels: toothed, or under a cone `roof` m high.
  * Says how high its top is.
  */
-export function roundTower(shop: ReliefShop, wood: Paint, m: Matrix, r: number, h: number, seed: number, o: { roof?: number; tint?: Color3 } = {}): number {
+export function roundTower(shop: ReliefShop, wood: Paint, m: Matrix, r: number, h: number, seed: number, o: { roof?: number; tint?: Color3; rock?: (seed: number) => Color3 } = {}): number {
+  const rock = o.rock ?? stone, trim = o.rock ? o.rock(3) : PALE;
   const n = Math.max(8, Math.round(r * 4)), rows = Math.round(h / COURSE), t = h / rows, wide = ROUND / n, block = bowed(r, wide - 0.06 / r, t - 0.05, 0.5), foot = bowed(r + 0.2, wide - 0.06 / r, t - 0.05, 0.7);
   shop.put(wood, turn(new Profile([[-0.3, r - 0.1], [h, r - 0.1]]), 24, 1), m, { tint: BURNT });
-  for (let k = 0; k < rows; k++) for (let j = 0; j < n; j++) shop.put(wood, k < 2 ? foot : block, at(0, k * t, 0, (j + (k % 2) / 2) * wide).multiply(m), { tint: stone(seed * 97 + k * 29 + j) });
+  for (let k = 0; k < rows; k++) for (let j = 0; j < n; j++) shop.put(wood, k < 2 ? foot : block, at(0, k * t, 0, (j + (k % 2) / 2) * wide).multiply(m), { tint: rock(seed * 97 + k * 29 + j) });
   const R = r + 0.45, bits = Math.round(n * 1.5), low = bowed(R, wide - 0.06 / R, 0.8, 0.5);
-  for (let j = 0; j < bits; j++) shop.put(wood, box(0.34, 0.5, 0.5), at(0, h - 0.5, r + 0.1).multiply(at(0, 0, 0, (j / bits) * ROUND)).multiply(m), { tint: stone(seed + j) });
-  shop.put(wood, turn(new Profile([[h, R + 0.06], [h + 0.2, R + 0.06]]), 28, 1), m, { tint: PALE });
-  for (let j = 0; j < n; j++) shop.put(wood, low, at(0, h + 0.2, 0, j * wide).multiply(m), { tint: stone(seed * 3 + j) });
+  for (let j = 0; j < bits; j++) shop.put(wood, box(0.34, 0.5, 0.5), at(0, h - 0.5, r + 0.1).multiply(at(0, 0, 0, (j / bits) * ROUND)).multiply(m), { tint: rock(seed + j) });
+  shop.put(wood, turn(new Profile([[h, R + 0.06], [h + 0.2, R + 0.06]]), 28, 1), m, { tint: trim });
+  for (let j = 0; j < n; j++) shop.put(wood, low, at(0, h + 0.2, 0, j * wide).multiply(m), { tint: rock(seed * 3 + j) });
   if (o.roof) { cone(shop, wood, at(0, h + 1.02, 0).multiply(m), R + 0.4, o.roof, o.tint ?? BROWN, seed); return h + 1.02 + o.roof; }
   const teeth = Math.round(R * 2.1), merlon = bowed(R, (ROUND / teeth) * 0.56, 0.95, 0.5);
-  for (let j = 0; j < teeth; j++) shop.put(wood, merlon, at(0, h + 1.02, 0, ((j + 0.5) / teeth) * ROUND).multiply(m), { tint: stone(seed * 5 + j) });
+  for (let j = 0; j < teeth; j++) shop.put(wood, merlon, at(0, h + 1.02, 0, ((j + 0.5) / teeth) * ROUND).multiply(m), { tint: rock(seed * 5 + j) });
   shop.put(wood, turn(new Profile([[h + 0.2, R - 0.4], [h + 0.3, R - 0.4]]), 24, 1), m, { tint: HONEY });
   return h + 1.02;
 }
 
 /** The top of a straight wall `w` wide and `d` deep at height `h`: a walk, with a toothed parapet standing out on corbels along either side */
-export function battlements(shop: ReliefShop, wood: Paint, m: Matrix, w: number, h: number, d: number, seed: number): void {
+export function battlements(shop: ReliefShop, wood: Paint, m: Matrix, w: number, h: number, d: number, seed: number, rock = stone): void {
   const n = Math.max(2, Math.round(w / 2.05)), step = w / n, bits = Math.round(w / 1.1);
-  shop.put(wood, box(w, 0.2, d + 0.95), by(m, 0, h, 0), { tint: PALE });
+  shop.put(wood, box(w, 0.2, d + 0.95), by(m, 0, h, 0), { tint: rock === stone ? PALE : rock(3) });
   for (const s of [1, -1]) {
-    for (let k = 0; k < bits; k++) shop.put(wood, box(0.34, 0.5, 0.5), by(m, ((k + 0.5) / bits - 0.5) * w, h - 0.5, s * (d / 2 + 0.1)), { tint: stone(seed + k) });
+    for (let k = 0; k < bits; k++) shop.put(wood, box(0.34, 0.5, 0.5), by(m, ((k + 0.5) / bits - 0.5) * w, h - 0.5, s * (d / 2 + 0.1)), { tint: rock(seed + k) });
     for (let k = 0; k < n; k++) {
       const u = (k + 0.5) * step - w / 2;
-      shop.put(wood, box(step - 0.05, 0.6, 0.55), by(m, u, h + 0.2, s * (d / 2 + 0.2)), { tint: stone(seed * 3 + k + s) });
-      shop.put(wood, box(step * 0.56, 0.95, 0.55), by(m, u, h + 0.82, s * (d / 2 + 0.2)), { tint: stone(seed * 5 + k + s) });
+      shop.put(wood, box(step - 0.05, 0.6, 0.55), by(m, u, h + 0.2, s * (d / 2 + 0.2)), { tint: rock(seed * 3 + k + s) });
+      shop.put(wood, box(step * 0.56, 0.95, 0.55), by(m, u, h + 0.82, s * (d / 2 + 0.2)), { tint: rock(seed * 5 + k + s) });
     }
   }
   for (let k = 0; k < bits; k++) shop.put(wood, box(w / bits - 0.05, 0.08, d - 0.1), by(m, ((k + 0.5) / bits - 0.5) * w, h + 0.2, 0), { tint: tone(HONEY, seed + k, 0.3) });

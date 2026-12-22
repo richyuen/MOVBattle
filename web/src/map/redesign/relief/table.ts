@@ -56,6 +56,9 @@ const SHELVES = { step: 0.34, off: [3.4, 9.5, 18, 29, 42] };
 /** The sea off the level map's own coast, from the shallows down */
 export const BLUE = [stain(0.52, 0.85, 0.84), stain(0.34, 0.74, 0.79), stain(0.22, 0.61, 0.73), stain(0.145, 0.49, 0.66), stain(0.1, 0.38, 0.56), stain(0.07, 0.29, 0.46)];
 
+/** The same under a moon */
+export const NIGHT = [stain(0.36, 0.46, 0.7), stain(0.27, 0.36, 0.62), stain(0.2, 0.27, 0.53), stain(0.14, 0.2, 0.43), stain(0.1, 0.145, 0.34), stain(0.07, 0.1, 0.26)];
+
 /**
  * The sea round a coast, boards stepping down from it, each lower one a deeper blue, with a chart's lines ruled on them; the framed table under it all; and
  * the panel behind, `sky` its boards. `inland` is how far inland a place lies, less than nothing at sea; `top` how high the sea's uppermost board lies.

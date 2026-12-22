@@ -163,11 +163,13 @@ export function rimRound(shop: ReliefShop, wood: Paint, r: number, top: number, 
 export interface PanelLook {
   /** How long the panel is round its curve, and where its foot and its top are, m */
   long: number; foot: number; top: number;
-  /** The sky's boards from the horizon up, the hills' from the farthest to the nearest: rolling, `steep` as peaks, or `flat` as mesas are, in storeys */
-  sky: Color3Like[]; hills: Array<{ up: number; rough: number; colour: Color3Like; steep?: boolean; flat?: boolean; trees?: boolean | "firs" }>;
+  /** The sky's boards from the horizon up, the hills' from the farthest to the nearest: rolling, `steep` as peaks, or `flat` as mesas are, in storeys; `leaf`: what grows on them, green unless told */
+  sky: Color3Like[]; hills: Array<{ up: number; rough: number; colour: Color3Like; steep?: boolean; flat?: boolean; trees?: boolean | "firs"; leaf?: Color3Like }>;
   /** The sea before them, from the horizon down: how high each board stands */
   sea?: Array<{ up: number; colour: Color3Like }>;
   cloud: Color3Like; clouds: number;
+  /** At night: a moon laid on the sky, how far along it (0 to 1), how high its middle and how far across the half, m; and how many stars */
+  moon?: { at: number; up: number; r: number; colour?: Color3Like }; stars?: number;
 }
 type Color3Like = readonly [number, number, number];
 
@@ -204,6 +206,20 @@ export function boardSky(scene: Scene, name: string, look: PanelLook): DynamicTe
     const y = 13 + k * 7.2, edge = (s: number) => y + (noise(s * 0.021, k * 3.1, 50 + k) - 0.5) * 9 + (noise(s * 0.085, k, 60 + k) - 0.5) * 2;
     lay(over(edge, look.top + 3), css(c), { shade: 0.34, grain: 0.42, across: 15 + k, way: [4, 12] });
   });
+  // the stars, pegs let into the sky, and the moon with its hollows, a board of its own
+  for (let k = 0; k < (look.stars ?? 0); k++) {
+    const s = hash(k, 31) * look.long, y = 15 + hash(k, 32) ** 0.8 * (look.top - 17), r = 0.09 + 0.17 * hash(k, 33) ** 3, g = ctx.createRadialGradient(s, y, r * 0.3, s, y, r * 4);
+    g.addColorStop(0, "rgba(255,240,200,0.5)"); g.addColorStop(1, "rgba(255,240,200,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s, y, r * 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgb(255,244,214)"; ctx.beginPath(); ctx.arc(s, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  if (look.moon) {
+    const { at: q, up, r, colour = [1, 0.95, 0.8] } = look.moon, s = q * look.long, g = ctx.createRadialGradient(s, up, r * 0.9, s, up, r * 3.4);
+    g.addColorStop(0, "rgba(255,238,196,0.42)"); g.addColorStop(0.4, "rgba(214,214,255,0.14)"); g.addColorStop(1, "rgba(214,214,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s, up, r * 3.4, 0, Math.PI * 2); ctx.fill();
+    lay(() => ctx.arc(s, up, r, 0, Math.PI * 2), css(colour), { shade: 0.5, edge: 0.12, grain: 0.3, across: 6, run: 0.3 });
+    for (const [a, b, w] of [[-0.34, 0.3, 0.2], [0.3, 0.06, 0.26], [-0.1, -0.42, 0.16], [0.42, 0.5, 0.11], [-0.55, -0.16, 0.1]]) { ctx.fillStyle = css(colour, 0.86); ctx.strokeStyle = "rgba(120,84,50,0.3)"; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(s + a * r, up + b * r, w * r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  }
   // clouds, each of two or three boards
   for (let k = 0; k < look.clouds; k++) {
     const s = ((k + 0.5 + (hash(k, 11) - 0.5) * 0.7) / look.clouds) * look.long, y = 17 + hash(k, 12) * 11, wide = 11 + hash(k, 13) * 13;
@@ -241,9 +257,9 @@ export function boardSky(scene: Scene, name: string, look: PanelLook): DynamicTe
       const s = hash(j, 21 + k) * look.long, thick = noise(s * 0.07, 4, 95 + k);
       if (thick < 0.45) continue;
       const y = edge(s) - 0.4 - hash(j, 22) * 1.6, r = 0.7 + hash(j, 23) * 0.8;
-      if (thick > 0.62 || b.trees === "firs") { for (let t = 0; t < 3; t++) { ctx.beginPath(); ctx.moveTo(s - r * (1 - t * 0.24), y + t * r * 0.95); ctx.lineTo(s, y + (t + 1.7) * r * 0.95); ctx.lineTo(s + r * (1 - t * 0.24), y + t * r * 0.95); ctx.closePath(); ctx.fillStyle = css([0.2, 0.42, 0.3], 1 + t * 0.12); ctx.fill(); } continue; }
+      if (thick > 0.62 || b.trees === "firs") { for (let t = 0; t < 3; t++) { ctx.beginPath(); ctx.moveTo(s - r * (1 - t * 0.24), y + t * r * 0.95); ctx.lineTo(s, y + (t + 1.7) * r * 0.95); ctx.lineTo(s + r * (1 - t * 0.24), y + t * r * 0.95); ctx.closePath(); ctx.fillStyle = css(b.leaf ?? [0.2, 0.42, 0.3], 1 + t * 0.12); ctx.fill(); } continue; }
       const g = ctx.createRadialGradient(s - r * 0.35, y + r * 1.4, r * 0.1, s, y + r, r * 1.05);
-      g.addColorStop(0, css([0.72, 0.84, 0.36])); g.addColorStop(0.6, css([0.46, 0.66, 0.22])); g.addColorStop(1, css([0.26, 0.44, 0.16]));
+      const leaf = b.leaf; g.addColorStop(0, css(leaf ?? [0.72, 0.84, 0.36], leaf ? 1.5 : 1)); g.addColorStop(0.6, css(leaf ?? [0.46, 0.66, 0.22])); g.addColorStop(1, css(leaf ?? [0.26, 0.44, 0.16], leaf ? 0.6 : 1));
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s, y + r, r, 0, Math.PI * 2); ctx.fill();
     }
   });

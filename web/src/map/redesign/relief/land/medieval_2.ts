@@ -4,7 +4,7 @@
 // for the men and the worker's battle.
 import type { HeightField } from "../../../terrain";
 import type { Pt } from "../../wood/set";
-import { Lay, ease, melt, noise, outside, rough } from "../lay";
+import { Lay, ease, flowing, melt, noise, offLines, outside, rough } from "../lay";
 
 /** How high the tops of the boards lie, m: the sea's uppermost, the sand's and the plinth's; the turf's edge is at 0, and a road lies `road` under the turf beside it */
 export const LEVEL = { sea: -1.5, sand: -0.45, stone: 0.22, road: 0.13 };
@@ -46,31 +46,8 @@ const HILLS: Array<[number, number, number, number, number]> = [
 /** What else must stand level: the middle of each and how far it reaches along x and z. The cottages, the well, the windmill */
 const FLAT: Array<[number, number, number, number]> = [[33, -37, 2.5, 2.5], [46, -26, 2.5, 2.5], [18, -10, 1.5, 1.5], [44.5, 42, 3, 3]];
 
-/** A line of places drawn through as a road runs, `n` to a stretch */
-function flowing(run: Pt[], n: number): Pt[] {
-  const out: Pt[] = [], p = (k: number): Pt => run[Math.min(run.length - 1, Math.max(0, k))];
-  for (let k = 0; k + 1 < run.length; k++) for (let j = 0; j < n; j++) {
-    const [a, b, c, d] = [p(k - 1), p(k), p(k + 1), p(k + 2)], t = j / n, w = (q: 0 | 1) => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q])));
-    out.push([w(0), w(1)]);
-  }
-  return [...out, run[run.length - 1]];
-}
 /** The roads as they are drawn, each a line down its middle */
 export const LINES = ROADS.map((r) => flowing(r, 5));
-
-/** How far a place lies from the middle of the nearest road, m; where two meet their corners are rounded */
-export function offRoad(x: number, z: number): number {
-  let d = 99;
-  for (const run of LINES) {
-    let near = 1e9;
-    for (let k = 1; k < run.length; k++) {
-      const [a, b] = run[k - 1], [c, e] = run[k], u = c - a, v = e - b, t = Math.min(1, Math.max(0, ((x - a) * u + (z - b) * v) / (u * u + v * v))), p = x - a - u * t, q = z - b - v * t;
-      near = Math.min(near, p * p + q * q);
-    }
-    d = melt(d, Math.sqrt(near), 3);
-  }
-  return d;
-}
 
 /** How far a place lies from the bay's water, m; less than nothing in it. It runs along the old pond's circles and lies open to the sea */
 function dry(x: number, z: number): number {
@@ -125,7 +102,7 @@ export interface CastleLand {
 let made: CastleLand | null = null;
 export function land(): CastleLand {
   if (made) return made;
-  const { hx, hz, step } = GRID, shore = new Lay(hx, hz, step, inland).mend(12), keep = new Lay(hx, hz, step, castle), off = new Lay(hx, hz, step, offRoad);
+  const { hx, hz, step } = GRID, shore = new Lay(hx, hz, step, inland).mend(12), keep = new Lay(hx, hz, step, castle), off = new Lay(hx, hz, step, (x, z) => offLines(LINES, x, z));
   const mead = new Lay(hx, hz, step, (x, z, o) => (shore.at[o] < -2 ? shore.at[o] : turfAt(x, z, shore.at[o]))).mend(12), stone = new Lay(hx, hz, step, (_x, _z, o) => 1.5 - keep.at[o]);
   const turf = new Lay(hx, hz, step, (_x, _z, o) => Math.min(mead.at[o], off.at[o] - ROAD_HALF)).mend(12);
   // (a road's board goes a little way under the turf on either side, under the plinth, and out onto the beach past the turf's edge)

@@ -28,7 +28,45 @@ export function outside(x: number, z: number, hx: number, hz: number, r: number)
 /** From 0 to 1 and level at both ends */
 export const ease = (t: number): number => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
+/** What a run of places [how far, what] gives at `t`, straight between them */
+export function along(run: Pt[], t: number): number {
+  let k = 1;
+  while (k < run.length - 1 && t > run[k][0]) k++;
+  const [a, x] = run[k - 1], [b, y] = run[k], q = Math.min(1, Math.max(0, (t - a) / (b - a || 1)));
+  return x + (y - x) * q;
+}
+
+/** A line of places drawn through as a road runs, `n` to a stretch */
+export function flowing(run: Pt[], n = 5): Pt[] {
+  const out: Pt[] = [], p = (k: number): Pt => run[Math.min(run.length - 1, Math.max(0, k))];
+  for (let k = 0; k + 1 < run.length; k++) for (let j = 0; j < n; j++) {
+    const [a, b, c, d] = [p(k - 1), p(k), p(k + 1), p(k + 2)], t = j / n, w = (q: 0 | 1) => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q])));
+    out.push([w(0), w(1)]);
+  }
+  return [...out, run[run.length - 1]];
+}
+/** How far a place lies from the nearest of some lines (roads, a river), m; where two meet, their corners are rounded over `k` m */
+export function offLines(lines: Pt[][], x: number, z: number, k = 3): number {
+  let d = 99;
+  for (const run of lines) {
+    let near = 1e9;
+    for (let j = 1; j < run.length; j++) {
+      const [a, b] = run[j - 1], [c, e] = run[j], u = c - a, v = e - b, t = Math.min(1, Math.max(0, ((x - a) * u + (z - b) * v) / (u * u + v * v))), p = x - a - u * t, q = z - b - v * t;
+      near = Math.min(near, p * p + q * q);
+    }
+    d = melt(d, Math.sqrt(near), k);
+  }
+  return d;
+}
+
 export const areaOf = (l: Pt[]): number => l.reduce((s, p, i) => { const q = l[(i + 1) % l.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+
+/** Is a place inside an outline? */
+export function within(l: Pt[], x: number, z: number): boolean {
+  let c = false;
+  for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > z !== l[j][1] > z && x < ((l[j][0] - l[i][0]) * (z - l[i][1])) / (l[j][1] - l[i][1]) + l[i][0]) c = !c;
+  return c;
+}
 
 /** Corners eased twice over, then the points that say nothing left out */
 function eased(loop: Pt[], slack: number): Pt[] {
@@ -85,7 +123,7 @@ export class Lay {
     for (const l of this.over(0, 0)) {
       if (areaOf(l) >= least) continue;
       const xs = l.map((p) => p[0]), zs = l.map((p) => p[1]), i1 = Math.min(nx - 1, Math.ceil((Math.max(...xs) + this.hx) / step)), j1 = Math.min(nz - 1, Math.ceil((Math.max(...zs) + this.hz) / step));
-      for (let j = Math.max(0, Math.floor((Math.min(...zs) + this.hz) / step)); j <= j1; j++) for (let i = Math.max(0, Math.floor((Math.min(...xs) + this.hx) / step)); i <= i1; i++) at[j * nx + i] = Math.min(at[j * nx + i], -1);
+      for (let j = Math.max(0, Math.floor((Math.min(...zs) + this.hz) / step)); j <= j1; j++) for (let i = Math.max(0, Math.floor((Math.min(...xs) + this.hx) / step)); i <= i1; i++) if (within(l, i * step - this.hx, j * step - this.hz)) at[j * nx + i] = Math.min(at[j * nx + i], -1);
     }
     return this;
   }

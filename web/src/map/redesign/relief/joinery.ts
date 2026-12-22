@@ -28,17 +28,17 @@ export function strut(shop: ReliefShop, wood: Paint, m: Matrix, a: [number, numb
 }
 
 /** A board standing up, cut to an outline as one sees it (right, up): its face at z = 0 toward one, burnt along the cut; `back` where it is seen from behind too */
-export function standing(shop: ReliefShop, wood: Paint, outline: Pt[], thick: number, colour: Color3, m: Matrix, o: { scorch?: number; side?: Color3; lip?: Color3; back?: boolean } = {}): void {
+export function standing(shop: ReliefShop, wood: Paint, outline: Pt[], thick: number, colour: Color3, m: Matrix, o: { scorch?: number; side?: Color3; lip?: Color3; back?: boolean; pick?: boolean } = {}): void {
   const s = o.scorch ?? 0.09, side = o.side ?? between(BURNT, colour, 0.5), out = outward(outline), inner = outline.map(([x, y], k): Pt => [x - out[k][0] * s, y - out[k][1] * s]), n = outline.length;
   const up = at(0, 0, 0, Math.PI, 1, 1, 1, -Math.PI / 2).multiply(m), lip: Geo = { p: [], i: [] };
-  shop.put(wood, cap(inner, 0), up, { tint: colour });
+  shop.put(wood, cap(inner, 0), up, { tint: colour, pick: o.pick });
   outline.forEach((a, k) => {
     const b = outline[(k + 1) % n], d = inner[k], e = inner[(k + 1) % n], q = lip.p.length / 3;
     lip.p.push(a[0], -s * 0.35, a[1], b[0], -s * 0.35, b[1], e[0], 0, e[1], d[0], 0, d[1]);
     lip.i.push(q, q + 1, q + 2, q, q + 2, q + 3);
   });
-  shop.put(wood, facing(lip, () => [0, 1, 0]), up, { tint: o.lip ?? between(BURNT, side, 0.4) });
-  shop.put(wood, sawn(outline, -s * 0.35, -thick), up, { tint: side });
+  shop.put(wood, facing(lip, () => [0, 1, 0]), up, { tint: o.lip ?? between(BURNT, side, 0.4), pick: o.pick });
+  shop.put(wood, sawn(outline, -s * 0.35, -thick), up, { tint: side, pick: o.pick });
   if (o.back) shop.put(wood, cap(outline, -thick, true), up, { tint: tone(colour, 3).scale(0.8) });
 }
 
@@ -125,14 +125,6 @@ export function strata(shop: ReliefShop, wood: Paint, m: Matrix, h: number, bed:
     y += d;
     for (const l of section(t, k)) sawnBoard(shop, wood, l, y, d * 1.02 + (k ? 0 : sunk), c, scorch, between(BURNT, c, 0.62), m);
   });
-}
-
-/** What a run of places [how far, what] gives at `t`, straight between them */
-export function along(run: Pt[], t: number): number {
-  let k = 1;
-  while (k < run.length - 1 && t > run[k][0]) k++;
-  const [a, x] = run[k - 1], [b, y] = run[k], q = Math.min(1, Math.max(0, (t - a) / (b - a || 1)));
-  return x + (y - x) * q;
 }
 
 /** A rounded block's outline about a place, `hx` by `hz` m across the half, a little out of true */
