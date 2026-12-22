@@ -10,23 +10,23 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; }
     #renderCanvas { width: 100%; height: 100%; touch-action: none; outline: none; }
 
-    /* The cover the page opens under, until the set can be drawn (main.ts openTitleIntro) */
-    #titleIntro {
-      position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-      background:
-        repeating-linear-gradient(90.6deg, rgba(20,8,0,0.16) 0 1px, transparent 1px 9px, rgba(255,214,150,0.05) 9px 10px, transparent 10px 23px),
-        radial-gradient(ellipse at 50% 44%, #80502a, #4c2c14 56%, #2b1708);
-      transition: opacity 0.6s ease;
-    }
-    #titleIntro.title-lift { opacity: 0; }
-    .title-cover-word {
-      font: 800 clamp(30px, 5.4vw, 68px)/1 'Segoe UI', 'Trebuchet MS', Arial, sans-serif; letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase;
-      color: #f4d79c; text-shadow: 0 1px 0 #fff1cf, 0 -1px 1px rgba(40,18,2,0.9), 0 6px 18px rgba(20,8,0,0.6);
-    }
-    .title-cover-line { position: relative; width: clamp(150px, 20vw, 260px); height: 3px; border-radius: 2px; overflow: hidden; background: rgba(30,12,0,0.55); }
-    .title-cover-line::after { content: ""; position: absolute; inset: 0; width: 38%; border-radius: 2px; background: #f1cf8a; animation: titleWait 1.25s ease-in-out infinite; }
-    @keyframes titleWait { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
+    /* What the page shows while a set is laid out: the place itself with the lens out of focus and a bar running, until the live picture comes into
+       focus over it. The one the page opens on is the title's own first frame (loop/scripts/opening-still.mjs; main.ts openTitleIntro). It is written
+       out here in full, and nothing in the game's own styles may touch it, so that it looks the same before they arrive and after. */
+    .soft-focus { position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; transition: opacity 0.6s ease; background: #86a868 url("/src/ui/opening.webp") center / cover no-repeat; }
+    .soft-focus.lift { opacity: 0; }
+    /* A battlefield picked from the maps or the campaign (main.ts changeSet): its photograph, and its name over the bar */
+    .set-cover { z-index: 45; animation: soft-in 0.18s ease; }
+    .set-cover:not(.lift) { pointer-events: auto; }
+    .set-cover > img { position: absolute; left: -6%; top: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(clamp(9px, 1.3vw, 26px)); }
+    .set-cover > b { position: absolute; left: 0; right: 0; bottom: calc(12% + 22px); text-align: center; font: 800 clamp(22px, 2.3vw, 40px)/1.1 var(--face, 'Segoe UI', Arial, sans-serif); color: #fff3d6; text-shadow: 0 1px 2px rgba(22, 9, 0, 0.75), 0 2px 18px rgba(22, 9, 0, 0.75); }
+    @keyframes soft-in { from { opacity: 0; } }
+    /* A wait of unknown length: a gleam of brass running to and fro in a thin groove. It is moved by its transform alone, so it runs on while the page
+       works; and it is drawn plainly (no gradient or soft shadow with round corners), or a browser just started shows the page a fifth of a second later */
+    .soft-focus > .wait-bar { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); }
+    .wait-bar { display: block; width: min(230px, 46vw); height: 5px; border-radius: 3px; background: rgba(22, 9, 0, 0.62); }
+    .wait-bar::before { content: ""; display: block; width: 44%; height: 100%; background: linear-gradient(90deg, rgba(222, 166, 76, 0), #e3ad55 22%, #fff3c8 52%, #e3ad55 80%, rgba(222, 166, 76, 0)); animation: wait-run 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate; will-change: transform; }
+    @keyframes wait-run { to { transform: translateX(127.3%); } }
     /* The interface waits for the title and comes in from its own edges */
     .hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls { transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 1.15, 0.35, 1); }
     body.title-showing .hud-topbar { translate: 0 -90px; }
@@ -282,6 +282,7 @@
     }
     #campaignOverlay.visible { display: block; }
     .campaign-map { position: absolute; inset: 0; overflow: hidden; }
+    .map-carving { display: none; }
     .campaign-map-land, .campaign-map-route { position: absolute; inset: 0; width: 100%; height: 100%; }
     .campaign-map-land path { fill: #24384a; stroke: #3c5a72; stroke-width: 2; }
     .campaign-map-land path.campaign-map-hill { fill: #2d4659; stroke: none; }
@@ -656,9 +657,8 @@
 <body>
   <canvas id="renderCanvas"></canvas>
 
-  <div id="titleIntro" aria-hidden="true">
-    <div class="title-cover-word">MOVBattle</div>
-    <div class="title-cover-line"></div>
+  <div id="titleIntro" class="soft-focus" role="progressbar" aria-label="Loading MOVBattle">
+    <i class="wait-bar"></i>
   </div>
 
   <div id="hud">
@@ -732,6 +732,7 @@
   <div id="campaignOverlay" aria-hidden="true">
     <div class="campaign-map">
       <canvas id="campaignRelief" hidden></canvas>
+      <div class="map-carving" role="progressbar" aria-label="Carving the map"><span>Carving the map</span><i class="wait-bar"></i></div>
       <svg class="campaign-map-land" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <path d="M60 330 C90 220 210 170 330 190 C420 120 560 110 640 170 C760 140 900 200 930 300 C960 400 880 500 760 500 C660 560 520 540 430 500 C320 540 170 520 110 460 C60 420 40 380 60 330 Z"/>
         <path class="campaign-map-hill" d="M300 300 C340 250 420 250 450 290 C470 330 420 360 360 350 C320 345 290 330 300 300 Z"/>

@@ -18,6 +18,7 @@ import { WOOD_AT, bare, timber, woodAt } from "../../../render/wood";
 import { GROUND, floorBeingLaid, groundBeingLaid, type FloorPaint } from "../../../render/floor";
 
 import { hash } from "./hash";
+import type { PaintedSky } from "./painting";
 import { workshopWall } from "./workshopWall";
 export { Profile, ballGeo, turn, type Geo, type Pt };
 export { hash };
@@ -741,7 +742,7 @@ export function backdrop(shop: SetShop, paints: HousePaints, painting: DynamicTe
     ctx.setTransform(1, 0, 0, 1, 0, 0); // the painter's sheet is scaled up on the canvas
     const band = Math.max(4, Math.round((h * M.height) / (y1 - y0)));
     // as bright as the sky it frames: the panel lights itself, and full maple over a night sky was a glowing orange hoop
-    const sky = ctx.getImageData(Math.floor(w / 2), 1, 1, 1).data;
+    const sky = (painting.metadata as PaintedSky | null)?.skyTop ?? ctx.getImageData(Math.floor(w / 2), 1, 1, 1).data;
     const lit = Math.min(1, 0.3 + ((0.2126 * sky[0] + 0.7152 * sky[1] + 0.0722 * sky[2]) / 255) * 1.3);
     const tone = (hex: string) => `rgb(${[1, 3, 5].map((k) => Math.round(parseInt(hex.slice(k, k + 2), 16) * lit)).join(",")})`;
     ctx.fillStyle = tone(M.wood); ctx.fillRect(0, 0, w, band);

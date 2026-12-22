@@ -293,7 +293,11 @@ const design: MapDesign = {
       : { x: o.center.x, z: o.center.z, r: Math.max(o.halfX, o.halfZ) });
     const dist = (x: number, z: number, skip = -1) => {
       let d = Infinity;
-      circles.forEach((c, j) => { if (j !== skip) d = Math.min(d, Math.hypot(x - c.x, z - c.z) - c.r); });
+      for (let j = 0; j < circles.length; j++) {
+        const c = circles[j], dx = x - c.x, dz = z - c.z, near = d + c.r;
+        // (one that stands farther off than the nearest so far need not be measured)
+        if (j !== skip && !(dx * dx + dz * dz > near * near * 1.000001 && near > 0)) d = Math.min(d, Math.hypot(dx, dz) - c.r);
+      }
       return d;
     };
     const g = new Grooves();

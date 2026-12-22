@@ -201,6 +201,7 @@ export class Cotton {
       const curl = plain("shaving", 0.55);
       curl.backFaceCulling = false; curl.twoSidedLighting = true;
       const wood = plain("splinter", 0.6);
+      wood.backFaceCulling = false; wood.twoSidedLighting = true; // (a splinter has no open side: drawn as a shaving is, by the same shader)
       const lit = plain("fleck", 1);
       lit.unlit = true;
       const spark = CreatePolyhedronVertexData({ type: 1, sizeX: 0.09, sizeY: 0.09, sizeZ: 0.72 });

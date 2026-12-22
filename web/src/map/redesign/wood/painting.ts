@@ -25,6 +25,9 @@ export interface BackdropPainting {
   extras?: string[];
 }
 
+/** What a painted backdrop says of itself: its sky at the top of its middle */
+export interface PaintedSky { skyTop: readonly [number, number, number] }
+
 /** The sheet a map paints on, and how many pixels of the canvas each of its units gets */
 const SHEET = { w: 2048, h: 512, px: 2 };
 
@@ -122,8 +125,13 @@ export function paintBackdrop(scene: Scene, name: string, look: BackdropPainting
     ctx.fillStyle = g;
     ctx.fillRect(sunX - r, sunY - r, r * 2, r * 2);
   };
-  if (night) { if (moon) { halo(330, 0.32, [120, 140, 230]); halo(120, 0.4, [220, 220, 255]); } }
-  else { halo(620, 0.5, [255, 238, 205]); halo(230, 0.45, [255, 250, 232]); }
+  const glows: Array<[number, number, RGB]> = night ? (moon ? [[330, 0.32, [120, 140, 230]], [120, 0.4, [220, 220, 255]]] : []) : [[620, 0.5, [255, 238, 205]], [230, 0.45, [255, 250, 232]]];
+  for (const g of glows) halo(...g);
+  // the colour that leaves at the top of the panel's middle, for the moulding there (set.ts `backdrop`): to read it off the canvas is to wait for the card to have painted it
+  tex.metadata = { skyTop: glows.reduce((c, [r, a, tone]) => {
+    const t = Math.min(1, Math.hypot(w / 2 - sunX, sunY) / r);
+    return mix(c, tone, t < 0.35 ? a * (1 - (0.55 * t) / 0.35) : (a * 0.45 * (1 - t)) / 0.65);
+  }, mix(top, [20, 40, 110], night ? 0 : 0.1)) } satisfies PaintedSky;
   // long soft strokes of the brush across it, most of them low
   for (let k = 0; k < 420; k++) {
     const x = hash(k, 301) * w, y = h * 0.78 * Math.sqrt(hash(k, 302)), len = 60 + hash(k, 303) * 240, thick = 2 + hash(k, 305) * 9;

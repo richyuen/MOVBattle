@@ -251,6 +251,7 @@ const design: MapDesign = {
         ctx.fillStyle = g; ctx.fillRect(x - 11, y - 11, 22, 22);
       }
       painting.update();
+      painting.metadata = { skyTop: [14, 58, 44] }; // the moulding frames the boughs here and not the sky
     }
     backdrop(shop, p, painting, { radius: 104, a0: -16 * DEG, a1: 196 * DEG, y0: BENCH_Y, y1: 46 });
     workbench(shop, p, BENCH_Y);

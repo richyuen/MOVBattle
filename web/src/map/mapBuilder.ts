@@ -7,7 +7,7 @@ import type { HazardKind, HazardRegion } from "./hazards";
 import { TABS_MAPS, type TabsMapId } from "./tabsMaps";
 import { markStatic, type HeightField } from "./terrain";
 import { TABS_MAP_BUILDERS } from "./tabs";
-import { dressMap } from "./redesign/kit";
+import { dressMap, mapUnseen } from "./redesign/kit";
 
 const MAP_WIDTH = 160;  // full X extent (placement/navigation bounds)
 const MAP_DEPTH = 120;  // full Z extent (placement/navigation bounds)
@@ -827,7 +827,8 @@ export class TribalSandboxMapBuilder {
 
   /** Patches of tall grass clumps between short turf and open ground: two meshes, no per-blade nodes */
   private _createFieldBlades(): void {
-    const BLADES = 720000; // half as many again, and fewer open cells below: at 480000 the field was wisps on bare ground
+    // half as many again, and fewer open cells below: at 480000 the field was wisps on bare ground; a wisp of it where the map lies hidden (a third of a second to grow)
+    const BLADES = mapUnseen() ? 16000 : 720000;
     const PER_TUFT = 4;
     for (const [pass, matName] of ["grassBladeDark", "grassBladeLight"].entries()) {
       const positions: number[] = [];

@@ -18,13 +18,14 @@ function seeded(i: number, seed: number): number {
   return raw - Math.floor(raw);
 }
 const LAKE = { rx: 44, rz: 38, lobes: 24, wobble: 3 };
+/** How far each lobe of the shore wanders out, metres (asked for at every point of the ground) */
+const WANDER = Array.from({ length: LAKE.lobes }, (_, i) => seeded(i, 51) * LAKE.wobble);
 function lakeR(angle: number): number {
   const c = Math.cos(angle), s = Math.sin(angle);
   const r = ((c / LAKE.rx) ** 2 + (s / LAKE.rz) ** 2) ** -0.5;
   const t = ((angle / (Math.PI * 2)) * LAKE.lobes + LAKE.lobes) % LAKE.lobes;
   const k = Math.floor(t), f = t - k;
-  const w = (i: number) => seeded(i % LAKE.lobes, 51) * LAKE.wobble;
-  return r - (w(k) * (1 - f) + w(k + 1) * f);
+  return r - (WANDER[k % LAKE.lobes] * (1 - f) + WANDER[(k + 1) % LAKE.lobes] * f);
 }
 const inLake = (x: number, z: number, margin = 0) => Math.hypot(x, z) < lakeR(Math.atan2(z, x)) - margin;
 /** The island rim: superellipse 54 x 48, power 3 */

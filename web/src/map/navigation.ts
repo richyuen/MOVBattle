@@ -164,21 +164,33 @@ export class NavigationGrid {
       large: new Uint8Array(this._cellCount),
     };
 
-    (Object.keys(this._grids) as NavigationSizeClass[]).forEach((sizeClass) => {
+    // Each thing closes the cells it reaches: only those about it are asked (every cell asked of every thing took a sixth of a second a map)
+    const about = (at: number, reach: number, from: number, count: number): [number, number] => [
+      Math.max(0, Math.floor((at - reach - from) / this.cellSize) - 1),
+      Math.min(count - 1, Math.ceil((at + reach - from) / this.cellSize) + 1),
+    ];
+    for (const sizeClass of Object.keys(this._grids) as NavigationSizeClass[]) {
       const padding = CLEARANCE_BY_SIZE[sizeClass] + 0.1;
       const grid = this._grids[sizeClass];
-      for (let row = 0; row < this.rows; row++) {
-        for (let col = 0; col < this.columns; col++) {
-          const point = this._cellCenter(col, row);
-          if (
-            hazards.some((hazard) => isPointInsideHazard(point, hazard, padding))
-            || obstacles.some((obstacle) => isPointBlockedByObstacle(point, padding, obstacle))
-          ) {
-            grid[this._index(col, row)] = 1;
+      const close = (center: Vector3, reachX: number, reachZ: number, blocks: (point: Vector3) => boolean): void => {
+        const [col0, col1] = about(center.x, reachX + padding, this.bounds.minX, this.columns);
+        const [row0, row1] = about(center.z, reachZ + padding, this.bounds.minZ, this.rows);
+        for (let row = row0; row <= row1; row++) {
+          for (let col = col0; col <= col1; col++) {
+            const cell = this._index(col, row);
+            if (!grid[cell] && blocks(this._cellCenter(col, row))) grid[cell] = 1;
           }
         }
+      };
+      for (const hazard of hazards) {
+        const [x, z] = hazard.shape === "box" ? [hazard.halfX, hazard.halfZ] : [hazard.radius, hazard.radius];
+        close(hazard.center, x, z, (point) => isPointInsideHazard(point, hazard, padding));
       }
-    });
+      for (const obstacle of obstacles) {
+        const [x, z] = obstacle.type === "box" ? [obstacle.halfX, obstacle.halfZ] : [obstacle.radius, obstacle.radius];
+        close(obstacle.center, x, z, (point) => isPointBlockedByObstacle(point, padding, obstacle));
+      }
+    }
   }
 
   isWalkablePosition(point: Vector3, unitRadius: number): boolean {

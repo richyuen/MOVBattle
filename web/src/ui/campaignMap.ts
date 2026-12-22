@@ -1,11 +1,13 @@
 // The campaign's map, a carved relief: an island of stacked plywood, each campaign's country a veneer stained its own colour and set with little
 // turned trees, houses, peaks and pumpkins, in a sea of blue resin over deeper and deeper boards, a brass compass let into it. The page's nodes and
-// the cord between them (main.ts populateCampaignList) lie over it. It is drawn on a canvas of its own: one pass surveys the land (how high, what
-// colour) when the screen's size changes, a second lights it each frame the map is open, the lamp leaning toward the pointer. Nothing of the
-// game's is read or touched.
+// the cord between them (main.ts populateCampaignList) lie over it. It is drawn on a canvas of its own: the land is laid when the screen's size changes
+// (how high, what colour: the ground a strip at a time, then the things standing on it), and lit each frame the map is open, the lamp leaning toward
+// the pointer. Nothing of the game's is read or touched.
+// The page never waits for it. Its programs are built beside the page's work, and each writes one picture only: on Windows a program that writes two is
+// built again in full at its first use, on the thread every canvas is drawn by (as one program it held the whole page up for ten seconds).
 
 import type { CampaignId } from "../campaign/campaignTypes";
-import { TIMBER_GLSL, program } from "./woodPaint";
+import { TIMBER_GLSL, build, type Build } from "./woodPaint";
 
 /** What stands on a country */
 const LAND = { meadow: 0, farm: 1, peaks: 2, dynasty: 3, town: 4, beach: 5, spooky: 6, blocks: 7, desert: 8, legacy: 9, good: 10, evil: 11 } as const;
@@ -46,16 +48,14 @@ export function cordThrough(points: Array<[number, number]>): string {
 }
 
 const SPOTS = 12;
+/** The grids the things and the thickets stand on, in map heights */
+const CELL = 0.0445, TUFT = 0.0195;
 
-const SURVEY = `#version 300 es
-  precision highp float;
+/** The lie of the land: how far inland a place is, whose it is, how high its boards stand */
+const LIE = `#version 300 es
+  precision highp float; precision highp int;
   uniform vec2 res; uniform float unit;
   uniform vec4 spot[${SPOTS}]; // place, how wide, what stands there
-  uniform vec3 stain[${SPOTS}];
-  uniform vec3 rose; // the compass: place and size
-  uniform vec3 ship[3]; // place and heading
-  layout(location = 0) out vec4 relief; // height, shine, 1 at sea, light of its own
-  layout(location = 1) out vec4 paint;
   ${TIMBER_GLSL}
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cell(i), cell(i + vec2(1.0, 0.0)), f.x), mix(cell(i + vec2(0.0, 1.0)), cell(i + vec2(1.0)), f.x), f.y); }
   float cloud(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + 7.1) + 0.125 * noise(p * 4.1 + 3.7) + 0.0625 * noise(p * 8.3 + 9.2); }
@@ -92,9 +92,50 @@ const SURVEY = `#version 300 es
     for (int k = 0; k < 5; k++) { float s = e - STEP * float(k) * (1.0 + 0.16 * float(k)); h += PLY * smoothstep(-aa, aa, s); rim = max(rim, 1.0 - smoothstep(0.0, aa * 2.6, abs(s - aa))); }
     return h;
   }
+  vec2 turned(vec2 q, float a) { float c = cos(a), s = sin(a); return vec2(q.x * c + q.y * s, q.y * c - q.x * s); }`;
 
+/** What lies at a pixel, the highest of all that is laid there: its height and any light of its own, then its colour (the square root) and its shine */
+const LAY = `
+  out uvec2 laid;
   float H, S, G, small = 1.0, ground = 0.0; vec3 C; // a thing is laid at its own size, \`small\` of it, on \`ground\`
   void lay(float h, vec3 c, float s) { h = ground + (h - ground) * small; if (h > H) { H = h; C = c; S = s; } }
+  void put() { uvec4 b = uvec4(vec4(sqrt(clamp(C, 0.0, 1.0)), clamp(S, 0.0, 1.0)) * 255.0 + 0.5); laid = uvec2(packHalf2x16(vec2(H, G)), b.r | b.g << 8 | b.b << 16 | b.a << 24); gl_FragDepth = 0.9 - 4.0 * H; }`;
+
+/** A thing for each cell of a loose grid, clear of the cord and of the nodes; then woods and thickets between them, of the same things half as large
+ *  (`tuft`): thick in places, none in others. A cell with nothing in it is drawn nowhere */
+const PLANT = `${LIE}
+  uniform int across, first; uniform bool tuft;
+  flat out vec4 where, what; flat out int land;
+  void main() {
+    aa = 1.1 / unit;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); where = what = vec4(0.0); land = 0;
+    int n = gl_InstanceID + first;
+    vec2 id = vec2(float(n % across), float(n / across)) - 1.0;
+    float k = tuft ? 208.0 : 0.0, a1 = cell(id + 3.7 + k), b1 = cell(id + (tuft ? 257.3 : 51.3)), c1 = cell(id + 97.1), d1 = cell(id + (tuft ? 303.1 : 143.9));
+    if (!tuft && c1 > 0.74) return;
+    vec2 at = (id + 0.5 + (vec2(a1, b1) - 0.5) * (tuft ? 0.66 : 0.62)) * (tuft ? TUFT : CELL);
+    if (tuft && noise(at * 13.0 + 40.0) < 0.53) return;
+    float inl = inland(at); if (inl < (tuft ? 0.013 : 0.021)) return;
+    float way = 9.0, near = 9.0, edge, unused;
+    for (int i = 0; i < ${SPOTS}; i++) { near = min(near, length((at - spot[i].xy - vec2(0.0, -0.014)) * vec2(0.86, 1.0))); if (i > 0) way = min(way, road(at, spot[i - 1].xy, spot[i].xy)); }
+    if (way < (tuft ? 0.017 : 0.026) || near < (tuft ? 0.056 : 0.062)) return;
+    int whose = country(at, edge); if (edge < (tuft ? 0.006 : 0.008)) return;
+    land = int(spot[whose].w + 0.5);
+    where = vec4(at, boards(inl, unused), tuft ? 0.5 + 0.16 * b1 : 1.0);
+    what = vec4(a1, d1, c1 / 0.74, b1 * 6.283);
+    if (tuft) {
+      float from[${SPOTS}] = float[${SPOTS}](0.0, 0.32, 0.68, 0.32, 0.74, 0.0, 0.46, 0.0, 0.46, 0.0, 0.42, 0.0), to[${SPOTS}] = float[${SPOTS}](1.0, 1.0, 1.0, 0.98, 1.0, 0.78, 0.78, 1.0, 1.0, 0.48, 1.0, 0.7);
+      what.yz = vec2(mix(from[land], to[land], d1), 0.9);
+    }
+    vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.0 - 1.0;
+    gl_Position = vec4((at + corner * (tuft ? 0.0135 : 0.05)) * unit / res * 2.0 - 1.0, 0.0, 1.0);
+  }`.replace("float aa;", `float aa; const float CELL = ${CELL}, TUFT = ${TUFT};`);
+
+const THINGS = `#version 300 es
+  precision highp float; precision highp int;
+  uniform float unit; uniform bool tuft;
+  flat in vec4 where, what; flat in int land;
+  ${LAY}
   vec2 turned(vec2 q, float a) { float c = cos(a), s = sin(a); return vec2(q.x * c + q.y * s, q.y * c - q.x * s); }
   void ball(vec2 q, float R, float base, vec3 c) { float r = length(q) / R; if (r < 1.0) lay(base + R * 0.55 + R * sqrt(1.0 - r * r), c, 0.5); }
   void cone(vec2 q, float R, float base, float hi, vec3 c) {
@@ -144,6 +185,20 @@ const SURVEY = `#version 300 es
   }
 
   void main() {
+    vec2 q = gl_FragCoord.xy / unit - where.xy; float reach = tuft ? 0.0135 : 0.05;
+    if (dot(q, q) > reach * reach) discard;
+    H = -1.0; S = 0.3; G = 0.0; C = vec3(0.0); ground = where.z; small = where.w;
+    stand(q / small, land, ground, what.x, what.y, what.z, what.w);
+    if (H < 0.0) discard;
+    put();
+  }`;
+
+const GROUND = `${LIE}
+  uniform vec3 stain[${SPOTS}];
+  uniform vec3 rose; // the compass: place and size
+  uniform vec3 ship[3]; // place and heading
+  ${LAY}
+  void main() {
     vec2 p = gl_FragCoord.xy / unit;
     aa = 1.1 / unit;
     float e = inland(p), rim, line;
@@ -191,42 +246,6 @@ const SURVEY = `#version 300 es
       c = mix(c, vec3(0.24, 0.12, 0.05), rim * 0.62);
       C = mix(C, c, land); S = mix(S, 0.34, land); H = max(H, base - 0.0014 * saw * land);
     }
-    // what stands on the land, a thing to a cell of a loose grid, clear of the cord and of the nodes
-    const float CELL = 0.0445;
-    vec2 here = floor(p / CELL);
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 id = here + vec2(float(x), float(y));
-      float a1 = cell(id + 3.7), b1 = cell(id + 51.3), c1 = cell(id + 97.1), d1 = cell(id + 143.9);
-      if (c1 > 0.74) continue;
-      vec2 at = (id + 0.5 + (vec2(a1, b1) - 0.5) * 0.62) * CELL;
-      if (distance(at, p) > 0.05) continue;
-      float inl = inland(at); if (inl < 0.021) continue;
-      float way = 9.0, near = 9.0;
-      for (int i = 0; i < ${SPOTS}; i++) { near = min(near, length((at - spot[i].xy - vec2(0.0, -0.014)) * vec2(0.86, 1.0))); if (i > 0) way = min(way, road(at, spot[i - 1].xy, spot[i].xy)); }
-      if (way < 0.026 || near < 0.062) continue;
-      float edge, unused; int whose = country(at, edge); if (edge < 0.008) continue;
-      ground = boards(inl, unused);
-      stand(p - at, int(spot[whose].w + 0.5), ground, a1, d1, c1 / 0.74, b1 * 6.283);
-    }
-    // woods and thickets between them, of the same things half as large: thick in places, none in others
-    const float TUFT = 0.0195;
-    float first[${SPOTS}] = float[${SPOTS}](0.0, 0.32, 0.68, 0.32, 0.74, 0.0, 0.46, 0.0, 0.46, 0.0, 0.42, 0.0), last[${SPOTS}] = float[${SPOTS}](1.0, 1.0, 1.0, 0.98, 1.0, 0.78, 0.78, 1.0, 1.0, 0.48, 1.0, 0.7);
-    here = floor(p / TUFT);
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 id = here + vec2(float(x), float(y));
-      float a1 = cell(id + 211.7), b1 = cell(id + 257.3), d1 = cell(id + 303.1);
-      vec2 at = (id + 0.5 + (vec2(a1, b1) - 0.5) * 0.66) * TUFT;
-      if (distance(at, p) > 0.0135 || noise(at * 13.0 + 40.0) < 0.53) continue;
-      float inl = inland(at); if (inl < 0.013) continue;
-      float way = 9.0, near = 9.0;
-      for (int i = 0; i < ${SPOTS}; i++) { near = min(near, length((at - spot[i].xy - vec2(0.0, -0.014)) * vec2(0.86, 1.0))); if (i > 0) way = min(way, road(at, spot[i - 1].xy, spot[i].xy)); }
-      if (way < 0.017 || near < 0.056) continue;
-      float edge, unused; int whose = country(at, edge); if (edge < 0.006) continue;
-      ground = boards(inl, unused); small = 0.5 + 0.16 * b1;
-      int land = int(spot[whose].w + 0.5);
-      stand((p - at) / small, land, ground, a1, mix(first[land], last[land], d1), 0.9, b1 * 6.283);
-    }
-    small = 1.0; ground = 0.0;
     // ships
     for (int i = 0; i < 3; i++) {
       if (ship[i].z > 50.0) continue;
@@ -234,23 +253,28 @@ const SURVEY = `#version 300 es
       if (abs(along) < 1.0 && abs(s.y) < beam) lay(0.008 - 0.003 * step(abs(s.y), beam * 0.62), mix(vec3(0.5, 0.26, 0.1), vec3(0.86, 0.62, 0.34), step(abs(s.y), beam * 0.62)), 0.4);
       for (int m = 0; m < 2; m++) { float mx = m == 0 ? 0.008 : -0.009, half_ = m == 0 ? 0.0165 : 0.0135, billow = 0.0045 * (1.0 - s.y * s.y / (half_ * half_)); if (abs(s.y) < half_ && s.x > mx - 0.0014 && s.x < mx + billow) lay(0.028 - 0.004 * float(m), i == 1 ? vec3(0.86, 0.2, 0.12) : vec3(0.99, 0.96, 0.88), 0.2); }
     }
-    relief = vec4(H, S, S > 0.95 ? 1.0 : 0.0, G);
-    paint = vec4(sqrt(clamp(C, 0.0, 1.0)), 1.0);
+    put();
   }`;
 
+
+/** The heights alone, which the light reads between the pixels */
+const HEIGHTS = "#version 300 es\nprecision highp float; precision highp usampler2D; uniform usampler2D laid; out float high; void main() { high = unpackHalf2x16(texelFetch(laid, ivec2(gl_FragCoord.xy), 0).r).x; }";
+
 const LIGHT = `#version 300 es
-  precision highp float;
-  uniform sampler2D relief, paint;
+  precision highp float; precision highp usampler2D;
+  uniform usampler2D laid; uniform sampler2D heights;
   uniform vec2 res; uniform float unit, time; uniform vec3 lamp;
   out vec4 colour;
   float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cell(i), cell(i + vec2(1.0, 0.0)), f.x), mix(cell(i + vec2(0.0, 1.0)), cell(i + vec2(1.0)), f.x), f.y); }
-  float high(vec2 p) { return textureLod(relief, p * unit / res, 0.0).r; }
+  float high(vec2 p) { return textureLod(heights, p * unit / res, 0.0).r; }
   float swell(vec2 p) { p += 0.012 * vec2(sin(p.y * 21.0 + time * 0.31), cos(p.x * 17.0 - time * 0.27)); return noise(p * 11.0 + vec2(time * 0.13, time * 0.08)) + 0.42 * noise(p * 23.0 - vec2(time * 0.17, -time * 0.12)) + 0.1 * noise(p * 52.0 + time * 0.2); }
   void main() {
     vec2 p = gl_FragCoord.xy / unit;
-    vec4 r = texelFetch(relief, ivec2(gl_FragCoord.xy), 0);
-    vec3 base = texelFetch(paint, ivec2(gl_FragCoord.xy), 0).rgb; base *= base; base *= base;
+    uvec2 lies = texelFetch(laid, ivec2(gl_FragCoord.xy), 0).rg;
+    vec4 paint = vec4(lies.y & 255u, (lies.y >> 8) & 255u, (lies.y >> 16) & 255u, lies.y >> 24) / 255.0, r = vec4(unpackHalf2x16(lies.x), 0.0, 0.0);
+    r = vec4(r.x, paint.a, paint.a > 0.95 ? 1.0 : 0.0, r.y); // height, shine, 1 at sea, light of its own
+    vec3 base = paint.rgb; base *= base; base *= base;
     float e = 1.0 / unit;
     vec3 n = normalize(vec3(high(p - vec2(e, 0.0)) - high(p + vec2(e, 0.0)), high(p - vec2(0.0, e)) - high(p + vec2(0.0, e)), 2.0 * e * 1.9));
     if (r.b > 0.5) { float s = swell(p), d = 0.004; n = normalize(vec3(-(swell(p + vec2(d, 0.0)) - s), -(swell(p + vec2(0.0, d)) - s), d * 62.0)); }
@@ -276,56 +300,84 @@ const LIGHT = `#version 300 es
     colour = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)) + (jitter - 0.5) / 255.0, 1.0);
   }`;
 
+/** The land laid out for one size of the screen */
+interface Land { key: string; w: number; h: number; unit: number; laid: WebGLTexture; heights: WebGLTexture }
+export interface MapArea { left: number; top: number; width: number; height: number }
+
+/** The ground is laid in this many strips and the things in rows of about as many cells as .cells, so that no one draw holds a slow card up */
+const LAYING = { strips: 12, cells: 1500 };
+
 export class CampaignRelief {
+  /** Told once the map has first been drawn, or as soon as it proves more than the card will do */
+  onReady: ((ok: boolean) => void) | null = null;
   private readonly _gl: WebGL2RenderingContext;
-  private readonly _survey: WebGLProgram;
-  private readonly _light: WebGLProgram;
+  private readonly _builds: Record<"ground" | "things" | "heights" | "light", Build>;
+  private _programs: Record<"ground" | "things" | "heights" | "light", WebGLProgram> | null = null;
   private readonly _frame: WebGLFramebuffer;
-  private readonly _maps: WebGLTexture[] = [];
-  private _key = "";
+  /** What is lit, and what is being laid to take its place */
+  private _land: Land | null = null;
+  private _next: { land: Land; depth: WebGLRenderbuffer; jobs: Array<() => void> } | null = null;
   /** Taken down a step when the frames come slowly (a small graphics card) */
   private _fine = 1.34;
   private _slow = 0;
   private _last = 0;
-  private _unit = 1;
   private _open = false;
+  private _failed = false;
+  private _seen = false;
   private _x = 0.4;
   private _y = 0.4;
   private _lean: [number, number] = [0.4, 0.4];
-  private _area: { left: number; top: number; width: number; height: number } = { left: 0, top: 0, width: 1, height: 1 };
+  /** The part of the page the nodes stand in, and the page's size */
+  private _area: MapArea = { left: 0, top: 0, width: 1, height: 1 };
+  private _box = { width: 0, height: 0 };
   private readonly _onMove = (e: PointerEvent): void => { this._x = e.clientX / window.innerWidth; this._y = e.clientY / window.innerHeight; };
 
   private constructor(private readonly _canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this._gl = gl;
-    this._survey = program(gl, SURVEY);
-    this._light = program(gl, LIGHT);
+    this._builds = { ground: build(gl, GROUND), things: build(gl, THINGS, PLANT), heights: build(gl, HEIGHTS), light: build(gl, LIGHT) };
     this._frame = gl.createFramebuffer()!;
     gl.bindVertexArray(gl.createVertexArray());
+    _canvas.addEventListener("webglcontextlost", () => this._fail());
   }
 
-  /** Null where the graphics card has no drawing to deep textures, or will not have the shaders: the page keeps its flat map */
+  /** Sets the map being made. Null where the graphics card has no drawing to deep textures: the page keeps its flat map */
   static on(canvas: HTMLCanvasElement): CampaignRelief | null {
-    try {
-      const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
-      if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return null;
-      return new CampaignRelief(canvas, gl);
-    } catch (e) { console.warn(e); return null; }
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
+    if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return null;
+    return new CampaignRelief(canvas, gl);
+  }
+
+  /** Makes it out of sight, a little a frame while `may` says so, for a page and a part for the nodes of these sizes */
+  prepare(area: MapArea, box: { width: number; height: number }, may: () => boolean): void {
+    this._area = area;
+    this._box = box;
+    const go = (): void => {
+      if (this._open || this._failed || this._seen) return;
+      if (may() && this._work(1)) this._draw();
+      requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
   }
 
   /** Opens it, its land laid out under the part of the page the nodes stand in */
-  show(area: { left: number; top: number; width: number; height: number }): void {
+  show(area: MapArea): void {
     this._area = area;
-    if (this._open) return;
+    if (this._open || this._failed) return;
     this._open = true;
     window.addEventListener("pointermove", this._onMove);
     this._last = 0;
     const draw = (now: number): void => {
-      if (!this._open) return;
+      if (!this._open || this._failed) return;
       const took = this._last ? now - this._last : 0;
       this._last = now;
-      this._slow = took > 30 ? this._slow + 1 : Math.max(0, this._slow - 0.5);
-      if (this._slow > 12 && this._fine > 0.5) { this._fine *= 0.72; this._slow = 0; }
-      this._draw();
+      const box = this._canvas.getBoundingClientRect();
+      if (box.width > 1 && box.height > 1) this._box = box;
+      const laying = !this._work(took > 30 ? 1 : 3);
+      if (!laying) {
+        this._slow = took > 30 ? this._slow + 1 : Math.max(0, this._slow - 0.5);
+        if (this._slow > 12 && this._fine > 0.5) { this._fine *= 0.72; this._slow = 0; }
+      }
+      if (this._land) this._draw();
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
@@ -333,61 +385,130 @@ export class CampaignRelief {
 
   hide(): void { this._open = false; window.removeEventListener("pointermove", this._onMove); }
 
-  /** The land as the screen now is */
-  private _lay(w: number, h: number, scale: number): void {
-    const gl = this._gl, a = this._area, unit = (this._unit = Math.min(a.height, a.width * 0.78) * scale), p = this._survey;
-    this._canvas.width = w;
-    this._canvas.height = h;
-    for (const t of this._maps) gl.deleteTexture(t);
-    this._maps.length = 0;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this._frame);
-    for (const [k, inside, format, type] of [[0, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], [1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]] as const) {
-      const t = gl.createTexture()!;
-      gl.activeTexture(gl.TEXTURE0 + k);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, inside, w, h, 0, format, type, null);
-      for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR);
-      for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0);
-      this._maps.push(t);
-    }
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.viewport(0, 0, w, h);
-    gl.useProgram(p);
+  private _fail(): void {
+    if (this._failed) return;
+    this._failed = true;
+    this.hide();
+    this.onReady?.(false);
+  }
+
+  /** Does up to `most` pieces of what is still to do before the land lies as the page now is; true when it does */
+  private _work(most: number): boolean {
+    try {
+      if (!this._programs) {
+        if (!Object.values(this._builds).every((b) => b.ready())) return false;
+        const { ground, things, heights, light } = this._builds;
+        this._programs = { ground: ground.take(), things: things.take(), heights: heights.take(), light: light.take() };
+      }
+      // drawn a little finer than the screen, which smooths the edges, but never more than a 1440-line picture's worth
+      const box = this._box, scale = Math.min((window.devicePixelRatio || 1) * this._fine, Math.sqrt(3.9e6 / (box.width * box.height)));
+      const w = Math.round(box.width * scale), h = Math.round(box.height * scale), a = this._area, key = [w, h, a.left, a.top, a.width, a.height].map(Math.round).join(" ");
+      if (this._land?.key === key) { this._drop(); return true; }
+      if (this._next?.land.key !== key) { this._drop(); this._begin(key, w, h, scale); }
+      const { land, jobs } = this._next!;
+      for (let k = 0; k < most && jobs.length; k++) jobs.shift()!();
+      if (jobs.length) return false;
+      const old = this._land, gl = this._gl;
+      gl.deleteRenderbuffer(this._next!.depth);
+      this._next = null;
+      this._land = land;
+      if (old) { gl.deleteTexture(old.laid); gl.deleteTexture(old.heights); }
+      return true;
+    } catch (e) { console.warn(e); this._fail(); return false; }
+  }
+
+  /** Lets go of a land half laid for a size the page no longer has */
+  private _drop(): void {
+    if (!this._next) return;
+    const { land, depth } = this._next, gl = this._gl;
+    gl.deleteTexture(land.laid);
+    gl.deleteTexture(land.heights);
+    gl.deleteRenderbuffer(depth);
+    this._next = null;
+  }
+
+  private _texture(w: number, h: number, inside: number, format: number, type: number, filter: number): WebGLTexture {
+    const gl = this._gl, t = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, inside, w, h, 0, format, type, null);
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, filter);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  /** The land for the page as it now is, cut into jobs */
+  private _begin(key: string, w: number, h: number, scale: number): void {
+    const gl = this._gl, a = this._area, unit = Math.min(a.height, a.width * 0.78) * scale, { ground, things, heights } = this._programs!, jobs: Array<() => void> = [];
+    const land: Land = { key, w, h, unit, laid: this._texture(w, h, gl.RG32UI, gl.RG_INTEGER, gl.UNSIGNED_INT, gl.NEAREST), heights: this._texture(w, h, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR) };
+    const depth = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    this._next = { land, depth, jobs };
     const place = (x: number, y: number): [number, number] => [((a.left + (x / 100) * a.width) * scale) / unit, (h - (a.top + (y / 100) * a.height) * scale) / unit];
-    const spots = Object.values(CAMPAIGN_SPOTS);
-    gl.uniform2f(gl.getUniformLocation(p, "res"), w, h);
-    gl.uniform1f(gl.getUniformLocation(p, "unit"), unit);
-    gl.uniform4fv(gl.getUniformLocation(p, "spot"), spots.flatMap((s) => [...place(...s.at), s.wide, s.land]));
-    gl.uniform3fv(gl.getUniformLocation(p, "stain"), spots.flatMap((s) => s.stain));
-    const upright = a.width < a.height * 0.9;
-    gl.uniform3f(gl.getUniformLocation(p, "rose"), ...place(...(upright ? [88, 97] : [94.5, 86]) as [number, number]), upright ? 0.075 : 0.088);
-    gl.uniform3fv(gl.getUniformLocation(p, "ship"), upright ? [0, 0, 99, 0, 0, 99, 0, 0, 99] : [...place(58, 12), 0.35, ...place(42.5, 7.5), 2.7, ...place(8, 91), -0.3]);
-    // in strips, so that no one draw holds a slow card up long enough for the driver to give the page up
-    gl.enable(gl.SCISSOR_TEST);
-    for (let k = 0, n = 12; k < n; k++) { gl.scissor(0, Math.floor((h * k) / n), w, Math.ceil(h / n) + 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); }
-    gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const spots = Object.values(CAMPAIGN_SPOTS), upright = a.width < a.height * 0.9;
+    const onto = (p: WebGLProgram, target: WebGLTexture, deep: boolean): ((name: string) => WebGLUniformLocation | null) => {
+      const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this._frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, deep ? depth : null);
+      if (deep) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(p);
+      gl.uniform2f(at("res"), w, h);
+      gl.uniform1f(at("unit"), unit);
+      gl.uniform4fv(at("spot"), spots.flatMap((s) => [...place(...s.at), s.wide, s.land]));
+      return at;
+    };
+    for (let k = 0, n = LAYING.strips; k < n; k++) jobs.push(() => {
+      const at = onto(ground, land.laid, true);
+      gl.uniform3fv(at("stain"), spots.flatMap((s) => s.stain));
+      gl.uniform3f(at("rose"), ...place(...(upright ? [88, 97] : [94.5, 86]) as [number, number]), upright ? 0.075 : 0.088);
+      gl.uniform3fv(at("ship"), upright ? [0, 0, 99, 0, 0, 99, 0, 0, 99] : [...place(58, 12), 0.35, ...place(42.5, 7.5), 2.7, ...place(8, 91), -0.3]);
+      if (k === 0) gl.clearBufferfv(gl.DEPTH, 0, [1]);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, Math.floor((h * k) / n), w, Math.ceil(h / n) + 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.flush();
+    });
+    for (const [tuft, cell] of [[0, CELL], [1, TUFT]]) {
+      const across = Math.ceil(w / unit / cell) + 2, all = across * (Math.ceil(h / unit / cell) + 2);
+      for (let first = 0; first < all; first += LAYING.cells) jobs.push(() => {
+        const at = onto(things, land.laid, true);
+        gl.uniform1i(at("across"), across);
+        gl.uniform1i(at("first"), first);
+        gl.uniform1i(at("tuft"), tuft);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(LAYING.cells, all - first));
+        gl.flush();
+      });
+    }
+    jobs.push(() => {
+      gl.activeTexture(gl.TEXTURE0);
+      const at = onto(heights, land.heights, false);
+      gl.bindTexture(gl.TEXTURE_2D, land.laid);
+      gl.uniform1i(at("laid"), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.flush();
+    });
   }
 
   private _draw(): void {
-    const gl = this._gl, box = this._canvas.getBoundingClientRect();
-    if (box.width < 2 || box.height < 2) return;
-    // drawn a little finer than the screen, which smooths the edges, but never more than a 1440-line picture's worth
-    const scale = Math.min((window.devicePixelRatio || 1) * this._fine, Math.sqrt(3.9e6 / (box.width * box.height)));
-    const w = Math.round(box.width * scale), h = Math.round(box.height * scale), key = `${w} ${h} ${this._area.width} ${this._area.height} ${this._area.top}`;
-    if (key !== this._key) { this._key = key; this._lay(w, h, scale); }
+    const gl = this._gl, land = this._land!, { w, h, unit } = land, p = this._programs!.light, high = h / unit, wide = w / unit;
+    if (this._canvas.width !== w || this._canvas.height !== h) { this._canvas.width = w; this._canvas.height = h; }
     for (const [k, to] of [[0, this._x], [1, this._y]] as const) this._lean[k] += (to - this._lean[k]) * 0.07;
-    const p = this._light, high = h / this._unit, wide = w / this._unit;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST);
     gl.viewport(0, 0, w, h);
     gl.useProgram(p);
-    this._maps.forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); });
-    gl.uniform1i(gl.getUniformLocation(p, "relief"), 0);
-    gl.uniform1i(gl.getUniformLocation(p, "paint"), 1);
+    [land.laid, land.heights].forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); });
+    gl.uniform1i(gl.getUniformLocation(p, "laid"), 0);
+    gl.uniform1i(gl.getUniformLocation(p, "heights"), 1);
     gl.uniform2f(gl.getUniformLocation(p, "res"), w, h);
-    gl.uniform1f(gl.getUniformLocation(p, "unit"), this._unit);
+    gl.uniform1f(gl.getUniformLocation(p, "unit"), unit);
     gl.uniform1f(gl.getUniformLocation(p, "time"), (performance.now() / 1000) % 3600);
     gl.uniform3f(gl.getUniformLocation(p, "lamp"), wide * (0.08 + 0.34 * this._lean[0]), high * (1.12 - 0.3 * this._lean[1]), 0.82);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!this._seen) { this._seen = true; this.onReady?.(true); }
   }
 }

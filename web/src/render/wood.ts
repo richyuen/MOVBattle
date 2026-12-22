@@ -65,14 +65,13 @@ export interface Timber {
 }
 
 class WoodPlugin extends SurfacePlugin {
-  constructor(material: Material, scene: Scene, private readonly _look: Timber) { super(material, "wood", "WOOD", { woodNoise: noiseBlock(scene) }, ["WOOD_CUT", "WOOD_STONE", "WOOD_GLOSS"]); }
+  constructor(material: Material, scene: Scene, private readonly _look: Timber) { super(material, "wood", "WOOD", { woodNoise: noiseBlock(scene) }, ["WOOD_CUT", "WOOD_STONE"]); }
   override getClassName(): string { return "WoodPlugin"; }
   override prepareDefines(defines: MaterialDefines, _scene?: Scene, mesh?: AbstractMesh): void {
     super.prepareDefines(defines);
     const d = defines as unknown as Record<string, boolean>;
     d.WOOD_CUT = !!mesh?.isVerticesDataPresent(WOOD_AT);
     d.WOOD_STONE = !!this._look.stone;
-    d.WOOD_GLOSS = (this._look.gloss ?? 0) > 0;
   }
   override getAttributes(attributes: string[], _scene: Scene, mesh: AbstractMesh): void { if (mesh.isVerticesDataPresent(WOOD_AT)) attributes.push(WOOD_AT); }
   override getUniforms() { return { ubo: [{ name: "woodLook", size: 4, type: "vec4" }], vertex: "", fragment: "uniform vec4 woodLook;" }; }
@@ -128,7 +127,7 @@ class WoodPlugin extends SurfacePlugin {
         finalSpecularScaled = min(finalSpecularScaled, vec3(mix(woodLook.z, 40.0, smoothstep(0.02, 0.5, woodTurn))));
         #endif`,
       CUSTOM_FRAGMENT_MAIN_END: `
-        #if defined(WOOD_GLOSS) && defined(PREPASS_NORMAL)
+        #ifdef PREPASS_NORMAL
         gl_FragData[PREPASS_NORMAL_INDEX].a = 1.0 - 0.95 * clamp(woodLook.y, 0.0, 1.0) * smoothstep(0.93, 0.985, geometricNormalW.y);
         #endif`,
     };

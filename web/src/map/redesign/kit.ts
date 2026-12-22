@@ -2,7 +2,7 @@
 // Map art styles (map redesign pilot, December 2026). A style redraws a map's scenery and keeps its layout: the map's own builder still runs and
 // returns every zone, obstacle, hazard and height the battle uses, its meshes are hidden, and the style's design draws new scenery over the same
 // layout. So a style can never change a battle. Turned wood is the default; `?mapart=<file in styles/>` picks another, `?mapart=none` the old look.
-import { Color3, MeshBuilder, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
+import { Color3, MeshBuilder, NullEngine, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
 import type { HeightField } from "../terrain";
 import { beginFloor, endFloor } from "../../render/floor";
@@ -61,16 +61,27 @@ export function sceneryStats() {
 // The placement guides stay: setPlacementGuidesVisible() switches them by name during placement.
 const GUIDES = /^(border$|zone_overlay_|campaign_zone_)/;
 
+let unseen = false;
+/**
+ * True while a map is built that no one will look at: one a design is about to cover, or any where nothing is drawn (the battle's worker). Its builder
+ * may then leave out work that only shows, as long as it still makes every mesh it would: each new one draws from the battle's random numbers.
+ */
+export const mapUnseen = (): boolean => unseen;
+
 /** Builds a map, and when the active style has a design for it, hides the build's meshes and draws the design over the same layout. */
 export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResult): MapBuildResult {
   const design = active?.maps[mapId];
-  if (!design) return build();
   const prior = new Set(scene.meshes);
-  const layout = build();
+  let layout: MapBuildResult;
+  unseen = !!design || scene.getEngine() instanceof NullEngine;
+  try { layout = build(); } finally { unseen = false; }
+  if (!design) return layout;
   const old = scene.meshes.filter((mesh) => !prior.has(mesh) && !GUIDES.test(mesh.name));
   for (const mesh of old) {
     mesh.setEnabled(false);
     mesh.isPickable = false;
+    // the scene asks hidden meshes too whether they are ready, and has their shaders built to find out: a dozen that nothing draws
+    mesh.isReady = () => true;
   }
   const field = layout.height;
   // Babylon names every new geometry with a random GUID (32 Math.random calls each), and the battle draws from Math.random too: while the design

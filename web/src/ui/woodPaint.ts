@@ -25,18 +25,28 @@ export const TIMBER_GLSL = `
 
 export const QUAD_GLSL = "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }";
 
-export function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
-  const p = gl.createProgram()!;
-  for (const [kind, text] of [[gl.VERTEX_SHADER, QUAD_GLSL], [gl.FRAGMENT_SHADER, fragment]] as const) {
+/** A program the graphics card is building beside the page's work. `ready` asks how it stands without waiting for it (a card that cannot say is taken
+ *  at its word); `take` waits for it, if it must, and throws where the card will not have it */
+export interface Build { ready(): boolean; take(): WebGLProgram }
+
+export function build(gl: WebGL2RenderingContext, fragment: string, vertex = QUAD_GLSL): Build {
+  const aside = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null, p = gl.createProgram()!;
+  const parts = ([[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const).map(([kind, text]) => {
     const s = gl.createShader(kind)!;
     gl.shaderSource(s, text);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`interface shader: ${gl.getShaderInfoLog(s)}`);
     gl.attachShader(p, s);
-  }
+    return s;
+  });
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`interface shader: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return {
+    ready: () => !aside || !!gl.getProgramParameter(p, aside.COMPLETION_STATUS_KHR),
+    take: () => {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`interface shader: ${parts.map((s) => gl.getShaderInfoLog(s)).join(" ")} ${gl.getProgramInfoLog(p)}`);
+      for (const s of parts) gl.deleteShader(s);
+      return p;
+    },
+  };
 }
 
 interface Board { name: string; wide: number; high: number; light: [number, number, number]; dark: [number, number, number]; rings: number; wild: number; depth: number; planks: number }
@@ -77,7 +87,7 @@ const BOARD_GLSL = `#version 300 es
 export function paintWoods(): Array<{ name: string; image: string }> {
   const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl2", { antialias: false, depth: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error("no WebGL2");
-  const p = program(gl, BOARD_GLSL), at = (n: string) => gl.getUniformLocation(p, n);
+  const p = build(gl, BOARD_GLSL).take(), at = (n: string) => gl.getUniformLocation(p, n);
   gl.useProgram(p);
   gl.bindVertexArray(gl.createVertexArray());
   return BOARDS.map((b, n) => {

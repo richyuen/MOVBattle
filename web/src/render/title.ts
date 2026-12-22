@@ -116,8 +116,6 @@ const TALL = 2.5, GAP = 0.085;
 /** Seconds: the first letter let go, each after the one before, how long it falls; when the shot is fired and when it strikes; how long the camera then takes home */
 const DROP = 0.2, NEXT = 0.09, FALL = 0.42, SHOT = 2.35, STRIKE = 2.72, CRANE = 2.5;
 const GRAVITY = 15;
-/** A letter is never scaled quite evenly: a squash as it lands would otherwise have its shader built again there and then, a fifth of a second's stall */
-const UNEVEN = 1.0001;
 
 export interface TitleCues {
   /** A puff of wool where a letter lands, or goes */
@@ -129,10 +127,15 @@ export interface TitleCues {
   uncast(meshes: Mesh[]): void;
 }
 
-/** Where it is staged: which way the lamp lies along the ground, and what stands on the field */
-export interface TitleStage { lamp: { x: number; z: number }; solids: Array<{ x: number; z: number; r: number }> }
+/** Where it is staged: which way the lamp lies along the ground, what stands on the field, and how high the grass (none: 0) */
+export interface TitleStage { lamp: { x: number; z: number }; solids: Array<{ x: number; z: number; r: number }>; grass: number }
 /** The camera's drift round the letters while they fall, radians from its bearing: from, to */
 const DRIFT = [0.13, -0.07];
+/**
+ * The title is framed alike in every window, for the page opens on a still of its first frame (ui/opening.webp, taken this many times as wide as high by
+ * loop/scripts/opening-still.mjs): a narrower window sees less at the sides, and the letters are cut smaller to go into it.
+ */
+export const STILL_ASPECT = 2.35;
 
 /** Where the painted panel behind the set (set.ts `backdrop`) ends, on the ground */
 function panelEnds(scene: Scene): Array<{ x: number; z: number }> {
@@ -157,6 +160,8 @@ export class Title {
   private readonly _high: number;
   /** The camera's bearing from the letters */
   private readonly _side: number;
+  private readonly _ground: number;
+  private readonly _grass: number;
   private readonly _root: TransformNode;
   private readonly _ball: Mesh;
   private readonly _mats: Array<{ dispose(): void }> = [];
@@ -179,7 +184,8 @@ export class Title {
     this._root = new TransformNode("title", scene);
     // built facing -z, then turned to face the camera
     this._root.rotation.y = -this._side - Math.PI / 2;
-    this._root.position.y = groundHeightAt(0, 0);
+    this._ground = groundHeightAt(0, 0);
+    this._grass = stage.grass;
     withOwnRandom(() => {
       const shop = new SetShop(scene, "title");
       const enamel = [shop.paint("red", rgb(0.95, 0.13, 0.08), { rough: 0.2, glow: 0.05, wood: 0.22 }), shop.paint("blue", rgb(0.1, 0.33, 0.95), { rough: 0.2, glow: 0.05, wood: 0.22 })];
@@ -196,6 +202,7 @@ export class Title {
           if (!cut) cuts.set(l, (cut = saw(shape, w)));
           const node = new TransformNode(`title${n}`, scene), meshes: Mesh[] = [];
           node.parent = this._root;
+          node.ignoreNonUniformScaling = true; // a squash as it lands would have another shader built there and then
           for (const [part, coat] of [[cut.face, paint], [cut.side, maple]] as const) {
             // about the letter's own middle, so it turns about that as it flies; both words of one board, so as thick as each other
             const p = part.p.map((q, k) => (k % 3 === 0 ? (q - w / 2) * tall : k % 3 === 1 ? (q - 0.5) * tall : q * low));
@@ -224,6 +231,8 @@ export class Title {
   private _mesh(scene: Scene, name: string, p: number[], n: number[], i: number[], mat: Material, seed: number, parent: TransformNode): Mesh {
     const mesh = new Mesh(name, scene), d = new VertexData();
     d.positions = p; d.normals = n; d.indices = i;
+    // (coloured white, as every part of a set is coloured, so it is drawn by the shader the set's wood already has)
+    d.colors = new Array((p.length / 3) * 4).fill(1);
     d.applyToMesh(mesh);
     if (cutsWood(scene)) { const at: number[] = []; woodAt(p, seed, 0.06, 0.05, 0.2, at); mesh.setVerticesData(WOOD_AT, at, false, 3); }
     mesh.material = mat;
@@ -238,7 +247,7 @@ export class Title {
   /** The bearing to film it from: the lamp over one shoulder, nothing in front, the painted panel's ends out of the frame, and not too far round from the table view */
   private _stage(stage: TitleStage, ends: Array<{ x: number; z: number }>): number {
     const lamp = Math.atan2(stage.lamp.z, stage.lamp.x), near = this._reach(), c = this._camera;
-    const half = Math.atan(Math.tan(c.fov / 2) * c.getEngine().getAspectRatio(c)) + 0.03;
+    const half = Math.atan(Math.tan(c.fov / 2) * Math.max(STILL_ASPECT, c.getEngine().getAspectRatio(c))) + 0.03;
     let best = this._home.alpha, most = -Infinity;
     for (let k = 0; k < 48; k++) {
       const a = (k / 48) * TAU, cos = Math.cos(a), sin = Math.sin(a), off = (q: number) => Math.abs(Math.atan2(Math.sin(q), Math.cos(q)));
@@ -261,10 +270,13 @@ export class Title {
     return best;
   }
 
-  /** How far off the lens must stand for the two words to fill the frame's height, or its width on an upright screen */
-  private _reach(): number {
-    const c = this._camera, half = Math.tan(c.fov / 2), aspect = c.getEngine().getAspectRatio(c);
-    return Math.max(this._wide / (0.82 * 2 * half * aspect), this._high / (0.6 * 2 * half)) + 1;
+  /** How far off the lens stands: the two words fill the frame's height */
+  private _reach(): number { return this._high / (0.6 * 2 * Math.tan(this._camera.fov / 2)) + 1; }
+
+  /** How much smaller the letters are for a window too narrow to take them */
+  private _fit(): number {
+    const c = this._camera, across = 2 * Math.tan(c.fov / 2) * c.getEngine().getAspectRatio(c) * (this._reach() - 1);
+    return Math.min(1, (0.82 * across) / this._wide);
   }
 
   /** The cover is off: begin */
@@ -283,17 +295,19 @@ export class Title {
 
   /** A place in the letters' own frame (across, up, away from the lens), in the world */
   private _world(x: number, y: number, z: number): [number, number, number] {
-    const a = this._root.rotation.y, cos = Math.cos(a), sin = Math.sin(a);
-    return [x * cos + z * sin, y, -x * sin + z * cos];
+    const a = this._root.rotation.y, k = this._root.scaling.x, cos = Math.cos(a) * k, sin = Math.sin(a) * k;
+    return [x * cos + z * sin, y * k, -x * sin + z * cos];
   }
 
   private _pose(t: number): void {
-    const s = t - STRIKE, near = this._reach();
+    const s = t - STRIKE, near = this._reach(), k = this._fit();
+    this._root.scaling.setAll(k);
+    this._root.position.y = this._ground + this._grass * (1 - k); // smaller letters stand up out of the grass as far as the big ones do
     if (s >= 0 && !this._struck) {
       this._struck = true;
       const at = this._world(0, 1.4, -0.6);
-      this._cues.blast(at[0], 0, at[2], 1.9);
-      this._cues.gust(at[0], at[2], 15);
+      this._cues.blast(at[0], 0, at[2], 1.9 * k);
+      this._cues.gust(at[0], at[2], 15 * k);
     }
     for (const l of this._letters) {
       const fall = t - l.at, n = l.node;
@@ -301,14 +315,14 @@ export class Title {
       if (s < 0) {
         // let go from above, it lands, hops once and rocks to rest
         let y = 0, rock = 0, squash = 0;
-        if (fall < FALL) { const u = Math.max(0, fall) / FALL; y = 13 * (1 - u * u); rock = (1 - u) * 0.35; }
+        if (fall < FALL) { const u = Math.max(0, fall) / FALL; y = (13 / k) * (1 - u * u); rock = (1 - u) * 0.35; }
         else {
           const q = fall - FALL;
           if (!l.landed) {
             l.landed = true;
             const at = this._world(l.x, l.y - l.tall / 2, -0.4);
-            this._cues.puff(at[0], at[1], at[2], at[1] > 0.1 ? 0.7 : 1.3);
-            if (at[1] < 0.1) this._cues.gust(at[0], at[2], 3);
+            this._cues.puff(at[0], at[1], at[2], (at[1] > 0.1 ? 0.7 : 1.3) * k);
+            if (at[1] < 0.1) this._cues.gust(at[0], at[2], 3 * k);
           }
           y = q < 0.22 ? 0.3 * 4 * (q / 0.22) * (1 - q / 0.22) : 0;
           rock = Math.sin(q * 17) * 0.045 * Math.exp(-q * 5);
@@ -316,15 +330,14 @@ export class Title {
         }
         n.position.set(l.x, l.y - (squash * l.tall) / 2 + y, 0);
         n.rotation.set(rock * 0.3, 0, rock);
-        n.scaling.set(1 + squash * 0.6, 1 - squash, UNEVEN);
+        n.scaling.set(1 + squash * 0.6, 1 - squash, 1);
       } else {
         const u = Math.max(0, s - l.ends);
         n.position.set(l.x + l.v[0] * s, Math.max(l.tall * 0.3, l.y + l.v[1] * s - 0.5 * GRAVITY * s * s), l.v[2] * s);
         n.rotation.set(l.spin[0] * s, l.spin[1] * s, l.spin[2] * s);
         small = Math.max(0, 1 - u / 0.2);
-        if (u > 0.04 && !l.gone) { l.gone = true; const at = this._world(n.position.x, n.position.y, n.position.z); this._cues.puff(at[0], at[1], at[2], 2.4); }
+        if (u > 0.04 && !l.gone) { l.gone = true; const at = this._world(n.position.x, n.position.y, n.position.z); this._cues.puff(at[0], at[1], at[2], 2.4 * k); }
         n.scaling.setAll(Math.max(0.001, small));
-        n.scaling.z *= UNEVEN;
         shown = small > 0;
       }
       for (const m of l.meshes) if (m.isEnabled() !== shown) m.setEnabled(shown);
@@ -333,12 +346,12 @@ export class Title {
     const flight = (t - SHOT) / (STRIKE - SHOT), ball = this._ball, flying = this._t < 0 || (flight > 0 && flight < 1);
     if (ball.isEnabled() !== flying) ball.setEnabled(flying);
     const f = Math.min(1, Math.max(0, flight));
-    ball.position.set(6 * (1 - f), 3.6 * (1 - f) + 1.5 + Math.sin(f * Math.PI) * 1.4, -near * 1.05 * (1 - f) - 0.6);
+    ball.position.set((6 / k) * (1 - f), (3.6 / k) * (1 - f) + 1.5 + Math.sin(f * Math.PI) * 1.4, ((-near * 1.05) / k) * (1 - f) - 0.6);
     const c = this._camera, u = ease(s / CRANE), mix = (a: number, b: number): number => a + (b - a) * u, drift = Math.min(1, t / STRIKE);
     c.lowerBetaLimit = 0.05; c.upperBetaLimit = 1.8; c.lowerRadiusLimit = 1; c.upperRadiusLimit = 400;
     c.inertialAlphaOffset = c.inertialBetaOffset = c.inertialRadiusOffset = c.inertialPanningX = c.inertialPanningY = 0;
     // it shakes as the shot goes off
-    const jolt = s > 0 ? 0.35 * Math.exp(-s * 5) : 0, ground = this._root.position.y, rise = this._high * 0.52;
+    const jolt = s > 0 ? 0.35 * Math.exp(-s * 5) : 0, ground = this._ground, rise = this._high * 0.52;
     c.alpha = mix(this._side + DRIFT[0] + (DRIFT[1] - DRIFT[0]) * drift, this._home.alpha);
     // the eye a little over the grass, looking up at them
     c.beta = mix(Math.acos(Math.max(-0.2, (1.0 - rise) / near)), this._home.beta);

@@ -20,9 +20,10 @@ import { Spells } from "./render/spells";
 import { BattleView, Scout, type Body } from "./ui/battleView";
 import { Sightlines } from "./ui/sightlines";
 import { Title } from "./render/title";
+import { CASCADES } from "./render/shadowLookup";
 import { lampSide } from "./render/surfaces";
 import { BattleMarks } from "./render/battleMarks";
-import { Grass } from "./render/grass";
+import { GRASS, Grass } from "./render/grass";
 import { BlockDebris } from "./render/blockDebris";
 import { HighlightRecorder, Director, type Moment } from "./render/highlights";
 
@@ -268,7 +269,7 @@ scene.onBeforeRenderObservable.add(() => {
 // each land on the grass as themselves. One map stretched over the whole tree ring gave a man a few texels: his shadow was a blot at his feet.
 const SHADOW_REACH = 70;
 const shadowGen = engine instanceof NullEngine ? new ShadowGenerator(512, dir) as unknown as CascadedShadowGenerator : new CascadedShadowGenerator(2048, dir);
-shadowGen.numCascades = 4;
+shadowGen.numCascades = CASCADES;
 shadowGen.lambda = 0.8;
 shadowGen.stabilizeCascades = true;
 shadowGen.cascadeBlendPercentage = 0.05;
@@ -292,7 +293,7 @@ const woodSkin = new URLSearchParams(location.search).get("ui") !== "plain";
 bodyEl.classList.toggle("skin-wood", woodSkin);
 document.documentElement?.classList?.toggle("wood", woodSkin);
 if (woodSkin && mirrorRole !== "worker" && !headless) {
-  void loadTypeface().then(() => document.documentElement.classList.add("face-ready"));
+  void loadTypeface();
 }
 // Touch has no Space or Tab: a Stop tab stands at the top of the screen during the fight
 document.getElementById("btnStopBattle")?.addEventListener("click", () => stopBattle());
@@ -979,12 +980,35 @@ let titleWoolUntil = -Infinity;
 /** How long the cover waits for a card still building shaders */
 const TITLE_COVER_MOST_MS = 15000;
 
+/**
+ * Calls `then` once the card draws the whole picture at its ease, or after `most` milliseconds whatever it does. The first frame with everything in it can
+ * take a second or two after the shaders are built, so it is asked when it is done with one (WebGL 2); then a few more must come quickly, or as many as
+ * eight at a slow card's own pace. It stops asking once nobody is `waiting`.
+ */
+function oncePictureStands(waiting: () => boolean, most: number, then: () => void): void {
+  const began = performance.now(), gl = (engine as unknown as { _gl?: WebGL2RenderingContext })._gl, fences = engine.webGLVersion >= 2 && !!gl?.fenceSync;
+  let whole: WebGLSync | null = null, from = -1, done = -1, easy = 0;
+  const look = (): void => {
+    if (!waiting()) return;
+    if (!scene.isReady() || !engine.areAllEffectsReady()) { whole = null; from = done = -1; easy = 0; }
+    else if (from < 0) from = engine.frameId;
+    else if (done >= 0) easy = engine.getDeltaTime() < 60 ? easy + 1 : 0;
+    else if (engine.frameId > from) {
+      if (!fences) done = engine.frameId;
+      else if (!whole) whole = gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      else if (gl!.getSyncParameter(whole, gl!.SYNC_STATUS) === gl!.SIGNALED) { gl!.deleteSync(whole); whole = null; done = engine.frameId; }
+    }
+    if ((done >= 0 && (easy >= 3 || engine.frameId > done + 8)) || performance.now() - began > most) then();
+    else setTimeout(look, 16);
+  };
+  look();
+}
+
 async function openTitleIntro(): Promise<void> {
   await (window as any).artReady;
   if (!titleIntro) return;
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (cotton) cotton.warming = true;
-  spells?.warm();
   if (!headless && polishOn("title") && !calm && titleIntroEl?.isConnected && !bodyEl.classList.contains("capture-mode") && stateMachine.currentState === GameState.Placement && placedUnits.length === 0) {
     titleIntro.scene = new Title(scene, camCtrl.camera, {
       puff: (x, y, z, size) => {
@@ -1003,24 +1027,21 @@ async function openTitleIntro(): Promise<void> {
       gust: (x, z, r) => grass?.gust(x, z, r, worldTimeSeconds),
       cast: (meshes) => { for (const m of meshes) shadowGen.addShadowCaster(m, false); },
       uncast: (meshes) => { for (const m of meshes) shadowGen.removeShadowCaster(m, false); },
-    }, { lamp: lampSide(scene), solids: activeMapInstance.obstacles.map((o) => ({ x: o.center.x, z: o.center.z, r: o.type === "box" ? Math.max(o.halfX, o.halfZ) : o.radius })) });
+    }, { lamp: lampSide(scene), solids: activeMapInstance.obstacles.map((o) => ({ x: o.center.x, z: o.center.z, r: o.type === "box" ? Math.max(o.halfX, o.halfZ) : o.radius })), grass: grass?.shown ? GRASS.tall : 0 });
     bodyEl.classList.add("title-showing");
     setPlacementGuidesVisible(scene, false);
   }
-  // Up only once the card draws at its ease: the first frame with everything in it can take a second or two after the shaders are built
-  const began = performance.now();
-  let easy = 0;
-  const look = (): void => {
-    if (!titleIntro) return;
-    if (headless || !titleIntroEl?.isConnected) { dismissTitleIntro(); return; }
-    easy = scene.isReady() && engine.areAllEffectsReady() && engine.getDeltaTime() < 60 ? easy + 1 : 0;
-    if (easy < 4 && performance.now() - began < TITLE_COVER_MOST_MS) { titleIntro.timer = setTimeout(look, 60); return; }
-    if (cotton) cotton.warming = false;
-    titleIntroEl.classList.add("title-lift");
-    if (titleIntro.scene) titleIntro.scene.start();
-    else titleIntro.timer = setTimeout(dismissTitleIntro, 700);
+  // A script may have taken the cover off the page meanwhile
+  const covered = (): boolean => {
+    if (titleIntro && (headless || !titleIntroEl?.isConnected)) dismissTitleIntro();
+    return titleIntro !== null;
   };
-  look();
+  oncePictureStands(covered, TITLE_COVER_MOST_MS, () => {
+    if (cotton) cotton.warming = false;
+    titleIntroEl!.classList.add("lift");
+    if (titleIntro!.scene) titleIntro!.scene.start();
+    else titleIntro!.timer = setTimeout(dismissTitleIntro, 700);
+  });
 }
 
 /** The title's next frame; when it has run, the page is the player's */
@@ -1040,6 +1061,8 @@ function dismissTitleIntro(): void {
   if (cotton) cotton.warming = false;
   titleIntroEl?.remove();
   bodyEl.classList.remove("title-showing");
+  spells?.warm();
+  setTimeout(readyCampaignMap, 600);
 }
 
 if (titleIntro) {
@@ -1372,6 +1395,18 @@ function updateCampaignStatusDisplay(): void {
 /** A sandbox map's picture (loop/scripts/map-thumbs.mjs), relative to the page */
 const mapPhoto = (mapId: string): string => `maps/thumbs/${mapId.replace(".", "_")}.jpg`;
 
+/** (held on to, so that the browser holds on to them) */
+let photosAhead: HTMLImageElement[] = [];
+/** Fetches the photographs of the battlefields that a stage leads on to, for the cover they will be laid out under (changeSet) */
+function fetchPhotosAhead(session: CampaignSessionState): void {
+  if (headless || navigator.webdriver) return;
+  photosAhead = [getCurrentCampaignScenario(advanceCampaignSession(session))?.mapId ?? sandboxMapId, sandboxMapId].map((id) => {
+    const photo = new Image();
+    photo.src = mapPhoto(id);
+    return photo;
+  });
+}
+
 /** The stage's battlefield, framed at the head of the campaign's card */
 function showCampaignPhoto(mapId: string | undefined): void {
   const photo = document.getElementById("campaignCardPhoto") as HTMLImageElement | null;
@@ -1432,10 +1467,12 @@ function populateCampaignScenarioList(campaignId: CampaignId | null): void {
     btn.addEventListener("click", () => {
       const nextSession = createCampaignSession(campaign.id, campaignSession?.unlimited ?? false, scenario.id);
       if (!nextSession) return;
-      campaignSession = nextSession;
-      selectedCampaignScenarioId = scenario.id;
-      toggleCampaignOverlay(false);
-      loadCampaignScenario("Campaign ready.");
+      changeSet(scenario.mapId, scenario.displayName, () => {
+        campaignSession = nextSession;
+        selectedCampaignScenarioId = scenario.id;
+        toggleCampaignOverlay(false);
+        loadCampaignScenario("Campaign ready.");
+      });
     });
     campaignScenarioListEl.appendChild(btn);
   });
@@ -1510,7 +1547,7 @@ function populateMapPicker(): void {
     label.className = "map-picker-label";
     label.textContent = choice.title;
     btn.append(thumb, label);
-    btn.addEventListener("click", () => pickSandboxMap(choice.id));
+    btn.addEventListener("click", () => changeSet(choice.id, choice.title, () => pickSandboxMap(choice.id)));
     mapPickerGridEl.appendChild(btn);
   }
 }
@@ -1539,19 +1576,92 @@ function pickSandboxMap(mapId: BattleMapId): void {
   showStatus(`Map: ${activeMapInstance.displayName}.`);
 }
 
-/** The carved relief under the campaign's nodes (ui/campaignMap.ts), made the first time it is asked for; without it the flat land shows */
+// ─── Another battlefield laid out ───
+/** What stands over the page while a set is laid out for the player, or null */
+let setCover: HTMLElement | null = null;
+/** How long that waits for the place's photograph (without it, it shows the opening's still), and for a card still building shaders, milliseconds */
+const SET_COVER = { photo: 250, most: 8000 };
+
+/**
+ * Lays out another battlefield for a player who has asked for one. The work holds the page for about a second, and the card for about as long again, so
+ * the place's photograph comes up first, out of focus, with its name and a bar running; `lay` does the work behind it, and the live picture comes into
+ * focus once the card draws it at its ease. Where the set stays as it is, and on a page that a script drives, `lay` is simply called.
+ */
+function changeSet(mapId: BattleMapId, name: string, lay: () => void): void {
+  if (setCover) return;
+  if (headless || navigator.webdriver || activeMapInstance.id === mapId) { lay(); return; }
+  const cover = (setCover = document.createElement("div")), photo = new Image(), say = document.createElement("b"), bar = document.createElement("i");
+  cover.className = "soft-focus set-cover";
+  cover.setAttribute("role", "progressbar");
+  cover.setAttribute("aria-label", `Loading ${name}`);
+  say.textContent = name;
+  bar.className = "wait-bar";
+  photo.alt = "";
+  photo.src = mapPhoto(mapId);
+  const work = (): void => {
+    try { lay(); } catch (e) { setCover = null; cover.remove(); throw e; }
+    oncePictureStands(() => setCover === cover, SET_COVER.most, () => {
+      setCover = null;
+      cover.classList.add("lift");
+      setTimeout(() => cover.remove(), 700);
+    });
+  };
+  // (two frames on it is on the screen, and its bar runs by itself while the page works; a photograph that comes later than this is left out, so that
+  // the picture never changes partway)
+  let up = false;
+  const show = (withPhoto: boolean): void => {
+    if (up) return;
+    up = true;
+    cover.append(...(withPhoto ? [photo] : []), say, bar);
+    bodyEl.append(cover);
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(work, 0)));
+  };
+  photo.decode().then(() => show(true), () => show(false));
+  setTimeout(() => show(false), SET_COVER.photo);
+}
+// nothing the player presses meanwhile is meant for the battlefield that is going or the one still to come (the browser's own keys keep working)
+window.addEventListener("keydown", (e) => {
+  if (!setCover) return;
+  e.stopImmediatePropagation();
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && !/^F\d+$/.test(e.key)) e.preventDefault();
+}, { capture: true });
+
+const leaveCampaignBySet = (): void => changeSet(sandboxMapId, SANDBOX_MAP_CHOICES.find((c) => c.id === sandboxMapId)?.title ?? "", leaveCampaignMode);
+
+/** The carved relief under the campaign's nodes (ui/campaignMap.ts). It is made while the page stands idle after the title, so that the screen opens
+ *  onto it; asked for sooner, the screen opens at once on a bare sea, a bar running until the land is there. Where the card cannot do it, the flat
+ *  land shows */
 let relief: CampaignRelief | null | undefined;
+function campaignRelief(): CampaignRelief | null {
+  if (relief !== undefined) return relief;
+  const canvas = document.getElementById("campaignRelief") as HTMLCanvasElement | null, map = canvas?.parentElement;
+  relief = canvas && map && woodSkin ? CampaignRelief.on(canvas) : null;
+  if (!relief) return null;
+  map!.classList.add("carved", "carving");
+  canvas!.hidden = false;
+  relief.onReady = (ok) => { map!.classList.remove("carving"); map!.classList.toggle("carved", ok); canvas!.hidden = !ok; };
+  window.addEventListener("resize", () => { if (campaignOverlayEl.classList.contains("visible")) relief?.show(campaignListEl.getBoundingClientRect()); });
+  return relief;
+}
+
 function carveCampaignMap(visible: boolean): void {
-  const canvas = document.getElementById("campaignRelief") as HTMLCanvasElement | null, area = document.getElementById("campaignList");
-  if (!canvas || !area || !woodSkin || (headless && !visible && !relief)) return;
-  if (!visible) { relief?.hide(); return; }
-  if (relief === undefined) {
-    relief = CampaignRelief.on(canvas);
-    canvas.hidden = !relief;
-    canvas.parentElement!.classList.toggle("carved", !!relief);
-    window.addEventListener("resize", () => { if (campaignOverlayEl.classList.contains("visible")) relief?.show(area.getBoundingClientRect()); });
-  }
-  relief?.show(area.getBoundingClientRect());
+  if (visible) campaignRelief()?.show(campaignListEl.getBoundingClientRect());
+  else relief?.hide();
+}
+
+/** Makes the campaign's map ahead of its being asked for, once the page is the player's and nothing is being fought. A page a script drives is left alone */
+function readyCampaignMap(): void {
+  if (headless || mirrorRole === "worker" || navigator.webdriver || relief !== undefined) return;
+  if (stateMachine.currentState !== GameState.Placement || document.hidden) { setTimeout(readyCampaignMap, 1500); return; }
+  const map = campaignRelief();
+  if (!map) return;
+  // measured as the screen will stand, without its being seen
+  const { style } = campaignOverlayEl;
+  style.visibility = "hidden";
+  style.display = "block";
+  const area = campaignListEl.getBoundingClientRect(), box = campaignOverlayEl.getBoundingClientRect();
+  style.visibility = style.display = "";
+  map.prepare(area, box, () => stateMachine.currentState === GameState.Placement && !document.hidden);
 }
 
 function toggleCampaignOverlay(visible: boolean): void {
@@ -1821,7 +1931,8 @@ btnUnlimitedEl?.addEventListener("click", () => {
 btnResultPrimaryEl?.addEventListener("click", () => {
   if (campaignSession && pendingCampaignResultAction === "advance") {
     clearPendingCampaignResolution();
-    advanceCampaignAfterVictory();
+    const next = getCurrentCampaignScenario(advanceCampaignSession(campaignSession));
+    if (next) changeSet(next.mapId, next.displayName, advanceCampaignAfterVictory);
     return;
   }
   playAgain();
@@ -1832,13 +1943,13 @@ btnResultSecondaryEl?.addEventListener("click", () => {
       playAgain();
       return;
     }
-    leaveCampaignMode();
+    leaveCampaignBySet();
     return;
   }
   resetBattle();
 });
 btnResultHighlightsEl?.addEventListener("click", () => watchHighlights());
-btnLeaveCampaignEl?.addEventListener("click", () => leaveCampaignMode());
+btnLeaveCampaignEl?.addEventListener("click", leaveCampaignBySet);
 btnCloseCampaignEl?.addEventListener("click", () => toggleCampaignOverlay(false));
 btnResetProgressEl?.addEventListener("click", () => {
   if (clearedScenarioCount() === 0 && !loadCampaignProgress().last) return;
@@ -2889,6 +3000,7 @@ function loadCampaignScenario(statusMessage?: string): void {
   updateSelectedUnitDisplay();
   resultOverlayEl.classList.remove("visible");
   showStatus(statusMessage ?? `${activeCampaign.displayName}: ${activeScenario.displayName}`);
+  fetchPhotosAhead(campaignSession);
 }
 
 function reloadCurrentCampaignScenario(statusMessage?: string): void {
@@ -5560,7 +5672,7 @@ else engine.runRenderLoop(() => {
   hideHeldSelf();
   scene.render();
   showHeldSelf();
-  if (document.hidden || (titleIntro && !titleIntroEl?.classList.contains("title-lift"))) pace?.rest();
+  if (document.hidden || setCover || (titleIntro && !titleIntroEl?.classList.contains("lift"))) pace?.rest();
   else pace?.frame(engine.getDeltaTime(), frameWork);
   frameWork = performance.now() - frameBegan;
 });

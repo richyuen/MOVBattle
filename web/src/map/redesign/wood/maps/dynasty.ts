@@ -84,8 +84,10 @@ function islandOutline(): Pt[] {
 function inside(poly: Pt[], x: number, z: number): boolean {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i], [xj, zj] = poly[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    const zi = poly[i][1], zj = poly[j][1];
+    if ((zi > z) === (zj > z)) continue;
+    const xi = poly[i][0], xj = poly[j][0];
+    if (x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
   }
   return c;
 }

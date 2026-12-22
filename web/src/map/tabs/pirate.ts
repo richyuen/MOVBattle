@@ -387,6 +387,11 @@ function galleons(scene: Scene, obstacles: Obstacle[]): void {
 // 596: a unit over the forecastle (u 3..8) is drawn on its roof (+1.4 m), over the stern castle's tiers (from u -13.5 to
 // -5.5 / -7.5 / -9.3) on the top tier it stands over (+2.2 / +4 / +5.4 m), so a stage army on the deck never stands inside them.
 // 602: read in each ship's own frame (shipLocal) and scaled by SHIP_S; planks PLANK_RUN long.
+/** The gangplanks in a ship's frame: where along the keel each starts, and its heading's sine and cosine (asked for at every point of the ground) */
+const PLANKS = ([[-9, -0.18], [0, 0.04], [9, 0.16]] as const).map(([at, fan]) => {
+  const yaw = Math.atan2(Math.sin(fan), Math.cos(fan));
+  return { at, sin: Math.sin(yaw), cos: Math.cos(yaw) };
+});
 function deckHeight(x: number, z: number): number {
   const top = HULL - SINK;
   let h = 0;
@@ -398,11 +403,10 @@ function deckHeight(x: number, z: number): number {
       if (u >= -14.4 && u <= -5.5) return SHIP_S * (top + STERN_RISE * Math.min(1, (-5.5 - u) / 8) ** 1.4);
       return SHIP_S * top;
     }
-    for (const [pu, fan] of [[-9, -0.18], [0, 0.04], [9, 0.16]] as const) {
-      const yaw = Math.atan2(Math.sin(fan), Math.cos(fan));
-      const du = u - pu, dv = v - BEAM / 2;
-      const d = du * Math.sin(yaw) + dv * Math.cos(yaw);
-      const a = du * Math.cos(yaw) - dv * Math.sin(yaw);
+    for (const plank of PLANKS) {
+      const du = u - plank.at, dv = v - BEAM / 2;
+      const d = du * plank.sin + dv * plank.cos;
+      const a = du * plank.cos - dv * plank.sin;
       if (Math.abs(a) <= 1.6 && d >= -0.1 && d <= PLANK_RUN) h = Math.max(h, SHIP_S * (top + 0.55) * (1 - Math.max(0, d) / PLANK_RUN));
     }
   }

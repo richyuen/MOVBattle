@@ -5,7 +5,7 @@
 import { DynamicTexture, Texture, type Color3, type Scene } from "@babylonjs/core";
 import { hash } from "./hash";
 
-const W = 1024, H = 512;
+const W = 1024, H = 512, PAST = 16;
 /** How much of the wall's own colour lies over what stands before it, and the window's bearing from the lamp's (degrees; studio.ts WINDOW) */
 const AIR = 0.36, WINDOW_TURN = 158;
 const POTS = ["#c8372a", "#2f62b8", "#e0a52e", "#4d8a3c", "#e9dfc8", "#7a4aa0", "#d9702a", "#2f8f93", "#b98a56", "#f2ead6"];
@@ -25,14 +25,24 @@ export function workshopWall(name: string, scene: Scene, look: WallLook): Textur
   };
   for (let y = 0; y < H; y++) { ctx.fillStyle = css(...wall(90 - (180 * (y + 0.5)) / H)); ctx.fillRect(0, y, W, 1); }
 
+  // Each layer is painted sharp, a little past the picture's two ends so the blur meets itself there, and put out of focus as it is laid on: with every
+  // pot and peg blurred by itself, a wall was over a thousand blurs
   const layer = document.createElement("canvas");
-  layer.width = W;
+  layer.width = W + PAST * 2;
   layer.height = H;
   const c = layer.getContext("2d")!;
+  const lay = (blur: number, alpha: number): void => {
+    ctx.globalAlpha = alpha;
+    ctx.filter = `blur(${blur}px)`;
+    ctx.drawImage(layer, -PAST, 0);
+    ctx.filter = "none";
+    ctx.globalAlpha = 1;
+    c.clearRect(0, 0, W + PAST * 2, H);
+  };
   /** Draws round a bearing, in degrees to the right and up; whatever hangs over the picture's edge comes in at the other */
   const round = (bearing: number, draw: () => void): void => {
     const x = (((-bearing / 360) % 1) + 1) % 1;
-    for (const k of [-1, 0, 1]) { c.save(); c.translate((x + k) * W, 0); draw(); c.restore(); }
+    for (const k of [-1, 0, 1]) { c.save(); c.translate((x + k) * W + PAST, 0); draw(); c.restore(); }
   };
   const bar = (x: number, y: number, w: number, h: number, fill: string): void => { c.fillStyle = fill; c.fillRect(long(x), up(y + h), long(w), tall(h)); };
   const disc = (x: number, y: number, r: number, fill: string | CanvasGradient): void => { c.fillStyle = fill; c.beginPath(); c.ellipse(long(x), up(y), long(r), tall(r), 0, 0, Math.PI * 2); c.fill(); };
@@ -78,7 +88,6 @@ export function workshopWall(name: string, scene: Scene, look: WallLook): Textur
   });
   const windowAt = look.lampBearing + WINDOW_TURN;
   const clear = (bearing: number, wide: number): boolean => Math.abs(((((bearing - windowAt) % 360) + 540) % 360) - 180) > 33 + wide / 2;
-  c.filter = "blur(2.6px)";
   const pieces: Array<[number, number, (bearing: number) => void]> = [
     [112, 36, (q) => stand(q, 36, [3, 14, 25, 36], 11)], [78, 26, (q) => tools(q, 26, 24, 5)], [148, 30, (q) => tools(q, 30, 21, 9)], [44, 34, (q) => stand(q, 34, [3, 14, 25, 36], 47)], [14, 20, (q) => plan(q, 20)],
     [184, 30, (q) => stand(q, 30, [3, 14, 25], 83)], [340, 36, (q) => tools(q, 36, 15, 16)], [304, 28, (q) => stand(q, 28, [3, 14, 25], 129)], [276, 18, (q) => plan(q, 14)], [242, 36, (q) => stand(q, 36, [3, 13, 23, 33], 163)], [212, 18, (q) => plan(q, 17)],
@@ -91,13 +100,10 @@ export function workshopWall(name: string, scene: Scene, look: WallLook): Textur
     bar(-32, 5.5, 64, 47.5, frame); bar(-34, 4.4, 68, 1.8, frame);
     for (const i of [0, 1]) for (const j of [0, 1, 2]) bar(-30 + i * 31, 8 + j * 14.7, 29, 13, css((w.r / m) * (lit + 0.04 * j), (w.g / m) * (lit + 0.04 * j), (w.b / m) * (lit + 0.04 * j)));
   });
-  c.filter = "none";
-  ctx.globalAlpha = 1 - AIR;
-  ctx.drawImage(layer, 0, 0);
+  lay(2.6, 1 - AIR);
 
   // lamps on their cords, each a dark shade over a warm bulb, and the glints of glass and tin: discs, as a lens draws points of light it is not focused on
-  c.clearRect(0, 0, W, H);
-  c.filter = "blur(2.2px)";
+  const over = bright > 0.3 ? 0.8 : 0.95;
   const l = look.lamp, warm = (a: number): string => css(l.r, l.g * 0.93, l.b * 0.8, a);
   for (const [bearing, y] of [[84, 43], [126, 50], [44, 54], [172, 47], [222, 52], [292, 44], [350, 50]]) if (clear(bearing, 4)) round(bearing, () => {
     bar(-0.12, y + 3, 0.24, 90 - y, iron);
@@ -108,21 +114,18 @@ export function workshopWall(name: string, scene: Scene, look: WallLook): Textur
     disc(0, y - 0.4, 3, css(1, 0.95, 0.8));
   });
   // a string of bulbs looped along the wall over the backdrop
-  c.filter = "blur(1.1px)";
+  lay(2.2, over);
   for (let k = 0; k <= 34; k++) {
     const bearing = 20 + k * 4.2, sag = Math.abs(((k / 34) * 4) % 1 - 0.5) * 2, y = 33 + 7 * sag * sag;
     if (!clear(bearing, 2)) continue;
     round(bearing, () => { const glow = c.createRadialGradient(0, up(y), 0, 0, up(y), tall(3.4)); glow.addColorStop(0, warm(0.55)); glow.addColorStop(1, warm(0)); c.fillStyle = glow; c.fillRect(long(-4), up(y + 4), long(8), tall(8)); disc(0, y, 0.95, css(1, 0.94, 0.76)); });
   }
-  c.filter = "blur(0.7px)";
+  lay(1.1, over);
   for (let k = 0; k < 70; k++) {
     const bearing = hash(k, 21) * 360; if (!clear(bearing, 2)) continue;
     round(bearing, () => disc(0, 4 + hash(k, 22) * 42, 0.6 + hash(k, 23) * 1.1, css(1, 0.96, 0.86, 0.1 + hash(k, 24) * 0.26)));
   }
-  c.filter = "none";
-  ctx.globalAlpha = bright > 0.3 ? 0.8 : 0.95;
-  ctx.drawImage(layer, 0, 0);
-  ctx.globalAlpha = 1;
+  lay(0.7, over);
   tex.update(false);
   tex.wrapU = Texture.WRAP_ADDRESSMODE;
   tex.wrapV = Texture.CLAMP_ADDRESSMODE;
