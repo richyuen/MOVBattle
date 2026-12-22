@@ -102,10 +102,10 @@ export class BattleMarks {
 
   /** The grid laid on the drawn ground as it stands; again whenever the ground under it changed (another map or stage) */
   private _lay(): void {
-    const M = BATTLE_MARKS, nx = Math.round(M.width / M.cell), nz = Math.round(M.depth / M.cell);
+    const M = BATTLE_MARKS, cell = floorNow()?.grid || M.cell, nx = Math.round(M.width / cell), nz = Math.round(M.depth / cell);
     const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-      const x = -M.width / 2 + i * M.cell, z = -M.depth / 2 + j * M.cell;
+      const x = -M.width / 2 + i * cell, z = -M.depth / 2 + j * cell;
       positions.push(x, groundHeightAt(x, z) + M.lift, z);
       uvs.push(i / nx, j / nz);
     }
@@ -123,7 +123,7 @@ export class BattleMarks {
 
   /** A fingerprint of the drawn ground under the sheet, so a new map or stage lays it again */
   private _groundKey(): string {
-    let s = "";
+    let s = `${floorNow()?.grid ?? 0}:`;
     for (const [x, z] of [[0, 0], [-30, 10], [30, -10], [-55, -35], [55, 35], [12, 40], [-12, -40]]) s += groundHeightAt(x, z).toFixed(3) + ",";
     return s;
   }

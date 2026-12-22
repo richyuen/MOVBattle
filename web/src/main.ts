@@ -34,7 +34,7 @@ import { BATTLE_CONFIG } from "./core/battleConfig";
 import type { BattleResult } from "./core/battleResult";
 
 import { artUnitIds, loadArtStyle } from "./units/redesign/kit";
-import { layoutOverlay, sceneryStats } from "./map/redesign/kit";
+import { layoutOverlay, mapArtName, sceneryStats } from "./map/redesign/kit";
 let layoutOverlayOff: (() => void) | null = null;
 import { ALL_UNITS, getUnit } from "./data/unitDefinitions";
 import { getAttackProfile } from "./data/combatProfiles";
@@ -1644,7 +1644,7 @@ let relief: CampaignRelief | null | undefined;
 function campaignRelief(): CampaignRelief | null {
   if (relief !== undefined) return relief;
   const canvas = document.getElementById("campaignRelief") as HTMLCanvasElement | null, map = canvas?.parentElement;
-  relief = canvas && map && woodSkin ? CampaignRelief.on(canvas) : null;
+  relief = canvas && map && woodSkin ? CampaignRelief.on(canvas, mapArtName() === "relief") : null;
   if (!relief) return null;
   map!.classList.add("carved", "carving");
   canvas!.hidden = false;
@@ -2285,6 +2285,7 @@ function startBattleWorker(): void {
   const query = new URLSearchParams(location.search);
   query.set("mirror", "worker");
   query.set("headless", "1");
+  if (!query.has("ground") && mapArtName()) query.set("ground", mapArtName()!); // (but for how high its ground stands, which the fallen lie on)
   query.set("mapart", "none"); // no one sees its map, and a style never changes the layout
   try { battleWorker = new Worker(new URL("./mirror/battleWorker.ts", import.meta.url), { type: "module" }); } catch (err) { mirrorStats.errors.push(String(err)); return; }
   battleWorker.onmessage = onWorkerMessage;

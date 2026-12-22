@@ -86,11 +86,22 @@ const LIE = `#version 300 es
   }
 
   const float PLY = 0.0088, STEP = 0.031;
+  const bool ROLL = false; // each country a piece of its own with rolling ground (CampaignRelief.on), in place of boards in steps
+  const float GAP = 0.0016, SAND = 0.0045;
   float aa;
   float boards(float e, out float rim) {
     float h = 0.0; rim = 0.0;
     for (int k = 0; k < 5; k++) { float s = e - STEP * float(k) * (1.0 + 0.16 * float(k)); h += PLY * smoothstep(-aa, aa, s); rim = max(rim, 1.0 - smoothstep(0.0, aa * 2.6, abs(s - aa))); }
     return h;
+  }
+  // (rolling:) how far within its own piece a place lies, from the sea or from the joint with the next country, whichever is nearer (the land reaches a
+  // little further out than it does in steps, which closes the pools where three countries meet)...
+  float within(float e, float line) { return min(e + 0.0095, line - GAP); }
+  // ...and how high its ground stands there: the piece's edge rounded over, and a country's own hills behind it
+  float rolled(vec2 p, int k, float in_) {
+    float over = 1.0 - clamp(in_ / 0.0065, 0.0, 1.0), thick = 0.0105 + 0.0045 * cell(vec2(float(k), 5.7));
+    float hills = 0.1 + 1.05 * smoothstep(0.02, 0.98, noise(p * 10.0 + float(k) * 3.1)) + 0.14 * noise(p * 21.0 + 11.0);
+    return SAND + (thick - SAND) * sqrt(max(1.0 - over * over, 0.0)) + 0.034 * hills * smoothstep(0.004, 0.08, in_);
   }
   vec2 turned(vec2 q, float a) { float c = cos(a), s = sin(a); return vec2(q.x * c + q.y * s, q.y * c - q.x * s); }`;
 
@@ -121,7 +132,7 @@ const PLANT = `${LIE}
     if (way < (tuft ? 0.017 : 0.026) || near < (tuft ? 0.056 : 0.062)) return;
     int whose = country(at, edge); if (edge < (tuft ? 0.006 : 0.008)) return;
     land = int(spot[whose].w + 0.5);
-    where = vec4(at, boards(inl, unused), tuft ? 0.5 + 0.16 * b1 : 1.0);
+    where = vec4(at, ROLL ? rolled(at, whose, within(inl, edge)) : boards(inl, unused), tuft ? 0.5 + 0.16 * b1 : 1.0);
     what = vec4(a1, d1, c1 / 0.74, b1 * 6.283);
     if (tuft) {
       float from[${SPOTS}] = float[${SPOTS}](0.0, 0.32, 0.68, 0.32, 0.74, 0.0, 0.46, 0.0, 0.46, 0.0, 0.42, 0.0), to[${SPOTS}] = float[${SPOTS}](1.0, 1.0, 1.0, 0.98, 1.0, 0.78, 0.78, 1.0, 1.0, 0.48, 1.0, 0.7);
@@ -233,7 +244,37 @@ const GROUND = `${LIE}
       C = mix(C, vec3(0.97, 0.79, 0.42) * light, brass); H += 0.0016 * brass; S = mix(S, 0.8, brass);
     }
 
-    if (e > -aa) {
+    if (ROLL) {
+      // one board of pale sand under them all, seen at the coast and down the joints
+      float beach = e + 0.0135 + 0.014 * noise(p * 15.0 + 5.0), on = smoothstep(-aa, aa, beach);
+      if (on > 0.0) {
+        vec3 t = timber((turned(p, 0.5) * vec2(1.5, 1.7) + 5.0) / 60.0, vec2(60.0), 26.0, 6.5, 3.0);
+        vec3 c = vec3(0.95, 0.83, 0.56) * (1.0 - 0.26 * t.y + 0.14 * t.z);
+        c = mix(c, vec3(0.24, 0.12, 0.05), 0.62 * (1.0 - smoothstep(0.0, aa * 2.6, abs(beach - aa))));
+        C = mix(C, c, on); S = mix(S, 0.34, on); H = max(H, SAND * on);
+      }
+      // and each country a piece of its own on it: the green ones turfed, within a rounded rim of brown wood, the rest stained timber
+      float in_ = within(e, line), piece = smoothstep(-aa, aa, in_);
+      if (piece > 0.0) {
+        float w = spot[k].w, base = rolled(p, k, in_);
+        bool lawn = w == ${LAND.meadow}.0 || w == ${LAND.farm}.0 || w == ${LAND.dynasty}.0;
+        vec2 g = turned(p - spot[k].xy, float(k) * 2.4 + 0.4);
+        vec3 t = timber((g * vec2(1.5, 1.7) + 9.0) / 60.0, vec2(60.0), 26.0, 6.5, float(k) + 9.0), c = stain[k] * (1.0 - 0.42 * t.y + 0.2 * t.z) * (0.93 + 0.14 * t.x);
+        if (lawn) {
+          float turf = smoothstep(0.0052, 0.0064, in_), blade = noise(p * vec2(760.0, 420.0)), tuft = noise(p * 130.0);
+          vec3 green = mix(stain[k], vec3(0.3, 0.66, 0.1), 0.58) * (0.72 + 0.4 * blade + 0.16 * tuft + 0.12 * noise(p * 21.0));
+          vec3 rail = vec3(0.6, 0.36, 0.18) * (1.0 - 0.4 * t.y + 0.2 * t.z);
+          c = mix(rail, green, turf);
+          base += (0.0011 * blade + 0.0007 * tuft) * turf - 0.0009 * smoothstep(0.004, 0.0056, in_) * (1.0 - smoothstep(0.0064, 0.009, in_));
+        }
+        c *= 0.9 + 4.0 * (base - 0.01);
+        if (w == ${LAND.evil}.0) { float crack = abs(noise(p * 21.0) - 0.5) + 0.35 * abs(noise(p * 47.0) - 0.5), hot = (1.0 - smoothstep(0.0, 0.045, crack)) * smoothstep(0.02, 0.05, in_); c = mix(c, vec3(1.0, 0.36, 0.08), hot); G = hot; base -= 0.0022 * hot; }
+        if (w == ${LAND.blocks}.0) { vec2 b = abs(fract((p - spot[k].xy) / 0.0262) - 0.5); c *= 1.0 - 0.13 * (1.0 - smoothstep(0.0, 0.05, 0.5 - max(b.x, b.y))); }
+        c = mix(c, vec3(0.24, 0.12, 0.05), 0.75 * (1.0 - smoothstep(aa, aa * 3.0, in_)));
+        C = mix(C, c, piece); S = mix(S, lawn ? 0.12 : 0.34, piece); H = max(H, mix(SAND, base, piece));
+      }
+    }
+    else if (e > -aa) {
       float base = boards(e, rim);
       // each country's veneer runs its own way
       vec2 g = turned(p - spot[k].xy, float(k) * 2.4 + 0.4);
@@ -332,19 +373,21 @@ export class CampaignRelief {
   private _box = { width: 0, height: 0 };
   private readonly _onMove = (e: PointerEvent): void => { this._x = e.clientX / window.innerWidth; this._y = e.clientY / window.innerHeight; };
 
-  private constructor(private readonly _canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(private readonly _canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, rolling: boolean) {
     this._gl = gl;
-    this._builds = { ground: build(gl, GROUND), things: build(gl, THINGS, PLANT), heights: build(gl, HEIGHTS), light: build(gl, LIGHT) };
+    const as = (text: string): string => (rolling ? text.replace("ROLL = false", "ROLL = true") : text);
+    this._builds = { ground: build(gl, as(GROUND)), things: build(gl, THINGS, as(PLANT)), heights: build(gl, HEIGHTS), light: build(gl, LIGHT) };
     this._frame = gl.createFramebuffer()!;
     gl.bindVertexArray(gl.createVertexArray());
     _canvas.addEventListener("webglcontextlost", () => this._fail());
   }
 
-  /** Sets the map being made. Null where the graphics card has no drawing to deep textures: the page keeps its flat map */
-  static on(canvas: HTMLCanvasElement): CampaignRelief | null {
+  /** Sets the map being made, its countries boards in steps or, `rolling`, each a piece of its own with hills (the relief maps' look, map/redesign/relief).
+   *  Null where the graphics card has no drawing to deep textures: the page keeps its flat map */
+  static on(canvas: HTMLCanvasElement, rolling = false): CampaignRelief | null {
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
     if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return null;
-    return new CampaignRelief(canvas, gl);
+    return new CampaignRelief(canvas, gl, rolling);
   }
 
   /** Makes it out of sight, a little a frame while `may` says so, for a page and a part for the nodes of these sizes */

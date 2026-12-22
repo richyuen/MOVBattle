@@ -6,9 +6,13 @@
 // With no height field (every map before the maps phase) nothing runs, so those maps draw exactly as before.
 // Limits, on purpose: no high-ground advantage, no slope slowdown, no falls off ledges; units stand upright on slopes; a cliff a unit could walk
 // into must be a wall or obstacle in the MapBuildResult, or he is drawn sliding up its face.
-import { Camera, Light, Mesh, Node, ParticleSystem, Scene, TransformNode, Vector3, VertexData, type AbstractMesh, type Material } from "@babylonjs/core";
+import { Camera, Light, Mesh, Node, ParticleSystem, Quaternion, Scene, TransformNode, Vector3, VertexData, type AbstractMesh, type Material } from "@babylonjs/core";
 
-export type HeightField = (x: number, z: number) => number;
+export interface HeightField {
+  (x: number, z: number): number;
+  /** It rolls all over, with no ledge or wall in it, so what lies on it may be drawn lying with the slope (across a ledge, a disc would stand on edge) */
+  rolls?: boolean;
+}
 
 let active: HeightField | null = null;
 const staticNodes = new WeakSet<Node>();
@@ -26,6 +30,21 @@ const drawLifts = new Map<TransformNode, number>();
 export function setDrawLift(node: TransformNode, dy: number): void {
   if (dy === 0 || node.isDisposed()) drawLifts.delete(node);
   else drawLifts.set(node, dy);
+}
+
+/** What the battle lays flat round a man, by its root's name (combat/visualEffects.ts): on ground that rolls, drawn lying with the slope, or its uphill half was in it */
+const LIES = new Set(["solarMaelstrom", "windRing", "kneelAura", "iceBurst", "reaperBurst"]);
+const UP = Vector3.Up();
+
+/** The turn that lays a level circle on the slope at (x, z); null where the ground is level */
+function slopeTurn(field: HeightField, x: number, z: number): Quaternion | null {
+  const gx = (field(x + 1.5, z) - field(x - 1.5, z)) / 3, gz = (field(x, z + 1.5) - field(x, z - 1.5)) / 3;
+  return Math.abs(gx) + Math.abs(gz) < 1e-3 ? null : Quaternion.FromUnitVectorsToRef(UP, new Vector3(-gx, 1, -gz).normalize(), new Quaternion());
+}
+
+/** Whether the ground rolls (`HeightField.rolls`), and what lies on it is to lie with the slope */
+export function groundRolls(): boolean {
+  return active?.rolls === true;
 }
 
 /** Called by the map loader: the new map's height field, or null for a flat map. */
@@ -56,7 +75,7 @@ export function installTerrainLift(scene: Scene): void {
   markStatic(scene.rootNodes);
   // (what each held is kept and given back as it was: y + dy - dy is not y to the last bit, and a root a bit off rounds a joint's matrix
   // another way, which a weapon with weight carries into the battle)
-  const lifted: Array<{ node: TransformNode; y: number }> = [];
+  const lifted: Array<{ node: TransformNode; y: number; turned?: { own: Quaternion | null; angles: Vector3 } }> = [];
   const liftedEmitters: Array<{ emitter: Vector3; y: number }> = [];
   // After every other before-render observer (the game registers its own earlier): the simulation has finished its step by now
   scene.onBeforeRenderObservable.add(() => {
@@ -67,9 +86,15 @@ export function installTerrainLift(scene: Scene): void {
       if (!node.isEnabled()) continue;
       const p = node.position;
       const dy = (active ? active(p.x, p.z) : 0) + (drawLifts.get(node) ?? 0);
-      if (dy === 0) continue;
-      lifted.push({ node, y: p.y });
+      const lean = active?.rolls && LIES.has(node.name) ? slopeTurn(active, p.x, p.z) : null;
+      if (dy === 0 && !lean) continue;
+      const held: (typeof lifted)[number] = { node, y: p.y };
+      lifted.push(held);
       p.y += dy;
+      if (!lean) continue;
+      const own = node.rotationQuaternion, angles = node.rotation.clone();
+      held.turned = { own, angles };
+      node.rotationQuaternion = lean.multiply(own ?? Quaternion.FromEulerVector(angles));
     }
     if (!active) return;
     for (const ps of scene.particleSystems) {
@@ -83,9 +108,10 @@ export function installTerrainLift(scene: Scene): void {
   const lazy = new URLSearchParams(globalThis.location?.search ?? "").get("restore") !== "eager";
   scene.onAfterRenderObservable.add(() => {
     if (lifted.length === 0 && liftedEmitters.length === 0) return;
-    for (const { node, y } of lifted) {
+    for (const { node, y, turned } of lifted) {
       if (node.isDisposed()) continue;
       node.position.y = y;
+      if (turned) { node.rotationQuaternion = turned.own; node.rotation.copyFrom(turned.angles); }
       // The frame's world matrices hold the lift: recompute them now, so a hand or a blade read by the simulation before the next frame is flat
       if (lazy) continue;
       node.computeWorldMatrix(true);
@@ -159,6 +185,42 @@ export function terrainMesh(
   if (opts.material) mesh.material = opts.material;
   mesh.receiveShadows = true;
   return mesh;
+}
+
+/**
+ * Lays a flat mesh of the map's (a guide, a painted line) over ground that is not: what of it looks up, cut into pieces no longer than `most` m, each corner
+ * lifted by the ground under it, and by `clear` m, so that no fold of the ground comes through.
+ */
+export function drape(mesh: Mesh, height: HeightField, most = 1.5, clear = 0.05): void {
+  const p = Array.from(mesh.getVerticesData("position") ?? []), out: number[] = [], halves = new Map<string, number>(), m = mesh.computeWorldMatrix(true);
+  const half = (a: number, b: number): number => {
+    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    let q = halves.get(key);
+    if (q === undefined) { halves.set(key, (q = p.length / 3)); for (let k = 0; k < 3; k++) p.push((p[a * 3 + k] + p[b * 3 + k]) / 2); }
+    return q;
+  };
+  const long = (a: number, b: number): number => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]);
+  // by its longest side each time, so that two neighbours cut the side they share at the same place
+  const lay = (a: number, b: number, c: number): void => {
+    const u = long(a, b), v = long(b, c), w = long(c, a);
+    if (Math.max(u, v, w) <= most) { out.push(a, b, c); return; }
+    if (u >= v && u >= w) { const q = half(a, b); lay(a, q, c); lay(q, b, c); }
+    else if (v >= w) { const q = half(b, c); lay(b, q, a); lay(q, c, a); }
+    else { const q = half(c, a); lay(c, q, b); lay(q, a, b); }
+  };
+  const index = mesh.getIndices() ?? [];
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t], b = index[t + 1], c = index[t + 2];
+    if ((p[b * 3] - p[a * 3]) * (p[c * 3 + 2] - p[a * 3 + 2]) - (p[b * 3 + 2] - p[a * 3 + 2]) * (p[c * 3] - p[a * 3]) > 1e-4) lay(a, b, c);
+  }
+  const at = new Vector3();
+  for (let q = 0; q < p.length; q += 3) { Vector3.TransformCoordinatesFromFloatsToRef(p[q], p[q + 1], p[q + 2], m, at); p[q + 1] += height(at.x, at.z) + clear; }
+  for (const kind of mesh.getVerticesDataKinds()) mesh.removeVerticesData(kind);
+  // a mesh Babylon shaded flat is drawn corner by corner, whatever its list of triangles says
+  mesh.isUnIndexed = false;
+  const data = new VertexData();
+  data.positions = p; data.indices = out; data.normals = p.map((_, k) => (k % 3 === 1 ? 1 : 0));
+  data.applyToMesh(mesh);
 }
 
 /** A plain ramp field: 0 before `from` along x, rising linearly to `top` at `to`, flat beyond; an aid for hill and ledge maps. */

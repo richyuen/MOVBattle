@@ -1,6 +1,7 @@
 // Does the worker play the game's battle (?mirror=1, mirror/battleWorker.ts)? Every regression scenario run in a page as it is, and again inside
 // the mirror's worker, and every unit's end state compared. (A scenario check seeds its own random from its name, so each is one battle.)
 //   node mirror-same.mjs [name filter]      SNAP=1 builds the working tree; SHARD=2/4 runs the second quarter of them (URL=<one build> for all the shards)
+//   PARAMS=mapart=relief adds to each page's query (most scenarios are fought on the default map, Tribal Hills)
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 import { gameServer } from "./server.mjs";
@@ -10,7 +11,8 @@ const only = process.argv[2];
 const [shard, shards] = (process.env.SHARD ?? "1/1").split("/").map(Number);
 const { url: gameUrl, close: closeServer } = await gameServer();
 const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: (process.env.GL ?? "--use-angle=d3d11 --enable-gpu").split(" ") });
-const open = async (query) => {
+const open = async (asked) => {
+  const query = process.env.PARAMS ? `${asked}&${process.env.PARAMS}` : asked;
   const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
   page.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
   await page.goto(`${gameUrl}?${query}`, { waitUntil: "load", timeout: 600000 });

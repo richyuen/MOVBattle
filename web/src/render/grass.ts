@@ -41,6 +41,9 @@ export const FLOWERS = { per: 26, wide: 0.075, tall: 0.25, far: 72 };
 /** A blast's wind through the grass: how fast its front runs (m/s), how many of the blast's radius it reaches, how far over it bowls a blade, seconds it lasts */
 export const GUST = { speed: 15, reach: 7, push: 1.7, last: 1.4 };
 
+/** The steepest a lawn is shaded, metres up to a metre along */
+const FALLS = 0.75;
+
 /** The shares of the patch each of its three drawings holds; a patch is drawn by the least that still has every blade wanted at its distance */
 const SHARES = [1, 0.42, 0.12];
 const reachOf = (share: number): number => (share >= 1 ? 0 : GRASS.near * Math.pow(1 / share, 1 / GRASS.thin));
@@ -48,6 +51,8 @@ const reachOf = (share: number): number => (share >= 1 ? 0 : GRASS.near * Math.p
 class GrassPlugin extends MaterialPluginBase {
   map: BaseTexture | null = null;
   heights: BaseTexture | null = null;
+  /** How the ground under the lawn falls away, where it rolls (floor.ts `grid`) */
+  falls: BaseTexture | null = null;
   marks: BaseTexture | null = null;
   now = 0;
   marked = 0;
@@ -61,11 +66,11 @@ class GrassPlugin extends MaterialPluginBase {
   }
   override getClassName(): string { return "GrassPlugin"; }
   override prepareDefines(defines: MaterialDefines): void { const d = defines as unknown as Record<string, boolean>; d.TURF = true; d.TURF_BLOOM = this._bloom; }
-  override getSamplers(samplers: string[]): void { samplers.push("turfMap", "turfHeights", "turfMarks"); }
+  override getSamplers(samplers: string[]): void { samplers.push("turfMap", "turfHeights", "turfMarks", "turfFalls"); }
   /** On a set with no lawn it draws nothing, and is no reason to wait for the scene */
-  override isReadyForSubMesh(): boolean { return !this.map || (this.map.isReady() && !!this.heights?.isReady() && !!this.marks?.isReady()); }
+  override isReadyForSubMesh(): boolean { return !this.map || (this.map.isReady() && !!this.heights?.isReady() && !!this.marks?.isReady() && this.falls?.isReady() !== false); }
   override getUniforms() {
-    const names = ["turfField", "turfEye", "turfLook", "turfShare", "turfLamp", "turfGust0", "turfGust1", "turfGust2"];
+    const names = ["turfField", "turfEye", "turfLook", "turfShare", "turfLamp", "turfGust0", "turfGust1", "turfGust2", "turfRoll"];
     const lines = names.map((n) => `uniform vec4 ${n};`).join("\n");
     return { ubo: names.map((name) => ({ name, size: 4, type: "vec4" })), vertex: lines, fragment: "uniform vec4 turfLamp;" };
   }
@@ -81,6 +86,8 @@ class GrassPlugin extends MaterialPluginBase {
       const g = this.gusts[k], age = g ? this.now - g.at : 0;
       u.updateFloat4(`turfGust${k}`, g?.x ?? 0, g?.z ?? 0, g && age >= 0 && age < GUST.last ? g.r : 0, Math.max(0, age));
     }
+    u.updateFloat4("turfRoll", this.falls ? 1 : 0, 0, 0, 0);
+    u.setTexture("turfFalls", this.falls ?? this.marks);
     u.setTexture("turfMap", this.map);
     u.setTexture("turfHeights", this.heights);
     u.setTexture("turfMarks", this.marks);
@@ -88,7 +95,7 @@ class GrassPlugin extends MaterialPluginBase {
   override getCustomCode(shader: string): Record<string, string> | null {
     if (shader === "vertex") return {
       CUSTOM_VERTEX_DEFINITIONS: `
-        uniform sampler2D turfMap; uniform highp sampler2D turfHeights; uniform sampler2D turfMarks;
+        uniform sampler2D turfMap; uniform highp sampler2D turfHeights; uniform sampler2D turfMarks; uniform sampler2D turfFalls;
         varying vec4 vTurf;
         // the patch's place (a page that asks whether the grass is ready before any patch is drawn has the shader made without instances)
         #ifdef INSTANCES
@@ -161,7 +168,9 @@ class GrassPlugin extends MaterialPluginBase {
         #ifdef TURF_BLOOM
         normalUpdated = bloomFace;
         #else
-        normalUpdated = normalize(vec3(turfWay.x * 0.42 + turfLean.x * 0.3, 1.0 + turfFar, turfWay.y * 0.42 + turfLean.y * 0.3));
+        // a hillside's blades take the lamp as the hillside does
+        vec2 turfFall = turfRoll.x > 0.5 ? (textureLod(turfFalls, turfUv, 0.0).rg - 0.5) * ${(2 * FALLS).toFixed(1)} : vec2(0.0);
+        normalUpdated = normalize(vec3(turfWay.x * 0.42 + turfLean.x * 0.3 + turfFall.x * (1.0 + turfFar), 1.0 + turfFar, turfWay.y * 0.42 + turfLean.y * 0.3 + turfFall.y * (1.0 + turfFar)));
         #endif`,
     };
     return {
@@ -285,7 +294,8 @@ export class Grass {
     const [first] = this._plugins;
     first.map?.dispose();
     first.heights?.dispose();
-    for (const plugin of this._plugins) { plugin.map = plugin.heights = null; plugin.gusts.length = 0; }
+    first.falls?.dispose();
+    for (const plugin of this._plugins) { plugin.map = plugin.heights = plugin.falls = null; plugin.gusts.length = 0; }
     if (!floor) return;
     const { nx, nz, kind, rgb, turf, y } = floor, data = new Uint8Array(nx * nz * 4);
     // the lawn runs out toward its edges: a blade there is shorter by what is not lawn round it, so paths, lines and flagstones keep their edge
@@ -322,14 +332,27 @@ export class Grass {
     withOwnRandom(() => {
       const map = RawTexture.CreateRGBATexture(data, nx, nz, this._scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
       const heights = RawTexture.CreateRTexture(y, nx, nz, this._scene, false, false, Texture.NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_FLOAT);
-      for (const t of [map, heights]) t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
-      for (const plugin of this._plugins) { plugin.map = map; plugin.heights = heights; plugin.flowers = floor.flowers; }
+      const falls = floor.grid ? this._slopes(floor) : null;
+      for (const t of [map, heights, falls]) if (t) t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
+      for (const plugin of this._plugins) { plugin.map = map; plugin.heights = heights; plugin.falls = falls; plugin.flowers = floor.flowers; }
       this._meshes.forEach((mesh, k) => {
         this._buffers[k] = new Float32Array(this._patches.length * 16);
         mesh.thinInstanceSetBuffer("matrix", this._buffers[k], 16, false);
         mesh.thinInstanceCount = 0;
       });
     }, seededRandom(0x6a56));
+  }
+
+  /** How the ground falls away over the plan, a metre to a cell: toward x in red and toward z in green, level at a half */
+  private _slopes(floor: Floor): RawTexture {
+    const nx = FLOOR.halfX * 2, nz = FLOOR.halfZ * 2, data = new Uint8Array(nx * nz * 4), h = floor.height;
+    const say = (fall: number): number => Math.round((Math.max(-1, Math.min(1, (fall * floor.shade) / FALLS)) * 0.5 + 0.5) * 254);
+    for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o += 4) {
+      const x = i + 0.5 - FLOOR.halfX, z = j + 0.5 - FLOOR.halfZ;
+      data[o] = say((h(x - 0.8, z) - h(x + 0.8, z)) / 1.6);
+      data[o + 1] = say((h(x, z - 0.8) - h(x, z + 0.8)) / 1.6);
+    }
+    return RawTexture.CreateRGBATexture(data, nx, nz, this._scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
   }
 
   /** A blast goes off at (x, z), `r` m wide: its wind runs out through the grass */

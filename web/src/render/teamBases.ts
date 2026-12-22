@@ -2,6 +2,7 @@
 // so each living man stands on a painted ring of his side's colour, as a miniature stands on its base. Drawn only, from the render loop: one
 // flat mesh a team, a thin instance a man, laid on the drawn ground under him. It fades out as the camera comes in, where the men's own
 // enamel reads and a disc would only clutter the grass. Nothing of the units is touched (a changed material would un-join a drawn batch).
+// On ground that rolls (map/terrain.ts `rolls`) a disc lies with the slope: level, its upper half was in the ground.
 
 import type { Scene } from "@babylonjs/core/scene";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -12,7 +13,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { TEAM_COLORS } from "../data/factionColors";
-import { groundHeightAt, markStatic } from "../map/terrain";
+import { groundHeightAt, groundRolls, markStatic } from "../map/terrain";
 import { withOwnRandom, seededRandom } from "../physics/random";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 
@@ -81,7 +82,7 @@ export class TeamBases {
       for (const d of this._discs) if (d.isEnabled()) d.setEnabled(false);
       return;
     }
-    const counts = [0, 0];
+    const counts = [0, 0], rolls = groundRolls();
     for (const unit of units) {
       if (unit.isDead || unit.hasLeft || unit.isBolting || unit.linkedParent || !(unit.team === 0 || unit.team === 1)) continue;
       const t = unit.team, n = counts[t]++;
@@ -91,9 +92,9 @@ export class TeamBases {
         this._buffers[t] = grown;
       }
       const m = this._buffers[t], o = n * 16, p = unit.position, r = unit.collisionBodyRadius * B.wide + B.rim;
-      m[o] = r; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
+      m[o] = r; m[o + 1] = rolls ? (groundHeightAt(p.x + r, p.z) - groundHeightAt(p.x - r, p.z)) / 2 : 0; m[o + 2] = 0; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = 1; m[o + 6] = 0; m[o + 7] = 0;
-      m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = r; m[o + 11] = 0;
+      m[o + 8] = 0; m[o + 9] = rolls ? (groundHeightAt(p.x, p.z + r) - groundHeightAt(p.x, p.z - r)) / 2 : 0; m[o + 10] = r; m[o + 11] = 0;
       m[o + 12] = p.x; m[o + 13] = groundHeightAt(p.x, p.z) + B.lift; m[o + 14] = p.z; m[o + 15] = 1;
     }
     for (const t of [0, 1]) {

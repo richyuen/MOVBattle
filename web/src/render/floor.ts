@@ -36,6 +36,13 @@ export class Floor {
 
   /** how thick flowers stand in its grass: 1 a meadow's drifts, 0 none (a set's look says, map/redesign/wood/set.ts RoomLook) */
   flowers = 1;
+  /**
+   * the grid the set's rolling ground is laid on, m, a corner of it at (0, 0); 0 where the set does not say. The battle's marks are laid on the same
+   * (render/battleMarks.ts), so neither comes through the other, and the grass is shaded by the slopes it stands on (render/grass.ts).
+   */
+  grid = 0;
+  /** how many times as steep as it is a lawn or a drift of snow is shaded, its cloth and its blades alike: from above, a low swell hardly shows by its own fall alone */
+  shade = 1;
 
   constructor(readonly height: HeightField) {}
 

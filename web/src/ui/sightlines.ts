@@ -5,7 +5,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { groundHeightAt, isScenery } from "../map/terrain";
+import { groundHeightAt, groundRolls, isScenery } from "../map/terrain";
 
 /** The part of the air it covers, in metres: .halfX by .halfZ either side of the centre, .low to .high, in cells .cell on a side */
 const AIR = { cell: 0.5, halfX: 70, halfZ: 62, low: -4, high: 23 };
@@ -56,6 +56,7 @@ export class Sightlines {
     for (let k = 0; k < NZ; k++) for (let i = 0; i < NX; i++) ground[k * NX + i] = groundHeightAt((i + 0.5) * cell - halfX, (k + 0.5) * cell - halfZ);
     const under = (x: number, z: number): number => ground[clamp(Math.floor((z + halfZ) / cell), NZ) * NX + clamp(Math.floor((x + halfX) / cell), NX)];
     yield;
+    const rolls = groundRolls(), lies = (x: number, y: number, z: number): boolean => y <= under(x, z) + 0.35;
     let read = 0, laid = 0;
     const lay = (x: number, y: number, z: number, a: number): void => {
       laid++;
@@ -69,6 +70,8 @@ export class Sightlines {
       // the ground itself, what lies flat on it and what is under it stand in no one's way
       if (top - foot < 0.3 && top <= under((ax + bx + cx) / 3, (az + bz + cz) / 3) + 0.35) return;
       if (ay < under(ax, az) - 0.2 && by < under(bx, bz) - 0.2 && cy < under(cx, cz) - 0.2) return;
+      // nor, where the ground rolls, does the side of a hill: taken for walls, the slopes kept the lens up off a tenth of the field
+      if (rolls && lies(ax, ay, az) && lies(bx, by, bz) && lies(cx, cy, cz)) return;
       read++;
       const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
       const a = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);

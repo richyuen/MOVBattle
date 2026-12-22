@@ -2,9 +2,10 @@
 // Map art styles (map redesign pilot, December 2026). A style redraws a map's scenery and keeps its layout: the map's own builder still runs and
 // returns every zone, obstacle, hazard and height the battle uses, its meshes are hidden, and the style's design draws new scenery over the same
 // layout. So a style can never change a battle. Turned wood is the default; `?mapart=<file in styles/>` picks another, `?mapart=none` the old look.
-import { Color3, MeshBuilder, NullEngine, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
+// (One thing of a battle a style may shape: how high the ground stands. See `MapStyle.grounds`.)
+import { Color3, Mesh, MeshBuilder, NullEngine, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
-import type { HeightField } from "../terrain";
+import { drape, type HeightField } from "../terrain";
 import { beginFloor, endFloor } from "../../render/floor";
 
 /** What a map design gets: the scene, the layout it must keep, and the old build's meshes (already hidden; a design may read their shapes). */
@@ -26,12 +27,20 @@ export interface MapDesign {
 export interface MapStyle {
   name: string;
   maps: Record<string, MapDesign>;
+  /**
+   * The ground some of its maps stand on, where that is not the layout's own: gentle hills on a map that was flat. Heights are drawn only (map/terrain.ts)
+   * but for the fallen, who lie and slide on what is drawn, so whoever fights the battle must stand on the same ground: the worker, which draws nothing, is
+   * told whose by `?ground=<style>` (main.ts `startBattleWorker`).
+   */
+  grounds?: Record<string, HeightField>;
 }
 
 const styles = import.meta.glob<{ default: MapStyle }>("./styles/*.ts", { eager: true });
 // Turned wood (`styles/wood.ts`) by default; `?mapart=<file in styles/>` picks another, `?mapart=none` draws the old look
 const styleId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mapart") ?? "wood";
 const active: MapStyle | null = (styleId && styles[`./styles/${styleId}.ts`]?.default) || null;
+const groundId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("ground") ?? styleId;
+const grounds = (groundId && styles[`./styles/${groundId}.ts`]?.default.grounds) || {};
 
 /** The active map style's name, or null for the old look */
 export function mapArtName(): string | null {
@@ -75,6 +84,8 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
   let layout: MapBuildResult;
   unseen = !!design || scene.getEngine() instanceof NullEngine;
   try { layout = build(); } finally { unseen = false; }
+  const own = grounds[mapId] as HeightField | undefined;
+  if (own) layout = { ...layout, height: own };
   if (!design) return layout;
   const old = scene.meshes.filter((mesh) => !prior.has(mesh) && !GUIDES.test(mesh.name));
   for (const mesh of old) {
@@ -92,6 +103,7 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
   let undo: (() => void) | void, lift: () => void;
   beginFloor(field ?? (() => 0));
   try {
+    if (own) for (const mesh of scene.meshes) if (!prior.has(mesh) && GUIDES.test(mesh.name) && mesh instanceof Mesh) drape(mesh, own);
     undo = design.build({ scene, mapId, layout, height: field ?? (() => 0), old });
   } finally {
     Math.random = battleRandom;

@@ -136,9 +136,14 @@ export class SetShop {
     const n: number[] = [];
     VertexData.ComputeNormals(p, g.i, n);
     const t = opts.tint;
-    floorBeingLaid()?.lay(p, g.i, n, paint.floor, t, g.c);
+    const plan = floorBeingLaid();
+    plan?.lay(p, g.i, n, paint.floor, t, g.c);
     // a sheet lying on the ground only takes shadows: under a low lamp it hatched itself with its own, texel by texel
     const flat = liesFlat(p, n);
+    if (plan && plan.shade !== 1 && (paint.floor.turf > 0 || (pick && paint.floor.kind === GROUND.snow))) for (let q = 0; q < n.length; q += 3) {
+      const x = n[q] * plan.shade, z = n[q + 2] * plan.shade, l = Math.hypot(x, n[q + 1], z) || 1;
+      n[q] = x / l; n[q + 1] /= l; n[q + 2] = z / l;
+    }
     const key = `${paint.mat.uniqueId}:${pick}:${flat}`;
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, (b = { paint, pick, flat, p: [], n: [], i: [], c: [], uv: [], w: [] }));
