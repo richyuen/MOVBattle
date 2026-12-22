@@ -19,6 +19,7 @@ import { BURST, Cotton } from "./render/cotton";
 import { Spells } from "./render/spells";
 import { BattleView, Scout, type Body } from "./ui/battleView";
 import { Sightlines } from "./ui/sightlines";
+import { bindStick } from "./ui/touchCamera";
 import { Title } from "./render/title";
 import { CASCADES } from "./render/shadowLookup";
 import { lampSide } from "./render/surfaces";
@@ -185,6 +186,7 @@ const btnTouchRotateLeftEl = document.getElementById("btnTouchRotateLeft") as HT
 const btnTouchRotateRightEl = document.getElementById("btnTouchRotateRight") as HTMLButtonElement | null;
 const btnTouchCameraDownEl = document.getElementById("btnTouchCameraDown") as HTMLButtonElement | null;
 const btnTouchCameraUpEl = document.getElementById("btnTouchCameraUp") as HTMLButtonElement | null;
+const touchStickEl = document.getElementById("touchStick");
 
 // ─── Engine & Scene ───
 // The battle runs headless in a worker (mirror=worker there) and this page draws its units (mirror/unitMirror.ts; "The worker's battle" below).
@@ -336,10 +338,14 @@ function syncCameraMotionIntent(): void {
     - (heldCameraKeys.has("KeyE") ? 1 : 0)
     + (heldCameraActions.has("rotateRight") ? 1 : 0)
     - (heldCameraActions.has("rotateLeft") ? 1 : 0);
+  const lift = (heldCameraActions.has("moveUp") ? 1 : 0)
+    - (heldCameraActions.has("moveDown") ? 1 : 0);
+  // in the battle the arrows on the screen go with the stick and the fingers (ui/touchCamera.ts)
+  const byHand = camCtrl.touch !== null && bodyEl.classList.contains("in-battle");
+  if (camCtrl.touch) camCtrl.touch.lift = byHand ? lift : 0;
   const vertical = (heldCameraKeys.has("KeyC") ? 1 : 0)
     - (heldCameraKeys.has("KeyZ") ? 1 : 0)
-    + (heldCameraActions.has("moveUp") ? 1 : 0)
-    - (heldCameraActions.has("moveDown") ? 1 : 0);
+    + (byHand ? 0 : lift);
 
   camCtrl.setMotionIntent({
     panX: Math.max(-1, Math.min(1, panX)),
@@ -396,6 +402,7 @@ bindHeldCameraButton(btnTouchRotateLeftEl, "rotateLeft");
 bindHeldCameraButton(btnTouchRotateRightEl, "rotateRight");
 bindHeldCameraButton(btnTouchCameraDownEl, "moveDown");
 bindHeldCameraButton(btnTouchCameraUpEl, "moveUp");
+if (touchStickEl && camCtrl.touch) bindStick(touchStickEl, camCtrl.touch.stick);
 
 // What happens to a frame before the bloom and the grade: occlusion and bounced light, reflections, the lens (render/finish.ts). Made first, so the
 // pipeline below works on what it leaves.
@@ -583,6 +590,8 @@ function bodiesToSee(): Body[] {
   }
   return out;
 }
+camCtrl.bodies = bodiesToSee;
+camCtrl.directed = () => director.active;
 if (scout) {
   camCtrl.scout = director.scout = scout;
   camCtrl.lamp = () => Math.atan2(-dir.direction.z, -dir.direction.x);
@@ -2395,6 +2404,7 @@ function watchHighlights(): void {
   replayRate = 1;
   replayBadge.style.display = "";
   replayBadge.textContent = "REPLAY";
+  bodyEl.classList.add("replaying");
   resultOverlayEl.classList.remove("visible");
 }
 
@@ -2413,6 +2423,7 @@ function endReplay(): void {
   replayWatched = null;
   replayRate = 1;
   replayBadge.style.display = "none";
+  bodyEl.classList.remove("replaying");
 }
 
 /** The battle just begun is fought on the page after all: nothing of it has been drawn yet */
@@ -5262,6 +5273,8 @@ const gameApi = {
     manual.attack = !!input.attack;
     return { id: unit.definition.id, team: unit.team, yaw: manual.yaw };
   },
+  /** The drawn ground's height at a spot (loop/scripts/probes/touch-check.mjs) */
+  groundHeight: (x: number, z: number) => groundHeightAt(x, z),
   setBattlePaused: (paused: boolean) => setBattlePaused(paused),
   /** Harness: the hold as the battle on this page sees it */
   /** Harness: where the root unit at this index of placedUnits stands on the page (CSS pixels, his chest), for a script's real click on him */

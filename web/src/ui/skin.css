@@ -166,10 +166,11 @@ body.skin-wood #manualHud .mh-name { font: 800 1.25rem/1 var(--face); margin-bot
 body.skin-wood #manualHud .mh-bar { height: 1rem; border: 0; border-radius: 0.5rem; background: #1d0d05; box-shadow: 0 0 0 2px #c4923f, inset 0 2px 3px #000; }
 body.skin-wood #manualHud .mh-fill { border-radius: 0.5rem; background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1) 45%, rgba(0, 0, 0, 0.18)) !important; }
 body.skin-wood #manualHud .mh-hits { font-size: 0.8rem; opacity: 0.95; margin-top: 0.5rem; }
-/* the second badge hangs under the first, and under the Stop and Pause tabs a finger has */
+/* the second badge hangs under the first, and both under the Stop and Pause tabs a finger has */
 body.skin-wood #hudBadge { top: 14px !important; }
 body.skin-wood #replayBadge:not([style*="display"]) ~ #hudBadge { top: 3.8rem !important; }
-body.skin-wood.touch-device.in-battle #hudBadge { top: 4.6rem !important; }
+body.skin-wood.touch-device.in-battle :is(#replayBadge, #hudBadge) { top: 4.6rem !important; }
+body.skin-wood.touch-device.in-battle #replayBadge:not([style*="display"]) ~ #hudBadge { top: 7.6rem !important; }
 body.skin-wood #replayBadge, body.skin-wood #hudBadge {
   padding: 0.5rem 1.2rem 0.46rem !important; border: 2px solid transparent; border-radius: 0.6rem !important; font: 500 0.9rem/1.2 var(--face) !important; letter-spacing: 0.04em !important; color: var(--cream) !important;
   background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box !important; box-shadow: var(--ply-dark), var(--fall);
@@ -313,6 +314,28 @@ body.skin-wood .touch-arrow-btn::before { filter: none; border-bottom-color: var
 body.skin-wood .touch-arrow-btn.down::before { border-top: 14px solid var(--ink); }
 body.skin-wood .touch-arrow-btn:active::before, body.skin-wood .touch-arrow-btn.is-active::before { border-bottom-color: #c4301a; border-top-color: #c4301a; }
 body.skin-wood .touch-camera-btn:active, body.skin-wood .touch-camera-btn.is-active { filter: brightness(1.12); }
+/* the stick: a turned maple knob in a walnut dish with a brass rim, the way it goes burnt into the dish */
+body.skin-wood #touchStick {
+  border: 0; opacity: 0.86;
+  background: radial-gradient(circle, rgba(28, 12, 3, 0.62) 0 38%, rgba(28, 12, 3, 0.18) 66%, rgba(255, 226, 170, 0.1) 100%), var(--walnut);
+  box-shadow: inset 0 0.35rem 0.8rem rgba(14, 5, 0, 0.75), inset 0 -1px 1px rgba(255, 220, 160, 0.3), 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, 0 0.35rem 0.6rem rgba(22, 9, 0, 0.45);
+}
+body.skin-wood #touchStick.is-active { opacity: 1; }
+body.skin-wood #touchStick::after {
+  content: ""; position: absolute; inset: 6%; opacity: 0.8; pointer-events: none;
+  background: conic-gradient(#e9c37c 0 0) 50% 0 / 14px 8px, conic-gradient(#e9c37c 0 0) 50% 100% / 14px 8px, conic-gradient(#e9c37c 0 0) 0 50% / 8px 14px, conic-gradient(#e9c37c 0 0) 100% 50% / 8px 14px;
+  background-repeat: no-repeat;
+  -webkit-mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 50% 0 / 14px 8px no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 50% 100% / 14px 8px no-repeat, conic-gradient(from 45deg at 0 50%, #000 90deg, #0000 0) 0 50% / 8px 14px no-repeat, conic-gradient(from 225deg at 100% 50%, #000 90deg, #0000 0) 100% 50% / 8px 14px no-repeat;
+  mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 50% 0 / 14px 8px no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 50% 100% / 14px 8px no-repeat, conic-gradient(from 45deg at 0 50%, #000 90deg, #0000 0) 0 50% / 8px 14px no-repeat, conic-gradient(from 225deg at 100% 50%, #000 90deg, #0000 0) 100% 50% / 8px 14px no-repeat;
+}
+body.skin-wood #touchStick > i {
+  z-index: 1;
+  background: radial-gradient(circle at 36% 28%, rgba(255, 255, 255, 0.75) 0, rgba(255, 250, 230, 0.25) 26%, rgba(255, 250, 230, 0) 46%), radial-gradient(circle at 50% 50%, rgba(70, 30, 4, 0) 52%, rgba(70, 30, 4, 0.42) 100%), var(--maple);
+  box-shadow: 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, 0 0.4rem 0.7rem rgba(14, 5, 0, 0.7);
+}
+body.skin-wood.in-battle .touch-arrow-stack { padding: 0.3rem 0; border-radius: 1.9rem; }
+body.skin-wood.in-battle .touch-arrow-btn::before { border-left-width: 13px; border-right-width: 13px; border-bottom-width: 18px; }
+body.skin-wood.in-battle .touch-arrow-btn.down::before { border-top-width: 18px; }
 
 /* ---- small screens ---- */
 @media (max-width: 968px) {

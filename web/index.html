@@ -206,6 +206,8 @@
       background: rgba(30,20,30,0.5); touch-action: manipulation;
     }
     body.touch-device.in-battle #btnPauseBattle { display: inline-flex; align-items: center; justify-content: center; }
+    /* At the result there is nothing left to stop, and the winners have the picture: fingers still turn it */
+    body.touch-device.in-battle:has(#resultOverlay.visible) :is(#btnStopBattle, #btnPauseBattle, #touchStick, #touchCameraControls.enabled) { display: none; }
     #settingsPanel {
       display: none; position: absolute; top: 56px; right: 12px; z-index: 40; min-width: 260px; padding: 14px 16px;
       border-radius: 10px; background: rgba(24,16,10,0.92); color: #f6e7c8; font: 14px/1.5 system-ui, sans-serif;
@@ -216,7 +218,8 @@
     #settingsPanel fieldset { border: 1px solid rgba(246,231,200,0.25); border-radius: 8px; margin: 0 0 10px; padding: 6px 10px 8px; }
     #settingsPanel legend { padding: 0 4px; font-size: 12px; opacity: 0.8; }
     #settingsPanel label { display: block; cursor: pointer; padding: 2px 0; }
-    #settingsPanel .settings-keys { font-size: 12px; opacity: 0.75; margin-bottom: 10px; }
+    #settingsPanel .settings-keys { font-size: 12px; opacity: 0.75; margin-bottom: 10px; max-width: 300px; }
+    #settingsPanel .for-touch { display: none; }
     body.capture-mode #settingsPanel { display: none; }
     /* the held unit's panel and the mark that flashes as his blow lands (main.ts updateManualHud) */
     #manualHud {
@@ -543,6 +546,23 @@
       border-bottom-color: #ffd54f;
       border-top-color: #ffd54f;
     }
+    /* In the battle a finger on the picture turns the camera, so moving it is a stick's under the left thumb, and the arrows' under the right (ui/touchCamera.ts) */
+    #touchStick {
+      --stick: clamp(108px, 31vmin, 156px);
+      display: none; position: absolute; left: 24px; bottom: 24px; width: var(--stick); height: var(--stick); z-index: 12;
+      border-radius: 50%; border: 1px solid rgba(255,255,255,0.28); background: rgba(0,0,0,0.36);
+      touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    /* (a thumb lands near it as often as on it) */
+    #touchStick::before { content: ""; position: absolute; inset: -20px; border-radius: 50%; }
+    #touchStick > i {
+      position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%; background: rgba(255,255,255,0.62);
+      transform: translate(var(--x, 0), var(--y, 0)); transition: transform 0.12s ease-out;
+    }
+    #touchStick.is-active > i { transition: none; }
+    body.in-battle .touch-rotate-btn { display: none; }
+    body.in-battle #touchCameraControls { right: 24px; bottom: 24px; grid-template-columns: auto; }
+    body.in-battle .touch-arrow-btn { width: 58px; height: 52px; }
 
     body.capture-mode #hud,
     body.capture-mode #unitPanel,
@@ -550,6 +570,7 @@
     body.capture-mode #campaignOverlay,
     body.capture-mode #mapOverlay,
     body.capture-mode #touchCameraControls,
+    body.capture-mode #touchStick,
     body.capture-mode #controls-help,
     body.capture-mode #btnStopBattle,
     body.capture-mode #btnPauseBattle,
@@ -568,6 +589,11 @@
       body.touch-device #touchCameraControls.enabled {
         display: grid;
       }
+      body.touch-device.in-battle #touchStick { display: block; }
+      #settingsPanel .for-touch { display: block; }
+      #settingsPanel .for-keys { display: none; }
+      /* the replay's camera is its own */
+      body.touch-device.replaying #touchStick, body.touch-device.replaying #touchCameraControls.enabled { display: none; }
     }
 
     /* ─── Mobile ─── */
@@ -700,7 +726,7 @@
 
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <div class="settings-title">Settings</div>
-    <fieldset>
+    <fieldset class="for-keys">
       <legend>Controlling a unit (click one in the battle)</legend>
       <label><input type="radio" name="manualView" value="first" /> First-person</label>
       <label><input type="radio" name="manualView" value="third" /> Third-person</label>
@@ -711,7 +737,8 @@
       <label><input type="radio" name="picture" value="full" /> Full</label>
       <label><input type="radio" name="picture" value="light" /> Light, for a slower computer</label>
     </fieldset>
-    <div class="settings-keys">Space starts or pauses &middot; Tab starts or stops the battle, or lets a unit go</div>
+    <div class="settings-keys for-touch">Drag to move the field, pinch to zoom, twist to turn it. In the battle a drag looks round and the stick moves you.</div>
+    <div class="settings-keys for-keys">Space starts or pauses &middot; Tab starts or stops the battle, or lets a unit go</div>
     <button class="btn" id="btnSettingsClose" type="button">Close</button>
   </div>
 
@@ -776,6 +803,7 @@
     </div>
     <button class="touch-camera-btn touch-rotate-btn" id="btnTouchRotateRight" type="button" aria-label="Rotate camera right">↻</button>
   </div>
+  <div id="touchStick" role="application" aria-label="Move the camera"><i></i></div>
 
   <div id="controls-help">
     LClick/Drag: Place (red zone = red, blue zone = blue)<br>

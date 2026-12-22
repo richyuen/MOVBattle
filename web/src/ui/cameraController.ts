@@ -1,6 +1,7 @@
 import { seededRandom } from "../physics/random";
 import { ArcRotateCamera, ArcRotateCameraPointersInput, Vector3, Scene } from "@babylonjs/core";
 import type { BattleView, Body, Fight, Scout } from "./battleView";
+import { TouchCamera } from "./touchCamera";
 
 export type GalleryCameraPresetId =
   | "faction_lineup_close"
@@ -77,6 +78,14 @@ export class CameraController {
   /** Finds where the fight can be seen from, and keeps the battle's view there (battleView.ts); null on a headless page and under ?polish=-scout, where the view is the plan below as it stands */
   scout: Scout | null = null;
   view: BattleView | null = null;
+  /** The fingers on the field, the stick and the arrows; null where there is nothing to touch */
+  readonly touch: TouchCamera | null;
+  /** The living as the camera sees them (main.ts), for what a pinch takes hold of */
+  bodies: () => readonly Body[] = () => [];
+  /** Whether something of main.ts's own moves the camera (the replay): the fingers wait */
+  directed: () => boolean = () => false;
+  /** The player has the battle's camera by touch: he turns it where it stands, so it is the eye that is held to the set and not the aim point */
+  private _byTouch = false;
   /** The bearing the map's lamp shines from: the winners are best seen from that side */
   lamp: () => number = () => -Math.PI / 2;
   /** Where the melee swoop, and each follow step since, left the camera; null once anything else has moved it, and then it is the player's. */
@@ -87,8 +96,7 @@ export class CameraController {
   private _prebattleBetaLimits: { lower: number | null; upper: number | null; radius: number | null; fov: number } | null = null;
 
   constructor(scene: Scene, canvas: HTMLCanvasElement) {
-    const isMobile = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-    this.isTouchDevice = isMobile;
+    this.isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
 
     this.camera = new ArcRotateCamera(
       "camera",
@@ -103,72 +111,27 @@ export class CameraController {
     this.camera.upperRadiusLimit = 120;
     this.camera.wheelPrecision = 8;
 
-    if (isMobile) {
-      // Mobile: fixed camera angle, one-finger pan, two-finger pinch zoom
-      this.camera.pinchPrecision = 40;
-      this.camera.useNaturalPinchZoom = true;
-
-      // Disable default touch rotation by setting extreme angular sensibility
-      this.camera.angularSensibilityX = 1e12;
-      this.camera.angularSensibilityY = 1e12;
-      // Disable built-in panning (we handle single-finger pan manually)
-      this.camera.panningSensibility = 0;
-
-      this.camera.lowerBetaLimit = this.camera.beta;
-      this.camera.upperBetaLimit = this.camera.beta;
-
-      this.camera.attachControl(canvas, true);
-
-      // Manual single-finger panning
-      let lastTouchX = 0;
-      let lastTouchY = 0;
-      let isPanning = false;
-
-      canvas.addEventListener("touchstart", (e) => {
-        if (e.touches.length === 1) {
-          isPanning = true;
-          lastTouchX = e.touches[0].clientX;
-          lastTouchY = e.touches[0].clientY;
-        } else {
-          isPanning = false;
-        }
-      }, { passive: true });
-
-      canvas.addEventListener("touchmove", (e) => {
-        if (!isPanning || e.touches.length !== 1) {
-          isPanning = false;
-          return;
-        }
-
-        const dx = e.touches[0].clientX - lastTouchX;
-        const dy = e.touches[0].clientY - lastTouchY;
-        lastTouchX = e.touches[0].clientX;
-        lastTouchY = e.touches[0].clientY;
-
-        this.panByScreenDelta(dx, dy);
-      }, { passive: true });
-
-      canvas.addEventListener("touchend", () => {
-        isPanning = false;
-      }, { passive: true });
-    } else {
-      // Desktop: normal controls
-      this.camera.lowerBetaLimit = 0.2;
-      this.camera.upperBetaLimit = Math.PI / 2.2;
-      // Right-drag pans: at 15 a small flick threw the view across the field
-      this.camera.panningSensibility = 90;
-      this.camera.panningInertia = 0.8;
-      // Pan along the ground, not the screen plane: from the tilted view, dragging up or down drove the aim point into the map
-      this.camera.mapPanning = true;
-      this.camera.angularSensibilityX = 500;
-      this.camera.angularSensibilityY = 500;
-      this.camera.pinchPrecision = 40;
-      this.camera.useNaturalPinchZoom = true;
-      this.camera.attachControl(canvas, true);
-      // The left button paints units (see main.ts), as in TABS: the camera keeps middle-drag to rotate and right-drag to pan
-      const pointers = this.camera.inputs.attached.pointers as ArcRotateCameraPointersInput | undefined;
-      if (pointers) pointers.buttons = [1, 2];
-    }
+    this.camera.lowerBetaLimit = 0.2;
+    this.camera.upperBetaLimit = Math.PI / 2.2;
+    // Right-drag pans: at 15 a small flick threw the view across the field
+    this.camera.panningSensibility = 90;
+    this.camera.panningInertia = 0.8;
+    // Pan along the ground, not the screen plane: from the tilted view, dragging up or down drove the aim point into the map
+    this.camera.mapPanning = true;
+    this.camera.angularSensibilityX = 500;
+    this.camera.angularSensibilityY = 500;
+    this.camera.attachControl(canvas, true);
+    // The left button paints units (see main.ts), as in TABS: the camera keeps middle-drag to rotate and right-drag to pan. A finger counts as the
+    // left button, so none of them moves Babylon's camera: they are touchCamera.ts's
+    const pointers = this.camera.inputs.attached.pointers as ArcRotateCameraPointersInput | undefined;
+    if (pointers) pointers.buttons = [1, 2];
+    this.touch = this.isTouchDevice ? new TouchCamera(this.camera, canvas, {
+      inBattle: () => this._prebattleView !== null,
+      busy: () => this._transition !== null || this.manual || this.directed(),
+      take: () => this._takeByTouch(),
+      clamp: () => this._clampTarget(),
+      bodies: () => this.bodies(),
+    }) : null;
 
     // Keyboard rotation (Q/E) handled via game input
 
@@ -191,17 +154,40 @@ export class CameraController {
     this._clampTarget();
   }
 
-  private _clampTarget(): void {
-    if (!this._groundBounds) return;
+  /** Holds the aim point to the ground allowed; true if it had left it */
+  private _clampTarget(): boolean {
+    if (!this._groundBounds || this._byTouch) return false;
     const t = this.camera.target;
     const [x, z] = this._groundBounds(t.x, t.z);
-    if (x === t.x && z === t.z) return;
+    if (x === t.x && z === t.z) return false;
     t.x = x;
     t.z = z;
     // Stop the drag's glide too, or it keeps pressing against the edge
     this.camera.inertialPanningX = 0;
     this.camera.inertialPanningY = 0;
+    return true;
   }
+
+  /** A finger, the stick or an arrow takes the battle's camera: nothing of ours moves it until the next battle or its result, and its limits open for a lens that looks about */
+  private _takeByTouch(): void {
+    if (this._byTouch) return;
+    this._byTouch = true;
+    this.view?.stop();
+    this._battleAim = this._standoffAim = null;
+    this._lowBeta = this._lowRise = this._lowHold = this._lowBlend = 0;
+    this._resultDrift = 0;
+    const c = this.camera;
+    c.lowerRadiusLimit = 1;
+    c.lowerBetaLimit = 0.05;
+    c.upperBetaLimit = Math.PI - 0.05;
+  }
+
+  /** ...and gives it back: to the next battle's swoop, the result's shot, the placement view */
+  private _endTouch(): void {
+    this._byTouch = false;
+    this.touch?.rest();
+  }
+
   /**
    * How much farther a forward or back pan must go on the ground to cross the screen as fast as a sideways one: from a tilted view the ground
    * toward the horizon is foreshortened by cos(beta), so an even ground speed looked half as fast forward as sideways in the battle view.
@@ -219,11 +205,6 @@ export class CameraController {
     this.camera.target.z += -offsetX * cosA + offsetY * sinA;
   }
 
-  panByScreenDelta(dx: number, dy: number): void {
-    const speed = this.camera.radius * 0.003;
-    this._applyPanOffsets(dx * speed, dy * speed);
-  }
-
   /** The limits the camera had before the player took a unit (holdManual), to give back when he lets it go */
   private _manualLimits: { lowerR: number | null; upperR: number | null; lowerB: number | null; upperB: number | null; minZ: number; fov: number } | null = null;
 
@@ -239,6 +220,7 @@ export class CameraController {
     if (!this._manualLimits) {
       this.endSwoop();
       this.view?.stop();
+      this._endTouch();
       this._manualLimits = { lowerR: c.lowerRadiusLimit, upperR: c.upperRadiusLimit, lowerB: c.lowerBetaLimit, upperB: c.upperBetaLimit, minZ: c.minZ, fov: c.fov };
       this._battleAim = null;
       this._resultDrift = 0;
@@ -301,6 +283,7 @@ export class CameraController {
   restoreViewState(view: CameraViewState): void {
     this.endSwoop();
     this.view?.stop();
+    this._endTouch();
     this._resultDrift = 0;
     this._battleAim = null;
     this._standoffAim = null;
@@ -334,6 +317,7 @@ export class CameraController {
     durationSeconds = 1.1,
   ): CameraViewState {
     const lens = this.camera.fov;
+    this._endTouch();
     if (!this._prebattleView) {
       this._prebattleView = this.captureViewState();
       this._prebattleBetaLimits = {
@@ -452,6 +436,7 @@ export class CameraController {
     if (!this._prebattleView) return null;
     this.endSwoop();
     this.view?.stop();
+    this._endTouch();
     const lens = this.camera.fov;
     if (this._prebattleBetaLimits) this.camera.fov = this._prebattleBetaLimits.fov; // the fits below are for the placement lens
     this._battleAim = null;
@@ -675,6 +660,7 @@ export class CameraController {
   returnToPlacementView(): void {
     this.endSwoop();
     this.view?.stop();
+    this._endTouch();
     this._resultDrift = 0;
     if (this._prebattleBetaLimits) {
       this.camera.lowerBetaLimit = this._prebattleBetaLimits.lower;
@@ -746,6 +732,8 @@ export class CameraController {
       this._shakeOffset.setAll(0);
     }
     this.advanceTransition(_dt);
+    this.touch?.step(_dt);
+    if (this._byTouch) this.touch?.focus(_dt);
 
     // A viewer who takes the camera stops the victory drift
     if (this._motionIntent.rotate !== 0 || this._motionIntent.panX !== 0 || this._motionIntent.panY !== 0 || this._motionIntent.vertical !== 0) this._resultDrift = 0;
