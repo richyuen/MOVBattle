@@ -278,7 +278,8 @@ const PARTS = {
       v0 = await p.at(); await p.play(push, ...rest); v1 = await p.at();
       gone.push(Math.hypot(v1.x - v0.x, v1.z - v0.z));
     }
-    must(gone[1] > gone[0] * 0.8 && gone[1] > 3, "a finger resting on the picture does not stop the stick", `${n(gone[1])} m, ${n(gone[0])} without it`);
+    // (the second go begins from nearer in, where the stick is the slower: four fifths of the way or a little less. Stopped, it would be a fifth)
+    must(gone[1] > gone[0] * 0.6 && gone[1] > 3, "a finger resting on the picture does not stop the stick", `${n(gone[1])} m, ${n(gone[0])} without it`);
     v0 = await p.at();
     await p.play({ path: [arrows.Up], ms: 700 }, { from: 100, path: [[CX, CY - 40]], ms: 600 });
     must((await p.at()).y > v0.y + 1.5, "...nor the arrows", `${n(v0.y)} to ${n((await p.at()).y)} m`);

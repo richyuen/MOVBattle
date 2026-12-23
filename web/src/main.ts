@@ -4975,6 +4975,9 @@ function getGalleryManifest(): GalleryCaptureManifestEntry[] {
 }
 
 // ─── Input ───
+// Every tap is one of its own, however quick: left to itself the engine makes every other one the second half of a double tap, and loses one that is let go just
+// as long after the last was put down as it allows a double (300 ms)
+Scene.DoubleClickDelay = -1;
 scene.onPointerObservable.add((pointerInfo) => {
   const evt = pointerInfo.event as PointerEvent;
   // A mouse places with a paint stroke (press, drag, release); touch keeps its taps
@@ -5021,8 +5024,7 @@ scene.onPointerObservable.add((pointerInfo) => {
     return;
   }
 
-  // Of taps quicker than three a second the engine calls every other one the second half of a double: to us each is a tap of its own
-  if (pointerInfo.type === PointerEventTypes.POINTERTAP || pointerInfo.type === PointerEventTypes.POINTERDOUBLETAP) {
+  if (pointerInfo.type === PointerEventTypes.POINTERTAP) {
     if (isMouse && evt.button === 0) return; // the stroke already placed it
     if (evt.button === 2) {
       // Right-click always removes (desktop)
