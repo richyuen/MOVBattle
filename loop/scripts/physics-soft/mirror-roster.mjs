@@ -21,6 +21,9 @@ for (const batch of batches.filter((_, i) => i % shards === shard - 1)) {
   await page.evaluate((batch) => {
     const g = window.game;
     g.resetBattle();
+    // The worker numbers its men and their boards from the first, and a round board is cut by its number: two of the riders put down here, whom only a battle
+    // makes, would have a piece more or less than theirs (and are sent with their numbers when one does)
+    g.restartIds();
     g.mirrorStats().scene.warnings.length = 0;
     window.__e0 = g.mirrorStats().errors.length;
     const line = ["ancient.hoplite", "medieval.archer", "viking.berserker", "medieval.knight"];

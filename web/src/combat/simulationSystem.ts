@@ -1410,8 +1410,9 @@ export class SimulationSystem {
   }
 
   /**
-   * What the battle threw, roped and impaled with: pieces of their own in the scene, not on any unit. They lie there through the result, and go when
-   * the field is reset or the next battle begins (they went only at the next battle, and a safe or a rope's end was left standing in an empty field)
+   * What the battle threw, roped and impaled with, pieces of their own in the scene, and what it hung on a man for good. They are there through the
+   * result, and go when the field is reset or the next battle begins (they went only at the next battle, and a safe or a rope's end was left standing in an
+   * empty field)
    */
   clearField(): void {
     for (const h of this._safeHurls) h.mesh.dispose(false, false);
@@ -1426,9 +1427,34 @@ export class SimulationSystem {
     this._impales.clear();
     for (const l of this._lassos.values()) { l.rope.dispose(); l.loop.dispose(); this._showLassoCoil(l.rider, true); }
     this._lassos.clear();
+    // Pistols and pikes thrown away are the men's own, and are back in their hands by now (units/asPlaced.ts): what is still loose has no man to go back to
+    for (const g of this._tossed) if (!g.node.parent) g.node.dispose();
+    this._tossed = [];
+    // What it hung on a man for good: the Celestial Aegis's shell, the Void Monarch's ring and shards
+    for (const st of this._aegisState.values()) if (st.built) { st.field.dispose(false, true); st.orbits?.dispose(false, true); }
+    this._aegisState.clear();
+    for (const t of this._demonTally.values()) for (const m of t.worn) m.dispose();
+    this._demonTally.clear();
+  }
+
+  /** What earlier battles noted of a man who stands here again: he begins this one as he began his first */
+  private _forgetMen(): void {
+    for (const notes of [this._chargeDustAt, this._chargeDustKick, this._chargePosed, this._superFlights, this._crewFights, this._dodgeBack, this._cavalryPull,
+      this._shieldSlots, this._shieldRanks, this._presentTurn, this._barrageReady, this._lunged, this._blockReadyAt, this._implodeAt, this._graveReady,
+      this._barrelOut]) notes.clear();
+    for (const unit of this._units) this._nextDecisionAt.set(unit, 0);
+    this._walkerMarks = new WeakMap();
+    this._bearerAuraAt = new WeakMap();
+    this._kissAt = new WeakMap();
+    this._glaiveBack = new WeakMap();
+    this._hammerReady = new WeakMap();
+    this._deathSlashes = new WeakMap();
+    this._spearReady = new WeakMap();
+    this._spearBack = new WeakMap();
   }
 
   beginSimulation(now: number): void {
+    this._forgetMen();
     this._boxerDashes.clear(); this._boxerDashReady.clear();
     this._burnTickAt = 0;
     this._fearHits.clear();
@@ -3797,8 +3823,8 @@ export class SimulationSystem {
     }
   }
 
-  private readonly _bearerAuraAt = new WeakMap<RuntimeUnit, number>();
-  private readonly _kissAt = new WeakMap<RuntimeUnit, number>();
+  private _bearerAuraAt = new WeakMap<RuntimeUnit, number>();
+  private _kissAt = new WeakMap<RuntimeUnit, number>();
 
   /** [S] 460/465 a bearer's ring (haste for the Flag Bearer, stay for the Banner Bearer) holds every ally inside it; it pulses on its own clock, beside his blows. */
   private _pulseBearerAura(bearer: RuntimeUnit, now: number): void {
@@ -5516,14 +5542,19 @@ export class SimulationSystem {
     }
   }
 
-  private _aegisState = new WeakMap<RuntimeUnit, { field: TransformNode; health: number; recharge: number; orbits?: TransformNode }>();
+  /** Each Celestial Aegis's shell; `built` here in the battle, or worn from the start (unitFactory, the look without a design) */
+  private _aegisState = new Map<RuntimeUnit, { field: TransformNode; built: boolean; health: number; recharge: number; orbits?: TransformNode }>();
 
   private _aegisFields(now: number): void {
     for (const unit of this._units) {
       if (unit.definition.id !== "good.celestial_aegis") continue;
       let state = this._aegisState.get(unit);
       // [S] 488 the field and orbs are built at spawn (unitFactory): these find them on her root
-      if (!state) { state = { field: aegisField(unit.body.root), health: 500, recharge: 0 }; this._aegisState.set(unit,state); }
+      if (!state) {
+        const built = !unit.body.root.getChildren().some((n) => n.name === "aegisField");
+        state = { field: aegisField(unit.body.root), built, health: 500, recharge: 0 };
+        this._aegisState.set(unit, state);
+      }
       if (unit.isDead) { state.field.setEnabled(false); state.orbits?.setEnabled(false); continue; }
       state.orbits ??= aegisOrbits(unit.body.root, TEAM_COLORS[unit.team] ?? Color3.White());
       state.orbits.rotation.y=now*.8;
@@ -5765,10 +5796,10 @@ export class SimulationSystem {
    * average), he transforms once: a wide pink burst where he stands (MONARCH_BURST look, .burst m) and he rises into the air, floating .lift of his
    * height off the ground from then on (proceduralAnimation demonForm, the Reaper's hover with its legs hanging). Logged as .kind.
    */
-  private _demonTally = new WeakMap<RuntimeUnit, { dealt: number; blow: number; done: boolean }>();
+  private _demonTally = new Map<RuntimeUnit, { dealt: number; blow: number; done: boolean; worn: Mesh[] }>();
   private _countDemonDamage(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, now: number): void {
     const D = DEMON_FORM;
-    const t = this._demonTally.get(attacker) ?? { dealt: 0, blow: damage, done: false };
+    const t = this._demonTally.get(attacker) ?? { dealt: 0, blow: damage, done: false, worn: [] };
     this._demonTally.set(attacker, t);
     if (t.done) return;
     let struck = 1;
@@ -5783,7 +5814,7 @@ export class SimulationSystem {
     // [S] 502 (c.1) ...and visibly changes form: he rights himself into the hover and stays steadfast, his body turns a pink-lit void with pink
     // eyes and a ring-and-shard aura (evilDress monarchDemonForm)
     attacker.standFirm();
-    monarchDemonForm(attacker.body.root.getScene(), attacker.body);
+    t.worn = monarchDemonForm(attacker.body.root.getScene(), attacker.body);
     if (this.visualEffects) this.visualEffects.spawnReaperBurst(attacker.position.clone(), D.burst, MONARCH_BURST);
     this._logAbility(attacker, D.kind, now, attacker.position);
   }
@@ -7952,8 +7983,7 @@ export class SimulationSystem {
   private _clearSnakes(): void {
     for (const { s } of this._snakes) if (!s.root.isDisposed()) s.root.dispose();
     this._snakes = [];
-    for (const g of this._tossed) if (!g.node.isDisposed()) g.node.dispose();
-    this._tossed = [];
+    for (const g of this._tossed) this._hideTossed(g.node);
   }
 
   /** [S] 426 The world mouths of the pistols in a man's fists (propBuilder "flintlock": its "musketMuzzle" node at the bell), world matrices settled. */
@@ -7982,7 +8012,8 @@ export class SimulationSystem {
     return chest.getAbsolutePosition().clone();
   }
 
-  /** [S] 425 Guns thrown away after the shot (GUN_TOSS), tumbling to the turf where they lie until GUN_TOSS.lie runs out. */
+  /** [S] 425 Guns thrown away after the shot (GUN_TOSS), tumbling to the turf where they lie until GUN_TOSS.lie runs out: hidden then, since a man's own
+   * pieces go back to him after the battle (units/asPlaced.ts), and thrown out by clearField if he is gone. */
   private _tossed: { node: TransformNode; vel: Vector3; spin: Vector3; left: number }[] = [];
 
   /**
@@ -8045,15 +8076,17 @@ export class SimulationSystem {
     this._logAbility(unit, "drop", now);
   }
 
+  /** Out of sight, and each thing on it by itself: the page is told of what is drawn, not of the old look's mesh that it hangs on (mirror/unitMirror.ts) */
+  private _hideTossed(node: TransformNode): void {
+    node.setEnabled(false);
+    for (const n of node.getDescendants(false)) n.setEnabled(false);
+  }
+
   private _stepTossedGuns(dt: number): void {
-    for (let i = this._tossed.length - 1; i >= 0; i--) {
-      const g = this._tossed[i];
+    for (const g of this._tossed) {
+      if (g.left <= 0) continue;
       g.left -= dt;
-      if (g.left <= 0 || g.node.isDisposed()) {
-        if (!g.node.isDisposed()) g.node.dispose();
-        this._tossed.splice(i, 1);
-        continue;
-      }
+      if (g.left <= 0) { this._hideTossed(g.node); continue; }
       if (g.vel.lengthSquared() === 0) continue;
       g.vel.y -= 9.81 * dt;
       g.node.position.addInPlace(g.vel.scale(dt));

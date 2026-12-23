@@ -3446,7 +3446,10 @@ export class RuntimeUnit {
     this._gildUntil = 0;
     this._auraUntil = 0;
     this._auraKind = null;
-    this._auraRing?.setEnabled(false);
+    this._auraRing?.dispose(false, false);
+    this._auraRing = null;
+    for (const n of this._shrooms) n.dispose(false, false);
+    this._shrooms = [];
     this._gildMeshes(false);
     this._throwT = -1;
     if (this._drunkDyed && this._skinBase) this.body.skinMaterial.baseColor = this._skinBase;
@@ -3458,7 +3461,6 @@ export class RuntimeUnit {
     this._isMoving = false;
     this._velocity.setAll(0);
     this._movementVelocity.setAll(0);
-    this._grounded = true;
     this._staggerTimer = 0;
     this._crowdPressure = 0;
     this._balancePressure = 0; this._leanX = 0; this._leanZ = 0;
@@ -3472,6 +3474,7 @@ export class RuntimeUnit {
     this._pendingBlastSprawlSeconds = 0;
     this._suspendUntil = -Infinity;
     this._endSuspension();
+    this._grounded = true;
     this._collisionPushTotal = 0;
     this._collisionPushPeak = 0;
     this._collisionContactCount = 0;
@@ -3904,7 +3907,8 @@ export class RuntimeUnit {
       const found = this.body.vehicleSockets ? undefined : this.body.rightHand?.getDescendants(false, (n) => n.name === "musketMuzzle")[0];
       this._gunMuzzleNode = found instanceof TransformNode ? found : null;
     }
-    return this._gunMuzzleNode && !this._gunMuzzleNode.isDisposed() ? this._gunMuzzleNode : null;
+    // (a gun thrown away is only hidden when its time is up: from then on he has none)
+    return this._gunMuzzleNode && !this._gunMuzzleNode.isDisposed() && this._gunMuzzleNode.isEnabled(false) ? this._gunMuzzleNode : null;
   }
 
   getImpactOrigin(advanceSequence = true): OriginInfo {

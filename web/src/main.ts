@@ -78,6 +78,7 @@ swings.mode = swingsFor(physicsMode);
 swings.everyone = new URLSearchParams(location.search).get("swings") !== "body";
 import { ShadowProxies, pieceWorld } from "./units/shadowProxy";
 import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
+import { keepAsPlaced } from "./units/asPlaced";
 import { markMaterialsByOwnMeshes } from "./units/materialDirty";
 import { RuntimeUnit } from "./units/runtimeUnit";
 import { boardsBuilt } from "./units/propBuilder";
@@ -2246,8 +2247,14 @@ function fitPlacedShapes(): void {
   if (partHits.enabled || ragdolls.enabled) for (const unit of placedUnits) { unitFit(unitFactory, unit); if (ragdolls.living) unitFit(unitFactory, unit, true); }
 }
 
+/** Puts back each man set down as he stood when the battle began (units/asPlaced.ts), whoever fought it */
+const putBack = new Map<RuntimeUnit, () => void>();
+
 function enterSimulation(): void {
   if (mirrorRole === "worker") unitMirror!.register(mirrorOrder(placedUnits));
+  putBack.clear();
+  // (the men of a battle the page gave this worker are built for it alone, and never put back; those of a scenario check are, here as on the page)
+  if (!workerBattleId) for (const unit of placedUnits) if (!unit.linkedParent) putBack.set(unit, keepAsPlaced(unit));
   // a new battle's moments are noted afresh; a replay's were noted the first time
   fallenNoted.clear();
   replayBroken = false;
@@ -2709,6 +2716,7 @@ function resetBattle(options: {
     removeRuntimeUnitTree(unit);
   }
   placedUnits.length = 0;
+  putBack.clear();
 
   budgetSystem = new BudgetSystem(
     BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
@@ -2975,7 +2983,7 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
  * and the player's, what the level stands on its map and what is left of the budget (no battle spends any): the bare level is `resetBattle`'s
  */
 function playAgain(): void {
-  if (campaignSession && !mirrored) setLevelUpAnew(); else standAsPlaced();
+  standAsPlaced();
   if (!campaignSession) {
     // Rebuild budget from scratch, then subtract placed unit costs
     budgetSystem = new BudgetSystem(
@@ -2988,21 +2996,6 @@ function playAgain(): void {
   }
   updateBudgetDisplay();
   showStatus("Ready for another round!");
-}
-
-/**
- * A level after a battle this page fought itself: loaded anew, and the player's men set down in it again. Such a battle leaves marks on men that putting them
- * back does not take off (a Flintlock has thrown his pistols away, a heavy man's body was swept off the field), and a level's own men have always been built
- * afresh for another try. The worker's battle leaves none: the men here only showed it
- */
-function setLevelUpAnew(): void {
-  sfx.silence();
-  const budget = budgetSystem;
-  const own = placedUnits.filter((u) => !u.linkedParent && u.spawnRole !== "summoned" && !isCampaignUnitLocked(u))
-    .map((u) => ({ id: u.definition.id, team: u.team, at: u.spawnPosition }));
-  loadCampaignScenario();
-  budgetSystem = budget;
-  for (const man of own) spawnRuntimeUnit(man.id, man.team, man.at);
 }
 
 /** Back to placement with everyone who was set down before the battle where he stood then, a level's own men and the player's alike, and nobody else */
@@ -3022,14 +3015,17 @@ function standAsPlaced(): void {
     placedUnits.splice(i, 1);
   }
 
-  // Reset all units back to their original positions
+  // Everyone else back as he was: what the battle hung on him goes first, while his fields still name it, and then all of him is as it was noted. Only his
+  // crew is built anew
   for (const unit of placedUnits) {
     if (unit.linkedParent) continue;
     unit.resetToSpawn();
+    putBack.get(unit)?.();
     simulation.registerUnit(unit);
     applyLinkedParentSemantics(unit);
     spawnLinkedActorsForParent(unit);
   }
+  putBack.clear();
 
   simulation.clearField();
   projectileSystem.dispose();
