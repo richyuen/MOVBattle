@@ -7,11 +7,12 @@ import { Matrix, Vector3 } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import type { Obstacle } from "../../../obstacles";
 import { floorBeingLaid } from "../../../../render/floor";
-import { facing, grid, tube } from "../../../../units/redesign/wood/shop";
+import { facing, tube } from "../../../../units/redesign/wood/shop";
 import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, cap, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
 import { BRIDGE, GRID, LEVEL, RIVER, deckAt, inland, land, riverAt } from "../land/farmer_snow";
 import { BROWN, CREAM, HONEY, by, door, pane, pitched, planks, standing, strata, strut, tone } from "../joinery";
 import { along, noise } from "../lay";
+import { WHITE, icing, ragged, ridge, snowRoof } from "../northmen";
 import { BARK, BURNT, peak, sawnBoard, sawnRound } from "../scenery";
 import { GRAIN, SIDE, SPAN, cut, finishSet, fleet, footing, landGrain, rolledEdge, seaAndTable, seaRose } from "../table";
 import { ReliefShop, Sheet, between, sawn, stain, under } from "../veneer";
@@ -23,22 +24,9 @@ const ICE = { stain: stain(0.77, 0.93, 0.98), cut: cut(0.5, 1.6, [0, 0], 110) };
 const COLD = [stain(0.6, 0.85, 0.9), stain(0.41, 0.73, 0.83), stain(0.27, 0.6, 0.75), stain(0.17, 0.48, 0.67), stain(0.11, 0.37, 0.56), stain(0.075, 0.28, 0.46)];
 const RAIL = stain(0.8, 0.6, 0.4);
 
-const WHITE = stain(0.97, 0.98, 1), SHADE = stain(0.84, 0.9, 0.97), GREY = stain(0.5, 0.52, 0.57), PALE = stain(0.7, 0.71, 0.74), PINE = stain(0.13, 0.4, 0.3), PINE_PALE = stain(0.24, 0.53, 0.4), TEAL = stain(0.36, 0.6, 0.6), STRAW = stain(0.94, 0.77, 0.36), GOLD = stain(0.98, 0.76, 0.26), PLUM = stain(0.72, 0.4, 0.62);
+const SHADE = stain(0.84, 0.9, 0.97), GREY = stain(0.5, 0.52, 0.57), PALE = stain(0.7, 0.71, 0.74), PINE = stain(0.13, 0.4, 0.3), PINE_PALE = stain(0.24, 0.53, 0.4), TEAL = stain(0.36, 0.6, 0.6), STRAW = stain(0.94, 0.77, 0.36), GOLD = stain(0.98, 0.76, 0.26), PLUM = stain(0.72, 0.4, 0.62);
 
 // ---- snow on things ------------------------------------------------------------------------------------------------------------
-
-/** How far down snow has slid at a bearing round a thing, between -1 and 1 */
-const ragged = (seed: number) => (a: number): number => Math.sin(a * 3 + hash(seed, 71) * 6) * 0.5 + Math.sin(a * 5 + hash(seed, 72) * 6) * 0.35 + Math.sin(a * 8 + hash(seed, 73) * 6) * 0.15;
-
-/** Snow over a turned thing from a wandering edge `lo` up to `hi`, or over its crown where `hi` is not given, `off` m thick */
-function icing(f: Profile, lo: (a: number) => number, off: number, seg: number, n: number, hi?: number): Geo {
-  const rows: Vector3[][] = [], end = hi ?? f.hi, at1 = (a: number, y: number, r: number) => new Vector3(Math.sin(a) * r, y, Math.cos(a) * r), turned = (of: (a: number) => Vector3) => rows.push(Array.from({ length: seg }, (_, k) => of((k / seg) * Math.PI * 2)));
-  turned((a) => at1(a, lo(a) - off * 0.3, f.r(lo(a)) - off * 0.5));
-  // (rows crowd toward a crown, which closes round)
-  for (let s = 0; s < n; s++) { const t = hi === undefined ? Math.sin(((s / n) * Math.PI) / 2) : s / n; turned((a) => { const y = lo(a) + (end - lo(a)) * t; return at1(a, y + off * t, f.r(y) + off); }); }
-  if (hi === undefined) turned(() => new Vector3(0, end + off, 0)); else turned((a) => at1(a, end, f.r(end) - off * 0.5));
-  return facing(grid(rows, true), (x, _y, z) => [x, 0.4, z]);
-}
 
 /** A fir of three tiers with the snow lying on each; `dressed` with baubles and a star */
 function snowFir(shop: ReliefShop, satin: Paint, lit: Paint, x: number, y: number, z: number, h: number, seed: number, dressed = false): void {
@@ -73,23 +61,6 @@ function snowRock(shop: ReliefShop, wood: Paint, wool: Paint, x: number, y: numb
     if (j < rows) { const b = j * n + k, c = j * n + ((k + 1) % n); g.i.push(b, b + n, c, c, b + n, c + n); }
   }
   shop.put(wool, facing(g, (a, _b, c) => [a, h, c]), m);
-}
-
-/** Snow lying along the top of a log, a rail or a wall, from one place to another */
-function ridge(shop: ReliefShop, satin: Paint, m: Matrix, a: [number, number, number], b: [number, number, number], wide: number): void {
-  const n = 6, p = Array.from({ length: n + 1 }, (_, k) => { const t = k / n; return new Vector3(-(a[0] + (b[0] - a[0]) * t), a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); });
-  shop.put(satin, tube(p, (t) => wide * (0.72 + 0.28 * Math.sin(t * Math.PI)), 8), m, { tint: WHITE });
-}
-
-/** Thick snow on the two slopes of a roof as `pitched` lays it, its lower edge hanging uneven over the eaves */
-function snowRoof(shop: ReliefShop, wood: Paint, satin: Paint, m: Matrix, w: number, d: number, rise: number, over: number, seed: number): void {
-  const slope = Math.atan2(rise, w / 2), long = (w / 2 + over) / Math.cos(slope), half = d / 2 + over + 0.06, n = 16;
-  for (const s of [-1, 1]) {
-    const foot = Array.from({ length: n + 1 }, (_, k): Pt => { const u = (k / n) * 2 - 1; return [u * half, -0.05 + 0.2 * noise(k * 0.7, s * 3.1, seed) - (k % 2 ? 0.1 : 0)]; });
-    const lie = at(0, 0, 0, 0, 1, 1, 1, -(Math.PI / 2 - slope)).multiply(Matrix.Translation(0, -Math.tan(slope) * over + 0.42, w / 2 + over + 0.1)).multiply(at(0, 0, 0, s * 90 * DEG)).multiply(m);
-    standing(shop, wood, [...foot, [half, long], [-half, long]], 0.36, WHITE, lie, { side: SHADE, lip: WHITE, scorch: 0.12 });
-  }
-  ridge(shop, satin, m, [0, rise + 0.4, -half], [0, rise + 0.4, half], 0.34);
 }
 
 // ---- the farm -----------------------------------------------------------------------------------------------------------------

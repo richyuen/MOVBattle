@@ -1,6 +1,6 @@
 // What the two Viking maps are furnished with (relief/maps/viking.ts, viking_sandbox.ts): firs and rocks under snow, ice in blocks, shards, crystals and columns,
 // round shields, dragons sawn from board, stones cut with runes, a longship, a hall, tents. A thing that stands many times over (a fir, a shield) is made once and set down again and again.
-// The snow on a thing (`ragged`, `icing`), the figure of the fir, the rock and the roof under snow are the snow farm's own (relief/maps/farmer_snow.ts).
+// The snow farm (relief/maps/farmer_snow.ts) has the snow on its things from here too (`ragged`, `icing`, `ridge`, `snowRoof`); its firs and its lanterns are its own.
 import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
 import { facing, grid, tube } from "../../../units/redesign/wood/shop";
 import { DEG, Profile, at, ballGeo, box, cap, hash, turn, type Geo, type Paint, type Pt } from "../wood/set";

@@ -1,7 +1,7 @@
 // What a farm has on a carved map: fields laid with ridges and rows, hedges, barns and stacks of hay, a bridge of stone over a river, the river's own falls of
 // bent laths, a mill's wheel, and the small things about a yard. As what is built of boards (relief/joinery.ts) and of blocks (relief/masonry.ts), all of one
 // stained wood and told its colour, in a frame of its own: y up, z toward whoever stands before it, `u` to that one's right. Drawn only.
-// Lifted from finished maps, for the farms to share: the cottage, the windmill, the haystack and the poplar are the castle's (relief/maps/medieval_2.ts).
+// The castle (relief/maps/medieval_2.ts) has its cottages and poplars from here too; its windmill and its haystacks are its own.
 import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
 import type { HeightField } from "../../terrain";
 import { facing, grid } from "../../../units/redesign/wood/shop";

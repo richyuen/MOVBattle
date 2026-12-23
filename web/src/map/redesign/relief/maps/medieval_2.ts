@@ -7,7 +7,8 @@ import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import { floorBeingLaid } from "../../../../render/floor";
 import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, box, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
-import { BROWN, CREAM, HONEY, RIGHT, by, cask, door, pane, pitched, planks, standing, strut, tone, well } from "../joinery";
+import { cottage, poplar } from "../farmyard";
+import { BROWN, CREAM, HONEY, RIGHT, by, cask, door, pane, pitched, standing, strut, tone, well } from "../joinery";
 import { noise } from "../lay";
 import { PALE, archedLight, banner, battlements, cone, courses, pennant, roundTower, slit, stone } from "../masonry";
 import { COTTAGES, GATE, GRID, HALL, KEEP, LEVEL, LINES, TOWERS, WALLS, inland, land } from "../land/medieval_2";
@@ -87,30 +88,6 @@ function castle(shop: ReliefShop, wood: Paint, lit: Paint, y: number): void {
 
 // ---- about the field ------------------------------------------------------------------------------------------------------------
 
-/** A cottage of plaster between timbers, its gable toward the field, under thatch or tiles */
-function cottage(shop: ReliefShop, wood: Paint, lit: Paint, m: Matrix, w: number, d: number, roof: Color3, seed: number): void {
-  const h = 2.9, rise = 2.7, up = 0.35;
-  courses(shop, wood, at(0, -0.4, 0).multiply(m), w + 0.24, up + 0.4, d + 0.24, seed);
-  planks(shop, wood, at(0, up, 0).multiply(m), w, h, d, CREAM, seed, 1.5);
-  const top = up + h, rear = at(0, 0, 0, Math.PI).multiply(m);
-  for (const f of [m, rear]) {
-    standing(shop, wood, [[-w / 2, 0], [w / 2, 0], [0, rise]], 0.16, CREAM, by(f, 0, top, d / 2 + 0.01));
-    const z = d / 2 + 0.05, beam = (a: Pt, b: Pt) => strut(shop, wood, f, [a[0], a[1], z], [b[0], b[1], z], 0.2, tone(BROWN, seed + a[0] * 3 + b[1], 0.3));
-    for (const s of [-1, 1]) { beam([(s * w) / 2, up], [(s * w) / 2, top]); beam([s * w * 0.46, up + 0.1], [s * w * 0.2, top]); beam([s * w * 0.22, top], [0, top + rise * 0.55]); }
-    beam([-w / 2, top], [w / 2, top]);
-    beam([0, top], [0, top + rise * 0.9]);
-  }
-  pitched(shop, wood, at(0, top, 0).multiply(m), w, d, rise, 0.5, roof, seed, 5);
-  door(shop, wood, m, 0, up, d / 2 + 0.04, 0.95, 2, TEAL, BROWN);
-  for (const s of [-1, 1]) {
-    const side = at(0, 0, 0, s * RIGHT).multiply(m);
-    for (const u of [-0.95, 0.95]) pane(shop, wood, lit, side, u, up + 1.1, w / 2, 0.8, 0.95, BROWN, true);
-    for (const u of [-d / 2, 0, d / 2]) strut(shop, wood, side, [u, up, w / 2 + 0.02], [u, top, w / 2 + 0.02], 0.2, BROWN);
-  }
-  pane(shop, wood, lit, rear, 0, up + 1, d / 2, 0.9, 0.95, BROWN, true);
-  courses(shop, wood, at(w * 0.28, top + 0.6, -d * 0.18).multiply(m), 0.8, rise - 0.1, 0.8, seed + 3);
-}
-
 /** A watchtower that has toppled, from the upper end of what is left of it down into the water: its courses slid apart like coins, its roof still on */
 function toppled(shop: ReliefShop, wood: Paint, a: Vector3, b: Vector3, r: number): void {
   const d = b.subtract(a), long = d.length(), m = at(0, 0, 0, Math.atan2(d.x, d.z), 1, 1, 1, Math.atan2(Math.hypot(d.x, d.z), d.y)).multiply(Matrix.Translation(a.x, a.y, a.z)), roof = 3.2, n = 9, t = (long - roof - 1) / n;
@@ -155,12 +132,6 @@ function haystack(shop: ReliefShop, wood: Paint, x: number, y: number, z: number
   shop.put(wood, turn(f, 20, 3), m, { tint: STRAW });
   for (const t of [0.42, 0.92]) shop.put(wood, turn(new Profile([[r * t, f.r(r * t) + 0.04], [r * t + 0.12, f.r(r * t + 0.12) + 0.04]]), 20, 1), m, { tint: CLAY });
   strut(shop, wood, m, [0, r * 1.6, 0], [0, r * 1.9 + 0.7, 0], 0.12, BROWN, 6);
-}
-
-/** A tree clipped tall and narrow, `h` m high */
-function poplar(shop: ReliefShop, satin: Paint, x: number, y: number, z: number, h: number, colour: Color3, seed: number): void {
-  shop.put(satin, turn(new Profile([[-0.15, 0.2], [h * 0.2, 0.16]]), 9, 1), at(x, y, z), { tint: BARK });
-  shop.put(satin, turn(new Profile([[0, 0], [h * 0.06, h * 0.1], [h * 0.3, h * 0.155], [h * 0.62, h * 0.11], [h * 0.86, 0]]), 18, 3), at(x, y + h * 0.14, z, hash(seed, 1) * 6, 1, 1, 1, (hash(seed, 2) - 0.5) * 0.05), { tint: colour });
 }
 
 // ---- the set -----------------------------------------------------------------------------------------------------------------
