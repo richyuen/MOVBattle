@@ -46,7 +46,7 @@ All thirty maps have one (December 2026). Learn from these before you start anot
 | `low_ground`, `bridge` | heights of their own as heaps of boards: a valley sawn down through one, a way of planks between two |
 | `simulation` | a floor of ruled squares, and a town of toy blocks round it |
 | `pirate` | men on the decks of two ships 8 to 17 m up; water that drowns nobody, a board just under their feet |
-| `renaissance` | a town: one storey of a house cut once and placed many times (`upright`) |
+| `renaissance` | a town, and how to afford one: its windows, arches, columns and trees are each cut once and set down many times |
 | `fantasy_good` | wells one looks down through the deck, sky at the bottom of them |
 | `ancient_sandbox` | an island on cliffs of whole boards, a mountain with a road winding up it |
 
@@ -89,7 +89,7 @@ What the kit does not do, so that nobody looks for it twice:
 - **Walls.** The dark core of `courses` stands 5 cm over its blocks, so a wall that ends in the open needs its `coping`. `pitched` makes roofs of two slopes. `archedLight` has one colour of frame. `lettering` has no J, Q, U to Z or figures.
 - **Turned things.** `ballGeo` has nine rings whatever its size (`orb` in `shafts.ts` for a large one). A `Profile` needs a centimetre between two points at one height. `boardRock` looks like a pile of plates at a boulder's size (`oldStones` in `camp.ts`).
 - **The sea.** `seaAndTable` puts the bench at `TABLE.foot`; a sea that lies deep, as the Bridge's does, is let down by `sunken` in `toybox.ts`.
-- **What stands many times over.** `standing` and the houses cut their pieces afresh at each call. `upright` in `palazzi.ts` is `standing` as one piece, to be cut once and put down wherever it is wanted.
+- **What stands many times over.** `standing` cuts its pieces afresh at each call. `upright` in `palazzi.ts` is the same as one piece, and `once` in `embers.ts` keeps a piece by its name, so that it is cut once and set down wherever it is wanted.
 - **An emblem in the middle of the field** is what the camera opens on, and the land's sheet has 7 to 9 cm to a pixel, enough for grain, ruts and paving but not for that. Give it a `Sheet` of its own or cut it from board.
 - **A level's raised ground** takes the grass away from under what stands on it, unless the paint is laid with a floor of kind none.
 
