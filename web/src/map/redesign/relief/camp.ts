@@ -3,7 +3,7 @@
 // toadstools. As what is built of boards (relief/joinery.ts), all of stained wood and told its colour, in a frame of its own: y up, z toward whoever stands
 // before it, `u` to that one's right. Drawn only.
 import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
-import { facing, grid, tube } from "../../../units/redesign/wood/shop";
+import { facing, grid } from "../../../units/redesign/wood/shop";
 import { Profile, at, box, hash, merge, turn, type Geo, type Paint, type Pt } from "../wood/set";
 import { IRON, coals, flames, hoopGeo, moved, once, type Fire } from "./embers";
 import { BROWN, HONEY, by, cask, standing, strut, tone } from "./joinery";

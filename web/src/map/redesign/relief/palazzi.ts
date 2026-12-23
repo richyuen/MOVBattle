@@ -7,7 +7,7 @@ import { facing, grid } from "../../../units/redesign/wood/shop";
 import { DEG, Profile, at, ballGeo, box, cap, hash, turn, type Geo, type Paint, type Pt } from "../wood/set";
 import { BROWN, HONEY, PANE, by, strut, tone } from "./joinery";
 import { outward } from "./lay";
-import { arched, stones } from "./masonry";
+import { stones } from "./masonry";
 import { gather } from "./northmen";
 import { BARK, BURNT } from "./scenery";
 import { ReliefShop, between, sawn, stain } from "./veneer";

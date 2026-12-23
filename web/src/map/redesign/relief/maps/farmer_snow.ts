@@ -3,7 +3,7 @@
 // sledges of logs, a snowman; and out on the ice, where no one walks, an igloo and its penguins.
 // Layout (kept): the colliders come from map/tabs/farmer_snow.ts, the same list the Turned wood set dresses (wood/maps/farmer_snow.ts); men may be set down
 // where they always could, in the field's oval. Only the ground's height is this look's own (relief/land/farmer_snow.ts).
-import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
+import { Matrix, Vector3 } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import type { Obstacle } from "../../../obstacles";
 import { floorBeingLaid } from "../../../../render/floor";

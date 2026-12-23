@@ -2,17 +2,16 @@
 // and how high the ground stands with it, campaign/stagePresentation.ts says; no one is stopped by what stands on it.
 import type { LevelContext, LevelDesign } from "../../kit";
 import type { HeightField } from "../../../terrain";
-import { DEG, Profile, at, ballGeo, feltTexture, hash, rgb, turn, type Pt } from "../../wood/set";
-import { CLAY, FIELDSTONE, GOLD, STRAW, appleTree, lying, sheaf } from "../farmyard";
-import { BROWN, HONEY, by, standing, strut, tone } from "../joinery";
+import { DEG, at, ballGeo, feltTexture, hash, rgb, type Pt } from "../../wood/set";
+import { CLAY, FIELDSTONE, GOLD, appleTree, lying, sheaf } from "../farmyard";
+import { BROWN, HONEY, by, strut, tone } from "../joinery";
 import { Lay } from "../lay";
 import { banner } from "../masonry";
-import { ballTree } from "../scenery";
 import { eased } from "../storeys";
 import { levelShop, rolledEdge } from "../table";
 import { stain } from "../veneer";
 
-const GRASS = stain(0.46, 0.64, 0.28), LIME = stain(0.72, 0.8, 0.36), APPLE = stain(0.86, 0.34, 0.22);
+const LIME = stain(0.72, 0.8, 0.36), APPLE = stain(0.86, 0.34, 0.22);
 
 /** The hill as a piece of turf of its own laid on the fields: a rail round its foot as round the map's, its grass the map's too, paler toward the top */
 function hill({ scene, height, base }: LevelContext): ReturnType<typeof levelShop> {

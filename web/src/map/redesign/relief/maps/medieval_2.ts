@@ -19,7 +19,7 @@ import { ReliefShop, Sheet, between, sawn, stain, under } from "../veneer";
 const LOOK: RoomLook = { ...WORKSHOP_DAY, lamp: rgb(1, 0.92, 0.78), lampPower: 1.3, fill: rgb(0.88, 0.95, 1.1), fillPower: 0.66, sun: { up: 36, turn: 158 } };
 const SAND = { stain: stain(0.94, 0.84, 0.59), cut: cut(-0.35, 1.15, [0, 0], 70) }, ROAD = { stain: stain(0.92, 0.77, 0.53), cut: cut(0.25, 1.2, [0, 0], 80) }, PLINTH = { stain: stain(0.78, 0.74, 0.67), cut: cut(0.04, 1.4, [-10, 28], 60) };
 
-const CLAY = stain(0.86, 0.47, 0.27), TEAL = stain(0.27, 0.56, 0.52), PLUM = stain(0.56, 0.36, 0.56), GOLD = stain(0.97, 0.76, 0.3), STRAW = stain(0.95, 0.8, 0.4), PLAIN = stain(1, 1, 1);
+const CLAY = stain(0.86, 0.47, 0.27), TEAL = stain(0.27, 0.56, 0.52), PLUM = stain(0.56, 0.36, 0.56), GOLD = stain(0.97, 0.76, 0.3), STRAW = stain(0.95, 0.8, 0.4);
 const LIME = stain(0.68, 0.81, 0.36), GRASS = stain(0.42, 0.66, 0.29), DEEP = stain(0.25, 0.5, 0.26), PINE = stain(0.17, 0.46, 0.3), AMBER = stain(0.95, 0.69, 0.2), ROSE = stain(0.97, 0.72, 0.74);
 
 // ---- the castle ----------------------------------------------------------------------------------------------------------------

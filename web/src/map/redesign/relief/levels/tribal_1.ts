@@ -65,7 +65,7 @@ const BEDS = [0.7, 1.4, 2.1, 2.85, 3.6, 4.3, 5.1, 5.8, 6.6, 7.4];
  * a slab still roofs the back of it, and the fire burns under that.
  */
 const cave = ({ scene, height, base }: LevelContext): void => {
-  const { shop, wood } = levelShop(scene, "t1lv"), fire = shop.paint("fire", rgb(1, 0.8, 0.5), { rough: 0.5, glow: 0.75 }), { x: cx, z: cz, from, to, half } = CAVE, m = at(cx, 0, cz);
+  const { shop, wood } = levelShop(scene, "t1lv"), fire = shop.paint("fire", rgb(1, 0.8, 0.5), { rough: 0.5, glow: 0.75 }), { x: cx, z: cz, to, half } = CAVE, m = at(cx, 0, cz);
   /** How far inside the hollow a place lies, m; how high the rock about it stands: least on the side one looks in over, most at the back */
   const hollow = (x: number, z: number) => Math.min(half - Math.abs(z) + (noise(x * 0.5, z * 0.5, 1215) - 0.5) * 0.9, to - x + (noise(x * 0.5 + 9, z * 0.5, 1215) - 0.5) * 0.9);
   const tall = (x: number, z: number) => {

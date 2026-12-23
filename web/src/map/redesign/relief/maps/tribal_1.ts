@@ -4,7 +4,6 @@
 // Layout (kept): the colliders come from map/tabs/tribal_1.ts, the same list the Turned wood set dresses (wood/maps/tribal_1.ts): the ledge stands on its ridges'
 // (2.8 m), the cliffs on its cliffs' (2.6 m). Only the ground's height is this look's own (relief/land/tribal_1.ts).
 import type { MapDesign } from "../../kit";
-import type { Obstacle } from "../../../obstacles";
 import { floorBeingLaid } from "../../../../render/floor";
 import { DEG, WORKSHOP_DAY, at, cap, hash, housePaints, rgb, room, type Geo, type Pt, type RoomLook } from "../../wood/set";
 import { by, standing } from "../joinery";
@@ -12,7 +11,7 @@ import { Lay, ease, melt, noise } from "../lay";
 import { CAMP, FLOOR, GRID, ISLAND, LEVEL, LINES, bearing, land, oval } from "../land/tribal_1";
 import { BURNT, boardRock, firTree, sawnBoard, stoneRing } from "../scenery";
 import { GRAIN, SPAN, circle, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "../table";
-import { BONE, CLAY, EARTH, HIDE, OCHRE, TEAL, bedded, birch, campFire, canoe, dreamHoop, drum, hideRack, huntPicture, idol, jar, tent, torch, totem, watcher } from "../tribes";
+import { BONE, CLAY, EARTH, OCHRE, TEAL, bedded, birch, campFire, canoe, dreamHoop, drum, hideRack, huntPicture, idol, jar, tent, torch, totem, watcher } from "../tribes";
 import { ReliefShop, Sheet, between, sawn, stain, under } from "../veneer";
 
 /** The lamp of a late October afternoon, low over one's left shoulder: long shades across the grass, and the painted rock in the light */

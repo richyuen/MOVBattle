@@ -4,7 +4,7 @@
 // people have left there. He rides on the spire as well. For whoever looks longer: a fairy ring in the mown grass, deer where the wood ends.
 // Layout (kept): the colliders come from map/tabs/legacy.ts, the same list the Turned wood set dresses (wood/maps/legacy.ts). Only the ground's height is
 // this look's own (relief/land/legacy.ts).
-import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
+import { Matrix, Vector3 } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import { floorBeingLaid } from "../../../../render/floor";
 import { facing, grid } from "../../../../units/redesign/wood/shop";

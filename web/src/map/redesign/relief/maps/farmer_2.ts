@@ -9,14 +9,14 @@ import type { Obstacle } from "../../../obstacles";
 import { floorBeingLaid } from "../../../../render/floor";
 import { DEG, WORKSHOP_DAY, at, ballGeo, hash, housePaints, rgb, room, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
 import {
-  FIELDSTONE, TEAL, WHITE, appleTree, barn, bush, cabbage, cairn, farmhouse, fieldGate, gatePost, granary, hayCart, haystack, lying, poplar, postMill, pressed, pumpkin, pumpkinHeap, rails, rick, ridge, rolls, rowsOf, scarecrow, sheaf, sheep, shepherdHut,
+  TEAL, WHITE, appleTree, barn, bush, cabbage, cairn, farmhouse, fieldGate, gatePost, granary, hayCart, haystack, lying, poplar, postMill, pressed, pumpkin, pumpkinHeap, rails, rick, ridge, rolls, rowsOf, scarecrow, sheaf, sheep, shepherdHut,
   signpost, skep, stoneWall, stook,
 } from "../farmyard";
 import { tone } from "../joinery";
 import { Lay, noise } from "../lay";
 import { FIELDS, GRID, LANE, LEVEL, LINES, VERGE, inField, land, oval } from "../land/farmer_2";
 import { BURNT, ballTree, boardRock, firTree } from "../scenery";
-import { BLUE, GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "../table";
+import { GRAIN, SPAN, cut, finishSet, fleet, footing, landGrain, levelBoards, rolledEdge, seaAndTable, seaRose } from "../table";
 import { ReliefShop, Sheet, between, sawn, stain, under } from "../veneer";
 
 /** The lamp of a late afternoon in August, low and golden over one's left shoulder: the walls' stones stand out, and the wheat is lit along its swell */

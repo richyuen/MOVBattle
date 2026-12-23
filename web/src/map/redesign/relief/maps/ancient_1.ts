@@ -9,7 +9,7 @@
 import type { Color3, Matrix } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import { floorBeingLaid } from "../../../../render/floor";
-import { DEG, WORKSHOP_DAY, at, ballGeo, cutout, hash, housePaints, rgb, room, turn, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
+import { DEG, WORKSHOP_DAY, at, ballGeo, cutout, hash, housePaints, rgb, room, type Geo, type Paint, type Pt, type RoomLook } from "../../wood/set";
 import { DOME, FOOT, LIME, TILE, caique, dome, house, jetty, jug, mill, pharos, potted, type Break, type House } from "../cyclades";
 import { CARVED, GILT, MARBLES, ashlar, band, brazier, colossus, cornice, cypress, fallen, gateway, inlaid, keyRing, olive, sunburst, temple, trireme } from "../hellas";
 import { RIGHT, by, tone } from "../joinery";

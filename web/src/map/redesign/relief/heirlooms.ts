@@ -3,7 +3,7 @@
 // along x. Drawn only.
 import { Matrix, Vector3, type Color3 } from "@babylonjs/core";
 import { facing, grid, tube } from "../../../units/redesign/wood/shop";
-import { Profile, at, box, hash, turn, type Geo, type Paint, type Pt } from "../wood/set";
+import { Profile, at, hash, turn, type Geo, type Paint, type Pt } from "../wood/set";
 import { hoopGeo, once } from "./embers";
 import { by, lettering, standing, strut, tone } from "./joinery";
 import { BURNT } from "./scenery";

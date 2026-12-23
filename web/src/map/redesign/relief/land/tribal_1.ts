@@ -4,7 +4,7 @@
 // on to the canoes. Worked out once, on grids, as Tribal Hills' is (relief/land/tribal_hills.ts).
 import type { HeightField } from "../../../terrain";
 import type { Pt } from "../../wood/set";
-import { Lay, ease, flowing, melt, noise, offLines, outside, rough } from "../lay";
+import { Lay, ease, flowing, melt, noise, offLines, rough } from "../lay";
 
 /** How high the tops of the boards lie, m: the sea's uppermost and the sand's; the turf's edge is at 0, and what is let into it (the trail, the dancing floor, the camp) lies `earth` under it */
 export const LEVEL = { sea: -1.5, sand: -0.45, earth: 0.12 };

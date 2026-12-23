@@ -12,7 +12,7 @@ import {
 } from "../farmyard";
 import { BROWN, CREAM, HONEY, RIGHT, by, cask, door, pane, pitched, standing, strut, tone, well } from "../joinery";
 import { Lay, ease, noise } from "../lay";
-import { BRIDGE, FIELDS, GRID, LEVEL, LINES, MILL, POOL, RIVER, SKIRT, deckAt, dry, inField, inland, land, oval, riverAt } from "../land/farmer_1";
+import { BRIDGE, FIELDS, GRID, LEVEL, LINES, MILL, RIVER, SKIRT, deckAt, dry, inField, inland, land, oval, riverAt } from "../land/farmer_1";
 import { coping, courses, roundTower } from "../masonry";
 import { BURNT, ballTree, boardRock, firTree, sawnBoard, sawnRound } from "../scenery";
 import { oblong } from "../storeys";

@@ -14,7 +14,6 @@ import { bareTree, pools, type Pool } from "../haunt";
 import { by, tone } from "../joinery";
 import { Lay, noise } from "../lay";
 import { battlements, courses } from "../masonry";
-import { BURNT } from "../scenery";
 import { cloud, orb, shaft } from "../shafts";
 import { eased, heap, prism } from "../storeys";
 import { cut, finishSet, landGrain, rolledEdge, seaAndTable } from "../table";
