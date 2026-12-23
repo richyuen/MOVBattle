@@ -3,8 +3,8 @@
 // The copy is built as the game builds the unit (the factory with the same options, then the same steps main.ts takes after it: decorative
 // stand-ins suppressed, a linked crewman's base body hidden). Its rig takes the active ?art design's proportions but not the design's meshes, so
 // the shapes sit where the figure is drawn (rule 4 of docs/physics-plan.md, option B); the fit is cached per unit type and those proportions.
-// Building it must not touch the battle (rule 3): Math.random is swapped for a seeded generator while it builds, the runtime id counter is put
-// back, and the copy is kept out of the shadows and disposed at once.
+// Building it must not touch the battle (rule 3): Math.random is swapped for a seeded generator while it builds, the runtime id counter and the
+// boards' are put back, and the copy is kept out of the shadows and disposed at once.
 import { withPartsMerged } from "../units/redesign/wood/shop";
 import { TransformNode, Vector3 } from "@babylonjs/core";
 import { RuntimeUnit } from "../units/runtimeUnit";

@@ -80,6 +80,7 @@ import { ShadowProxies, pieceWorld } from "./units/shadowProxy";
 import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
 import { markMaterialsByOwnMeshes } from "./units/materialDirty";
 import { RuntimeUnit } from "./units/runtimeUnit";
+import { boardsBuilt } from "./units/propBuilder";
 import { balanceFor, crowdPartsFor, freeFallenOn, impactFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn, softLiving } from "./physics/mode";
 import { balance } from "./physics/balance";
 import { impact } from "./physics/impact";
@@ -511,8 +512,8 @@ const visualEffects = new VisualEffects(scene);
 // What the worker's battle makes besides its units (mirror/sceneMirror.ts), watched in the worker and built on the page
 const sceneMirrorSource = mirrorRole === "worker" ? new SceneMirrorSource(scene, (n) => unitMirror!.refOf(n), () => unitMirror!.changes()) : null;
 const sceneMirrorSink = mirrorRole === "page" ? new SceneMirrorSink(scene, (ref) => unitMirror!.nodeAt(ref)) : null;
-/** Worker: the spawn calls the battle made since the last frame (a summon), for the page to make too */
-const mirrorSpawns: { unitId: string; team: number; at: [number, number, number]; options: Record<string, unknown> }[] = [];
+/** Worker: the spawn calls the battle made since the last frame (a summon), for the page to make too, its boards cut by the same numbers */
+const mirrorSpawns: { unitId: string; team: number; at: [number, number, number]; options: Record<string, unknown>; boards: typeof boardsBuilt }[] = [];
 let mirrorSpawnDepth = 0;
 /** Worker: the shakes and shots since the last frame, for the page's camera and speakers */
 type MirrorCue = { k: "heavy" | "explosion"; intensity: number } | { k: "blast"; at: [number, number, number]; scale: number } | { k: "cotton"; list: number[]; at: number } | { k: "launch"; shape: Parameters<SoundEffects["launch"]>[0]; at: { x: number; y: number; z: number } };
@@ -607,6 +608,8 @@ let replayReady: { seed: number; key: string; moments: Moment[]; winner: number 
 /** Asked for: the next battle handed to the worker is this one again */
 let replayAsked: { seed: number; key: string; moments: Moment[]; winner: number | null } | null = null;
 let replayWatched: { winner: number | null } | null = null;
+/** The result is up over a level's replay that was stopped (stopBattle): no one on the field has won yet, so no one cheers */
+let replayBroken = false;
 let replayRate = 1;
 const replayBadge = document.createElement("div");
 replayBadge.id = "replayBadge";
@@ -926,7 +929,7 @@ ragdolls.install(scene);
 /** The side left standing at the result, or null for a draw */
 function lifeWinner(): number | null {
   const a = simulation.getLivingCount(0), b = simulation.getLivingCount(1);
-  return a === b ? null : a > b ? 0 : 1;
+  return a === b || replayBroken ? null : a > b ? 0 : 1;
 }
 (window as any).__ragdolls = ragdolls; // for timing scripts
 (window as any).__simulation = simulation; // for measuring scripts (scenario-spread.mjs SETUP)
@@ -1209,7 +1212,7 @@ function spawnRuntimeUnit(
   if (mirrorRole !== "worker") return buildRuntimeUnit(unitId, team, position, options);
   // The worker: a unit the battle makes is sent to the page as its spawn call (the page builds the same unit), and its nodes are not the scene mirror's
   if (mirrorSpawnDepth === 0 && stateMachine.currentState === GameState.Simulation) {
-    mirrorSpawns.push({ unitId, team, at: [position.x, position.y, position.z], options: { ...options, linkedParent: options.linkedParent ? unitMirror!.units.indexOf(options.linkedParent) : -1 } });
+    mirrorSpawns.push({ unitId, team, at: [position.x, position.y, position.z], options: { ...options, linkedParent: options.linkedParent ? unitMirror!.units.indexOf(options.linkedParent) : -1 }, boards: { ...boardsBuilt } });
   }
   mirrorSpawnDepth++;
   sceneMirrorSource!.suspended++;
@@ -1711,7 +1714,7 @@ function applyCampaignPlacements(placements: CampaignPlacementSpec[]): void {
     );
     if (!spawned) continue;
     // A stage's per-unit yaw (degrees): rotation.y grows toward +z from the team's starting facing
-    if (placement.yaw) spawned.body.root.rotation.y += (placement.yaw * Math.PI) / 180;
+    if (placement.yaw) spawned.turnAtSpawn((placement.yaw * Math.PI) / 180);
     if (placement.locked) {
       lockedCampaignRootIds.add(spawned.runtimeId);
     }
@@ -2211,7 +2214,8 @@ function startBattle(immediate = false): void {
 
 /** Space, Tab or the touch Stop button during the countdown or the fight: call it off and go back to placement with the armies where they were set down. */
 function stopBattle(): void {
-  if (director.active) endReplay();
+  const replay = director.active;
+  if (replay) endReplay();
   endPaintStroke();
   sfx.silence();
   if (stateMachine.currentState === GameState.Countdown) {
@@ -2226,6 +2230,14 @@ function stopBattle(): void {
   }
   if (stateMachine.currentState !== GameState.Simulation) return;
   simulation.endSimulation(worldTimeSeconds);
+  if (replay && campaignSession) {
+    // a level's replay: back to the result it was watched from, which has the way on to the next level, over the field as the replay leaves it
+    if (handed) battleWorker?.postMessage({ type: "stop", id: handed.id });
+    replayBroken = true;
+    stateMachine.setState(GameState.Result);
+    resultOverlayEl.classList.add("visible");
+    return;
+  }
   clearStagePresentation();
   playAgain();
   if (!campaignSession) showStatus("Battle stopped.");
@@ -2239,6 +2251,7 @@ function enterSimulation(): void {
   if (mirrorRole === "worker") unitMirror!.register(mirrorOrder(placedUnits));
   // a new battle's moments are noted afresh; a replay's were noted the first time
   fallenNoted.clear();
+  replayBroken = false;
   if (!replayAsked) { recorder.reset(); manual.used = false; }
   battlePaused = false;
   beginWorkerBattle();
@@ -2309,9 +2322,13 @@ function loseWorker(why: string): void {
   battleWorker = null;
   battleWorkerReady = false;
   mirrorStats.ready = false;
+  withdrawHighlights();
   if (!mirrored) { handed = null; return; }
   if (!handed?.framed) { fightHere(why); return; }
-  if (stateMachine.currentState === GameState.Simulation) { stopBattle(); showStatus("The battle had to stop. Start it again."); }
+  if (stateMachine.currentState !== GameState.Simulation) return;
+  const replay = director.active;
+  stopBattle();
+  showStatus(replay ? NO_REPLAY : "The battle had to stop. Start it again.");
 }
 
 /** A countdown has begun: the worker is sent the field to build */
@@ -2397,18 +2414,24 @@ function offerHighlights(winner: number | null): void {
   if (btnResultHighlightsEl) btnResultHighlightsEl.style.display = replayReady ? "" : "none";
 }
 
+const NO_REPLAY = "This battle can no longer be replayed.";
+/** The worker is gone, or could not begin the replay: the page by itself could only fight another battle */
+function withdrawHighlights(): void {
+  replayReady = null;
+  if (btnResultHighlightsEl) btnResultHighlightsEl.style.display = "none";
+}
+
 /** Watch highlights: the field as it stood, the same seed, the battle again */
 function watchHighlights(): void {
   const r = replayReady;
   if (!r || stateMachine.currentState !== GameState.Result) return;
   replayAsked = r;
-  playAgain();
+  standAsPlaced(); // (not playAgain: that loads a level anew, without the player's men)
   const roots = placedUnits.filter((u) => !u.linkedParent);
-  if (JSON.stringify(fieldNow(roots)) !== r.key) { replayAsked = null; showStatus("This battle can no longer be replayed."); return; }
+  if (JSON.stringify(fieldNow(roots)) === r.key) handToWorker();
+  if (!handed) { replayAsked = null; showStatus(NO_REPLAY); return; }
   replayWatched = { winner: r.winner };
-  handToWorker();
   startBattle(true);
-  if (!mirrored) { replayAsked = null; replayWatched = null; showStatus("Highlights need the battle worker; this is a new battle."); return; }
   director.start(r.moments);
   replayRate = 1;
   replayBadge.style.display = "";
@@ -2436,11 +2459,16 @@ function endReplay(): void {
   bodyEl.classList.remove("replaying");
 }
 
-/** The battle just begun is fought on the page after all: nothing of it has been drawn yet */
+/** The battle just begun is fought on the page after all: nothing of it has been drawn yet. A replay is called off instead */
 function fightHere(why: string): void {
+  const replay = director.active;
   mirrorStats.why = why;
-  console.warn("battle fought on the page:", why);
+  console.warn(replay ? "the replay is called off:" : "battle fought on the page:", why);
   endWorkerBattle();
+  if (!replay) return;
+  withdrawHighlights();
+  stopBattle();
+  showStatus(NO_REPLAY);
 }
 
 /** The worker's battle is over for this side, or was never begun: the units stand as they did before it */
@@ -2485,6 +2513,7 @@ function mirrorApply(): void {
     // What the frame stands on, in the worker's order: the units it made (built here from the same calls), then the rest of what it made
     for (const s of m.spawns ?? []) {
       const parent = s.options.linkedParent >= 0 ? unitMirror!.units[s.options.linkedParent] : undefined;
+      Object.assign(boardsBuilt, s.boards);
       buildRuntimeUnit(s.unitId, s.team, new Vector3(s.at[0], s.at[1], s.at[2]), { ...s.options, linkedParent: parent });
     }
     if (m.spawns?.length) mirrorStats.summons = ((mirrorStats.summons as number) ?? 0) + unitMirror!.append(placedUnits);
@@ -2532,14 +2561,16 @@ function onPageMessage(m: any): void {
     stopWorkerBattle();
     workerRate = 1;
     workerPaused = false;
+    resetBattle({ suppressStatus: true });
+    loadMapById(m.map);
+    // The battle's own numbers start here, once the map stands and not before: a map new to this worker takes some 150,000 random numbers to build,
+    // and for the battle's replay it stands already
     if (typeof m.seed === "number") {
       RuntimeUnit.restartIds();
       worldTimeSeconds = 0;
       landingHold = null;
       Math.random = seededRandom(m.seed);
     }
-    resetBattle({ suppressStatus: true });
-    loadMapById(m.map);
     for (const u of m.units) {
       const unit = spawnRuntimeUnit(u.id, u.team, new Vector3(u.at[0], u.at[1], u.at[2]));
       if (unit) unit.body.root.rotation.y = u.yaw;
@@ -2943,15 +2974,35 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
 }
 
 function playAgain(): void {
+  if (campaignSession) {
+    leaveBattle();
+    reloadCurrentCampaignScenario("Campaign battle reloaded.");
+    return;
+  }
+  standAsPlaced();
+  // Rebuild budget from scratch, then subtract placed unit costs
+  budgetSystem = new BudgetSystem(
+    BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
+  );
+  for (const unit of placedUnits) {
+    if (unit.linkedParent) continue;
+    budgetSystem.trySpend(unit.team, unit.definition.cost);
+  }
+  updateBudgetDisplay();
+  showStatus("Ready for another round!");
+}
+
+function leaveBattle(): void {
   if (director.active) endReplay();
   lastBattleRecap = null;
   sfx.silence();
   ragdolls.clear();
   endWorkerBattle();
-  if (campaignSession) {
-    reloadCurrentCampaignScenario("Campaign battle reloaded.");
-    return;
-  }
+}
+
+/** Back to placement with everyone who was set down before the battle where he stood then, a level's own men and the player's alike, and nobody else */
+function standAsPlaced(): void {
+  leaveBattle();
   resultOverlayEl.classList.remove("visible");
 
   for (let i = placedUnits.length - 1; i >= 0; i--) {
@@ -2971,19 +3022,13 @@ function playAgain(): void {
     spawnLinkedActorsForParent(unit);
   }
 
-  // Rebuild budget from scratch, then subtract placed unit costs
-  budgetSystem = new BudgetSystem(
-    BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
-  );
-  for (const unit of placedUnits) {
-    if (unit.linkedParent) continue;
-    budgetSystem.trySpend(unit.team, unit.definition.cost);
-  }
-
   simulation.clearField();
   projectileSystem.dispose();
   visualEffects.dispose();
   impactPresentation.reset();
+  // The ground mended and the fallen blocks swept up now, not by the next frame drawn in placement: a replay begins before there is one
+  battleMarks?.sync(NO_UNITS, false, true);
+  blockDebris?.sync(worldTimeSeconds, false);
 
   removeMode = false;
   btnRemoveEl?.classList.remove("remove-active");
@@ -2991,8 +3036,6 @@ function playAgain(): void {
   bodyEl.classList.remove("in-battle");
   setPlacementGuidesVisible(scene, true);
   stateMachine.setState(GameState.Placement);
-  updateBudgetDisplay();
-  showStatus("Ready for another round!");
 }
 
 function loadCampaignScenario(statusMessage?: string): void {
@@ -5642,8 +5685,7 @@ function finaleStep(dt: number): number {
   if (finaleClock < 0 && mirrorRole === "worker") finaleClock = 0;
   if (finaleClock < 0) {
     finaleClock = 0;
-    const a = simulation.getLivingCount(0), b = simulation.getLivingCount(1);
-    const winners = a === b ? [] : simulation.units.filter((u) => !u.isDead && !u.hasLeft && !u.linkedParent && u.team === (a > b ? 0 : 1));
+    const side = lifeWinner(), winners = simulation.units.filter((u) => !u.isDead && !u.hasLeft && !u.linkedParent && u.team === side);
     const every = Math.max(1, Math.ceil(winners.length / FINALE.cheers));
     const fx = finaleEffects = new VisualEffects(scene);
     withOwnRandom(() => winners.forEach((u, i) => { if (i % every === 0) fx.spawnConfetti(u.position.clone()); }), finaleRandom);

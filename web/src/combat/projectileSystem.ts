@@ -2416,6 +2416,7 @@ export class ProjectileSystem {
     for (const w of this._tows) w.rope.dispose();
     this._tows.length = 0;
     this._fireworks.length = 0;
+    this._fireworkClock = 0; // a sum that ran on from battle to battle rounded otherwise in each, and a spell burst a step sooner or later
     for (const l of this._litter) l.mesh.dispose();
     this._litter.length = 0;
     this._active.length = 0;

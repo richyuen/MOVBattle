@@ -6,6 +6,7 @@ import { VAMPIRE_BAT_NODE, VAMPIRE_BAT_WING, vampireBatBeat } from "./spookyDres
 import { RAPTOR_MOUTH } from "./raptorBody";
 import { ChainWhip, SpinnerMaces } from "./secretDress";
 import { activeDesign } from "./redesign/kit";
+import { boardsBuilt } from "./propBuilder";
 import { balance, stanceScale } from "../physics/balance";
 
 /*
@@ -197,18 +198,26 @@ export interface MirroredState { toppled: boolean; downed: boolean; left: boolea
 
 export class RuntimeUnit {
   private static _nextRuntimeId = 1;
-  /** Runs `build` and then puts the id counter back, so a throwaway unit (physics/shapes.ts's fit build) takes no id from the battle: ids pick sides in the simulation */
+  /**
+   * Runs `build` and then puts back the numbers units are built by, their ids and their boards' (propBuilder.ts boardsBuilt), so a throwaway unit
+   * (physics/unitShapes.ts's fit build) takes none from the battle: ids pick sides in the simulation, and a board is cut by its number
+   */
   static withoutTakingIds<T>(build: () => T): T {
-    const next = RuntimeUnit._nextRuntimeId;
+    const next = RuntimeUnit._nextRuntimeId, boards = { ...boardsBuilt };
     try {
       return build();
     } finally {
       RuntimeUnit._nextRuntimeId = next;
+      Object.assign(boardsBuilt, boards);
     }
   }
-  /** Starts the id counter again at `at`: a scenario check does, since ids pick sides and seed each man's own noise, so a check is one battle whatever the page made before it */
+  /**
+   * Starts those numbers again, the ids at `at`. A battle that has to be one battle whatever was built before it does: a scenario check, and a worker's
+   * battle, which the highlights fight again. Any other number that units are built by and that counts on from battle to battle belongs here too
+   */
   static restartIds(at = 1): void {
     RuntimeUnit._nextRuntimeId = at;
+    boardsBuilt.round = boardsBuilt.slab = 0;
   }
   static timeNowSeconds: () => number = () => performance.now() / 1000;
 
@@ -3547,6 +3556,12 @@ export class RuntimeUnit {
     if (this.healthBarBg) this.healthBarBg.isVisible = true;
 
     this.animator.setState(AnimState.Idle);
+  }
+
+  /** Turns him where he was set down, by so many radians, for good: he is put back to it (resetToSpawn) as to his place */
+  turnAtSpawn(by: number): void {
+    this._spawnRotationY += by;
+    this.body.root.rotation.y = this._spawnRotationY;
   }
 
   /** [S] 519 the Infernal Whip's chain (secretDress CHAIN_WHIP): laid out at his first frame, then pinned to his fist and dragged each step. */

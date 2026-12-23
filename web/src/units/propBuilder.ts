@@ -7802,7 +7802,12 @@ const ROUND_SHADE = 0.12;
 const STIFFY_UPRIGHT = { x: [0.713, -0.501, 0.491] as const, y: [-0.174, 0.552, 0.816] as const, z: [-0.68, -0.667, 0.306] as const, at: [0.062, 0.054, 0.36] as const };
 const STIFFY_SHIELD = { board: 0.3, rim: 1.1, stud: 0.016, studs: 12, inner: 4, dark: new Color3(0.2, 0.09, 0.09) };
 const ROUND_PAINT = 1.45;
-let roundBoardSerial = 0;
+/**
+ * How many round boards and slabs have been built: each is cut and painted by its number. That is more than looks: a round one's face has more pieces or
+ * fewer (each takes 31 of the battle's random numbers), and a slab's man holds it by where its eye hole sits (ProceduralAnimator._holdSlab). So they are
+ * numbered from the first again wherever the men's ids are (RuntimeUnit.restartIds).
+ */
+export const boardsBuilt = { round: 0, slab: 0 };
 // The protector's plank shield (units/tribal.protector), in the shield's own units before the 1.9 carry scale: width and height (the render: about half as wide as
 // tall, shin to over the crown), the face opening across and how far above the middle it sits (as a share of the height)
 const SLAB_WIDE = 0.34;
@@ -7882,7 +7887,6 @@ const ASPIS = { radius: 0.36, thick: 0.035, notch: 0.42, notchAt: 0.64, rim: 0.0
  */
 const ASPIS_WAVE = { at: [100, 220, 335], from: 0.5, size: 0.36, lead: 0.4, turns: 0.85, shrink: 0.72, band: 0.2, tail: 0.3, thin: 0.35, steps: 22 };
 const SLAB_FACETS = { deep: 0.06, rows: 3, front: 1.0, bevel: 0.7, seam: 0.006 };
-let slabSerial = 0;
 /*
  * The painter's palette (328; renaissance.painter.jpg: a big flat red-brown kidney board wider than the torso, held out from the shoulder at chest height
  * on the off hand, a thumb hole by a notch cut in its inner edge, three fat smears of team paint on its face). Not an oval at the hip: the old board was a
@@ -8596,8 +8600,8 @@ function buildShield(scene: Scene, type: ShieldType, s: number, accent: Color3, 
         return m;
       };
       // Each board its own (see ROUND_FACES): its wood a shade off its neighbours', and one of the painted faces turned to its own angle
-      const r = (k: number) => roundBoardSeed(roundBoardSerial, k);
-      roundBoardSerial++;
+      const r = (k: number) => roundBoardSeed(boardsBuilt.round, k);
+      boardsBuilt.round++;
       const own = board.scale(1 - ROUND_SHADE + r(1) * ROUND_SHADE * 2);
       const shield = disc("rshield", 0.36, 0.03);
       shield.material = mat(scene, own);
@@ -8921,13 +8925,13 @@ function buildShield(scene: Scene, type: ShieldType, s: number, accent: Color3, 
       // SLAB_EYE across at face height (SLAB_EYE_UP of the height above the middle) rimmed by a round lip. The root is an empty node, so the opening is a true
       // hole and his face shows through it. The face is +z. The pieces round the opening keep the name slabPlank (the animator reads the opening off them).
       const stone = new Color3(0.68, 0.36, 0.25);
-      const r = (k: number) => roundBoardSeed(slabSerial + 0.5, k);
-      slabSerial++;
+      const r = (k: number) => roundBoardSeed(boardsBuilt.slab + 0.5, k);
+      boardsBuilt.slab++;
       const shield = new Mesh("slabshield", scene);
       const W = SLAB_WIDE * s, H = SLAB_TALL * s, eye = SLAB_EYE * s, eyeY = SLAB_EYE_UP * H, D = SLAB_FACETS.deep * s;
       const half = eye * 0.5;
       // A corner's share in [-0.5, 0.5), keyed on where it sits on the slab, so neighbouring pieces move a shared corner alike
-      const bump = (x: number, y: number, k: number) => roundBoardSeed(slabSerial + 0.5, Math.round(x / W * 40) * 131 + Math.round(y / H * 40) * 17 + k) - 0.5;
+      const bump = (x: number, y: number, k: number) => roundBoardSeed(boardsBuilt.slab + 0.5, Math.round(x / W * 40) * 131 + Math.round(y / H * 40) * 17 + k) - 0.5;
       const piece = (x0: number, x1: number, y0: number, y1: number, tops: boolean) => {
         const box = MeshBuilder.CreateBox("slabPlank", { width: x1 - x0, height: y1 - y0, depth: D }, scene);
         const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5;
@@ -9038,7 +9042,7 @@ function buildShield(scene: Scene, type: ShieldType, s: number, accent: Color3, 
         const at = lump.getVerticesData(VertexBuffer.PositionKind);
         if (at) {
           for (let v = 0; v < at.length; v += 3) {
-            const k = 0.72 + 0.56 * roundBoardSeed(slabSerial + i, Math.round(at[v] / size * 9) * 97 + Math.round(at[v + 1] / size * 9) * 57 + Math.round(at[v + 2] / size * 9) * 31);
+            const k = 0.72 + 0.56 * roundBoardSeed(boardsBuilt.slab + i, Math.round(at[v] / size * 9) * 97 + Math.round(at[v + 1] / size * 9) * 57 + Math.round(at[v + 2] / size * 9) * 31);
             at[v] *= k; at[v + 1] *= k; at[v + 2] *= k;
           }
           lump.setVerticesData(VertexBuffer.PositionKind, at);
