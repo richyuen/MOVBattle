@@ -34,7 +34,7 @@ import { BATTLE_CONFIG } from "./core/battleConfig";
 import type { BattleResult } from "./core/battleResult";
 
 import { artUnitIds, loadArtStyle } from "./units/redesign/kit";
-import { layoutOverlay, mapArtName, sceneryStats } from "./map/redesign/kit";
+import { layoutOverlay, mapArtComing, mapArtName, sceneryStats } from "./map/redesign/kit";
 let layoutOverlayOff: (() => void) | null = null;
 import { ALL_UNITS, getUnit } from "./data/unitDefinitions";
 import { getAttackProfile } from "./data/combatProfiles";
@@ -1298,6 +1298,10 @@ function clearPendingCampaignResolution(): void {
 function loadMapById(mapId: BattleMapId): void {
   if (clearStagePresentation()) scout?.sight.forget();
   if (activeMapInstance.id === mapId) return;
+  putUpMap(mapId);
+}
+
+function putUpMap(mapId: BattleMapId): void {
   activeMapInstance.dispose?.();
   activeMapInstance = loadBattleMap(scene, mapId);
   setActiveHeightField(activeMapInstance.height ?? null);
@@ -5583,7 +5587,8 @@ const gameApi = {
 if (mirrorRole === "page") (gameApi as Record<string, unknown>).mirrorStats = () => ({ ...mirrorStats, mine: mirrored, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched, scene: { ...sceneMirrorSink!.counts } });
 /** A regression scenario run in the worker: its pass and every unit's end state, to compare with the same check run in the page */
 if (mirrorRole === "page") (gameApi as Record<string, unknown>).mirrorCheck = (name: unknown) => new Promise((done) => { const id = nextMirrorCheck++; mirrorChecks.set(id, done); battleWorker?.postMessage({ type: "check", id, name }); });
-(window as any).artReady = loadArtStyle().then((name) => { (window as any).artUnits = artUnitIds(); return name; });
+// (a map look that is a file of its own, `?mapart=wood`, comes after the first map stands: that map is put up again in it, out of the battle's random numbers)
+(window as any).artReady = Promise.all([loadArtStyle(), mapArtComing?.then(() => withOwnRandom(() => putUpMap(activeMapInstance.id)))]).then(([name]) => { (window as any).artUnits = artUnitIds(); return name; });
 (window as any).MOVBattle = gameApi;
 // The worker is a second copy of the game: it is started at the player's first click or key, once this one is up, and is ready long before an
 // army is. A page no one plays (a capture script's) never pays for it.

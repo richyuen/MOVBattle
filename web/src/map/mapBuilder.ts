@@ -2335,6 +2335,11 @@ function growOak(
   scene: Scene, parent: Mesh, foot: Vector3, height: number, r: (n: number) => number,
   mats: { light: StandardMaterial; dark: StandardMaterial; wood: StandardMaterial },
 ): void {
+  // (where no one will see it: as many meshes, and no more)
+  if (mapUnseen()) {
+    for (let i = 0; i < 3 + 2 * OAK_LIMBS + OAK_SKIRT; i++) MeshBuilder.CreateBox("oakBole", { size: 0.1 }, scene).parent = parent;
+    return;
+  }
   const glow = scene.getGlowLayerByName("glow");
   const shadows = sunShadows(scene);
   const up = new Vector3(0, 1, 0);

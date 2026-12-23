@@ -8,6 +8,7 @@ import type { MapBuildResult } from "../mapBuilder";
 import type { RuntimeUnit } from "../../units/runtimeUnit";
 import { drape, groundHeightAt, markStatic, type HeightField } from "../terrain";
 import { amendFloor, beginFloor, endFloor } from "../../render/floor";
+import relief from "./styles/relief";
 
 /** What a map design gets: the scene, the layout it must keep, and the old build's meshes (already hidden; a design may read their shapes). */
 export interface MapSetContext {
@@ -52,21 +53,21 @@ export interface MapStyle {
   grounds?: Record<string, HeightField>;
 }
 
-const styles = import.meta.glob<{ default: MapStyle }>("./styles/*.ts", { eager: true });
 // The carved relief (`styles/relief.ts`) by default; `?mapart=<file in styles/>` picks another, `?mapart=none` draws the old look on its own flat ground
-const styleId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mapart") ?? "relief";
-const active: MapStyle | null = (styleId && styles[`./styles/${styleId}.ts`]?.default) || null;
-const groundId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("ground") ?? styleId;
-const grounds = (groundId && styles[`./styles/${groundId}.ts`]?.default.grounds) || {};
+const asked = (what: string): string | null => typeof location === "undefined" ? null : new URLSearchParams(location.search).get(what);
+const styleId = typeof location === "undefined" ? null : asked("mapart") ?? "relief", groundId = asked("ground") ?? styleId;
+let active: MapStyle | null = styleId === "relief" ? relief : null;
+let grounds = (groundId === "relief" && relief.grounds) || {};
+// Every other look is a file of its own, fetched when the address asks for it: no one else pays for a set they will not see
+const others = import.meta.glob<{ default: MapStyle }>(["./styles/*.ts", "!./styles/relief.ts"]);
+const fetched = (id: string | null, then: (style: MapStyle) => void) => { const file = id ? others[`./styles/${id}.ts`] : undefined; return file ? file().then((of) => then(of.default)) : null; };
+const look = fetched(styleId, (style) => { active = style; }), land = fetched(groundId, (style) => { grounds = style.grounds ?? {}; });
+/** Another look than the game's own is on its way: settles once it is here, and the map that stands has to be put up again (main.ts). Null when there is none. */
+export const mapArtComing: Promise<unknown> | null = look || land ? Promise.all([look, land]) : null;
 
-/** The active map style's name, or null for the old look */
+/** The active map style's name (of one still on its way too), or null for the old look */
 export function mapArtName(): string | null {
-  return active?.name ?? null;
-}
-
-/** The map keys the active style redraws */
-export function mapArtIds(): string[] {
-  return active ? Object.keys(active.maps) : [];
+  return active?.name ?? (look ? styleId : null);
 }
 
 let scenerySeed = 0x5ce7e;
@@ -125,7 +126,8 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
   const design = active?.maps[mapId];
   const prior = new Set(scene.meshes);
   let layout: MapBuildResult;
-  unseen = !!design || scene.getEngine() instanceof NullEngine;
+  // (nor one that stands only until the look asked for has come)
+  unseen = !!design || (!!look && !active) || scene.getEngine() instanceof NullEngine;
   const lay = VertexData.prototype.applyToMesh;
   if (unseen) VertexData.prototype.applyToMesh = function (this: VertexData, mesh, updatable) { return lay.call(GUIDES.test(mesh.name) ? this : outermost(this), mesh, updatable); };
   try { layout = build(); } finally { unseen = false; VertexData.prototype.applyToMesh = lay; }
