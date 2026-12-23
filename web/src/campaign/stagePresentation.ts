@@ -13,6 +13,11 @@ let seated: ((unit: RuntimeUnit) => Seat | null) | null = null;
 /** Where a man who keeps a seat on the scenery is drawn just now, for what lies under his feet (render/teamBases.ts); null for all the others */
 export const seatOf = (unit: RuntimeUnit): Seat | null => seated?.(unit) ?? null;
 
+// What moves a man for a drawn frame here does it after the terrain has lifted him (map/terrain.ts), so it is undone before the terrain's: he is given
+// back as he was found, lift and all, and the terrain then takes its own off, to the bit. The other way round he would keep the lift, and climb by it
+// every frame.
+const undoFirst = (scene: Scene, restore: () => void) => scene.onAfterRenderObservable.add(restore, undefined, true);
+
 // Scenery seats use clear departure coordinates in the flat simulation. Draw
 // the actor on the adjacent crown until it leaves its seat, then lower it onto
 // that clear approach over its first four metres. Restore before simulation;
@@ -46,16 +51,13 @@ function crownSeats(scene: Scene, units: RuntimeUnit[], base: HeightField | null
   const restore = () => {
     for (const [unit, p] of saved) {
       if (unit.body.root.isDisposed()) continue;
-      // Terrain's after-render observer has removed its own lift by now.
-      unit.position.x = p.x;
-      unit.position.y = p.y - (base?.(p.x, p.z) ?? 0);
-      unit.position.z = p.z;
+      unit.position.copyFrom(p);
       unit.body.root.computeWorldMatrix(true);
       for (const node of unit.body.root.getDescendants(false)) node.computeWorldMatrix(true);
     }
     saved.clear();
   };
-  const after = scene.onAfterRenderObservable.add(restore);
+  const after = undoFirst(scene, restore);
   cleanup = () => { seated = null; restore(); scene.onBeforeRenderObservable.remove(before); scene.onAfterRenderObservable.remove(after); };
 }
 
@@ -726,7 +728,7 @@ function putPieces(scene: Scene, id: string, units: RuntimeUnit[], base: HeightF
       }
       heights.clear();
     };
-    const after = scene.onAfterRenderObservable.add(restore);
+    const after = undoFirst(scene, restore);
     cleanup = () => {
       seated = null;
       restore();
@@ -783,7 +785,7 @@ function putPieces(scene: Scene, id: string, units: RuntimeUnit[], base: HeightF
       for (const node of body.root.getDescendants(false)) node.computeWorldMatrix(true);
       mounted = false;
     };
-    const after = scene.onAfterRenderObservable.add(restore);
+    const after = undoFirst(scene, restore);
     cleanup = () => {
       restore();
       scene.onBeforeRenderObservable.remove(before);
