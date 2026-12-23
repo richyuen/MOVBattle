@@ -2238,9 +2238,8 @@ function stopBattle(): void {
     resultOverlayEl.classList.add("visible");
     return;
   }
-  clearStagePresentation();
   playAgain();
-  if (!campaignSession) showStatus("Battle stopped.");
+  showStatus("Battle stopped.");
 }
 
 function fitPlacedShapes(): void {
@@ -2426,7 +2425,7 @@ function watchHighlights(): void {
   const r = replayReady;
   if (!r || stateMachine.currentState !== GameState.Result) return;
   replayAsked = r;
-  standAsPlaced(); // (not playAgain: that loads a level anew, without the player's men)
+  standAsPlaced();
   const roots = placedUnits.filter((u) => !u.linkedParent);
   if (JSON.stringify(fieldNow(roots)) === r.key) handToWorker();
   if (!handed) { replayAsked = null; showStatus(NO_REPLAY); return; }
@@ -2725,9 +2724,7 @@ function resetBattle(options: {
   if (!options.preserveCampaignSession) {
     clearLockedCampaignUnits();
   }
-  if (options.restoreSandboxMap && activeMapInstance.id !== sandboxMapId) {
-    loadMapById(sandboxMapId);
-  }
+  if (options.restoreSandboxMap) loadMapById(sandboxMapId); // (where the level stood on this very map, only its own set goes)
   updateBudgetDisplay();
   resultOverlayEl.classList.remove("visible");
   if (!options.preserveGallerySession) {
@@ -2973,36 +2970,48 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
   }
 }
 
+/**
+ * Another go at the battle just fought, or called off: everyone back where he was set down, to be changed and sent in again. In a level that is its own men
+ * and the player's, what the level stands on its map and what is left of the budget (no battle spends any): the bare level is `resetBattle`'s
+ */
 function playAgain(): void {
-  if (campaignSession) {
-    leaveBattle();
-    reloadCurrentCampaignScenario("Campaign battle reloaded.");
-    return;
-  }
-  standAsPlaced();
-  // Rebuild budget from scratch, then subtract placed unit costs
-  budgetSystem = new BudgetSystem(
-    BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
-  );
-  for (const unit of placedUnits) {
-    if (unit.linkedParent) continue;
-    budgetSystem.trySpend(unit.team, unit.definition.cost);
+  if (campaignSession && !mirrored) setLevelUpAnew(); else standAsPlaced();
+  if (!campaignSession) {
+    // Rebuild budget from scratch, then subtract placed unit costs
+    budgetSystem = new BudgetSystem(
+      BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
+    );
+    for (const unit of placedUnits) {
+      if (unit.linkedParent) continue;
+      budgetSystem.trySpend(unit.team, unit.definition.cost);
+    }
   }
   updateBudgetDisplay();
   showStatus("Ready for another round!");
 }
 
-function leaveBattle(): void {
+/**
+ * A level after a battle this page fought itself: loaded anew, and the player's men set down in it again. Such a battle leaves marks on men that putting them
+ * back does not take off (a Flintlock has thrown his pistols away, a heavy man's body was swept off the field), and a level's own men have always been built
+ * afresh for another try. The worker's battle leaves none: the men here only showed it
+ */
+function setLevelUpAnew(): void {
+  sfx.silence();
+  const budget = budgetSystem;
+  const own = placedUnits.filter((u) => !u.linkedParent && u.spawnRole !== "summoned" && !isCampaignUnitLocked(u))
+    .map((u) => ({ id: u.definition.id, team: u.team, at: u.spawnPosition }));
+  loadCampaignScenario();
+  budgetSystem = budget;
+  for (const man of own) spawnRuntimeUnit(man.id, man.team, man.at);
+}
+
+/** Back to placement with everyone who was set down before the battle where he stood then, a level's own men and the player's alike, and nobody else */
+function standAsPlaced(): void {
   if (director.active) endReplay();
   lastBattleRecap = null;
   sfx.silence();
   ragdolls.clear();
   endWorkerBattle();
-}
-
-/** Back to placement with everyone who was set down before the battle where he stood then, a level's own men and the player's alike, and nobody else */
-function standAsPlaced(): void {
-  leaveBattle();
   resultOverlayEl.classList.remove("visible");
 
   for (let i = placedUnits.length - 1; i >= 0; i--) {

@@ -1,5 +1,6 @@
 // Curated levels sometimes start actors on scenery. Presentation stays separate
-// from flat deterministic battle coordinates and is removed whenever a level resets.
+// from flat deterministic battle coordinates. It stands as long as its level does, a
+// battle stopped or fought again included, and goes when a level or a map is loaded.
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Scene, type ShadowGenerator } from "@babylonjs/core";
 import { markStatic, setActiveHeightField, terrainMesh, type HeightField } from "../map/terrain";
 import { dressLevel } from "../map/redesign/kit";

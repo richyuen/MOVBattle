@@ -3532,6 +3532,8 @@ export class RuntimeUnit {
     this._decorativeStandinsSuppressed = false;
     this._expiresAt = Infinity;
     this._linkedDescriptors = this._linkedDescriptors.filter((descriptor) => descriptor.persistent);
+    // (the men and things linked to him are built anew, the Bank Robbers' safe among them: he looks for it again, and carries it)
+    this._safeCarry = null;
 
     // Restore position and clear rotation
     this.body.root.position.copyFrom(this._spawnPosition);
@@ -3557,6 +3559,9 @@ export class RuntimeUnit {
 
     this.animator.setState(AnimState.Idle);
   }
+
+  /** Where he was set down, and is put back to */
+  get spawnPosition(): Vector3 { return this._spawnPosition; }
 
   /** Turns him where he was set down, by so many radians, for good: he is put back to it (resetToSpawn) as to his place */
   turnAtSpawn(by: number): void {
