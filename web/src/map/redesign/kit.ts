@@ -5,8 +5,9 @@
 // (One thing of a battle a style may shape: how high the ground stands. See `MapStyle.grounds`.)
 import { Color3, Mesh, MeshBuilder, NullEngine, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
-import { drape, type HeightField } from "../terrain";
-import { beginFloor, endFloor } from "../../render/floor";
+import type { RuntimeUnit } from "../../units/runtimeUnit";
+import { drape, groundHeightAt, markStatic, type HeightField } from "../terrain";
+import { amendFloor, beginFloor, endFloor } from "../../render/floor";
 
 /** What a map design gets: the scene, the layout it must keep, and the old build's meshes (already hidden; a design may read their shapes). */
 export interface MapSetContext {
@@ -24,9 +25,25 @@ export interface MapDesign {
   build(ctx: MapSetContext): (() => void) | void;
 }
 
+/** What the design of a level's own pieces gets (campaign/stagePresentation.ts says what they are and how high the ground is with them) */
+export interface LevelContext {
+  scene: Scene;
+  /** The ground as the level has it, its own hill or stair and all */
+  height: HeightField;
+  /** The map's, without them */
+  base: HeightField;
+  /** Its men where they start; the player's are not there yet */
+  units: readonly RuntimeUnit[];
+}
+
+/** Draws what a level stands on its map besides the set (its meshes and materials are disposed for it) */
+export type LevelDesign = (ctx: LevelContext) => void;
+
 export interface MapStyle {
   name: string;
   maps: Record<string, MapDesign>;
+  /** By the level's id (`dynasty.samurai`): a cave, a hill, a stair of its own, drawn the style's way. A level without one keeps the old look's. */
+  levels?: Record<string, LevelDesign>;
   /**
    * The ground some of its maps stand on, where that is not the layout's own: gentle hills on a map that was flat. Heights are drawn only (map/terrain.ts)
    * but for the fallen, who lie and slide on what is drawn, so whoever fights the battle must stand on the same ground: the worker, which draws nothing, is
@@ -123,6 +140,35 @@ export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResul
       undo?.();
       layout.dispose?.();
     },
+  };
+}
+
+/**
+ * Stands a level's own pieces on its map (`put`, the old look's), and where the active style draws that level's its own way hides those and has the style's
+ * drawn instead, over the same ground. Returns what takes the style's away again.
+ */
+export function dressLevel(scene: Scene, level: string, units: readonly RuntimeUnit[], base: HeightField | null, put: () => void): () => void {
+  const prior = new Set(scene.meshes);
+  put();
+  const design = active?.levels?.[level];
+  if (!design) return () => {};
+  for (const mesh of scene.meshes) if (!prior.has(mesh)) { mesh.setEnabled(false); mesh.isReady = () => true; }
+  const meshes = new Set(scene.meshes), materials = new Set(scene.materials), battleRandom = Math.random;
+  let lift: () => void;
+  Math.random = sceneryRandom;
+  amendFloor(groundHeightAt);
+  try {
+    design({ scene, height: groundHeightAt, base: base ?? (() => 0), units });
+  } finally {
+    Math.random = battleRandom;
+    lift = endFloor();
+  }
+  const drawn = scene.meshes.filter((mesh) => !meshes.has(mesh)), painted = scene.materials.filter((material) => !materials.has(material));
+  markStatic(drawn);
+  return () => {
+    lift();
+    for (const mesh of drawn) if (!mesh.isDisposed()) mesh.dispose();
+    for (const material of painted) material.dispose(true, true);
   };
 }
 

@@ -1295,7 +1295,7 @@ function clearPendingCampaignResolution(): void {
 }
 
 function loadMapById(mapId: BattleMapId): void {
-  clearStagePresentation();
+  if (clearStagePresentation()) scout?.sight.forget();
   if (activeMapInstance.id === mapId) return;
   activeMapInstance.dispose?.();
   activeMapInstance = loadBattleMap(scene, mapId);
@@ -3007,7 +3007,7 @@ function loadCampaignScenario(statusMessage?: string): void {
     BATTLE_CONFIG.maxUnitsPerTeam,
   );
   applyCampaignPlacements(activeScenario.placements);
-  applyStagePresentation(scene, activeScenario.id, placedUnits, activeMapInstance.height ?? null);
+  if (applyStagePresentation(scene, activeScenario.id, placedUnits, activeMapInstance.height ?? null)) scout?.sight.forget();
   buildUnitPanel();
   updateBudgetDisplay();
   updateSelectedUnitDisplay();

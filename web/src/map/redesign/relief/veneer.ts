@@ -116,9 +116,9 @@ export class ReliefShop extends SetShop {
 /** How much a paint mirrors, of what lacquer does: the lamp's glint and the room's window in it alike */
 export function shining(paint: Paint, much: number): void { (paint.mat as unknown as { _metallicF0Factor: number })._metallicF0Factor = much; }
 
-/** The sawn side of a board, from its top down, facing out; either may be told place by place, for a board that lies on ground that rolls */
-export function sawn(outline: Pt[], top: number | HeightField, bottom: number | HeightField): Geo {
-  const g: Geo = { p: [], i: [] }, turn = areaOf(outline) > 0 ? 1 : -1, up = (y: number | HeightField, [x, z]: Pt): number => (typeof y === "number" ? y : y(x, z));
+/** The sawn side of a board, from its top down, facing out, or into it where the outline is that of a hole (`hole`); either may be told place by place, for a board that lies on ground that rolls */
+export function sawn(outline: Pt[], top: number | HeightField, bottom: number | HeightField, hole = false): Geo {
+  const g: Geo = { p: [], i: [] }, turn = areaOf(outline) > 0 !== hole ? 1 : -1, up = (y: number | HeightField, [x, z]: Pt): number => (typeof y === "number" ? y : y(x, z));
   outline.forEach((a, k) => {
     const b = outline[(k + 1) % outline.length], base = g.p.length / 3;
     g.p.push(a[0], up(top, a), a[1], b[0], up(top, b), b[1], b[0], up(bottom, b), b[1], a[0], up(bottom, a), a[1]);

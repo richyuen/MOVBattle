@@ -1,7 +1,7 @@
 // What every carved map has in common: how a board of its land is laid, the sea's boards stepping down from its coast into the deep, the round table they
 // all lie on with the panel of sky behind it, and where a thing's foot stands on ground that rolls. A map of its own (relief/maps/tribal_hills.ts and the
 // rest) says what its land is, how it lies (relief/land/*.ts) and what stands on it.
-import type { Color3, ShadowGenerator } from "@babylonjs/core";
+import type { Color3, Scene, ShadowGenerator } from "@babylonjs/core";
 import { GROUND } from "../../../render/floor";
 import type { HeightField } from "../../terrain";
 import { DEG, backdrop, rgb, workbench, type HousePaints, type Paint, type Pt } from "../wood/set";
@@ -39,11 +39,33 @@ export function levelBoards(shop: ReliefShop, sheeted: Paint, wood: Paint, loops
   }
 }
 
+/** An outline with places put in along its straight runs wherever the ground bulges or dips between two of them: a rim stretched from one to the next would run under the turf there */
+function followed(loop: Pt[], high: HeightField): Pt[] {
+  const out: Pt[] = [], run = ([ax, az]: Pt, [bx, bz]: Pt): void => {
+    const long = Math.hypot(bx - ax, bz - az), a = high(ax, az), b = high(bx, bz);
+    if (long < 1 || (long > 3 ? [0.25, 0.5, 0.75] : [0.5]).every((t) => Math.abs(high(ax + (bx - ax) * t, az + (bz - az) * t) - a - (b - a) * t) < 0.02)) return;
+    const mid: Pt = [(ax + bx) / 2, (az + bz) / 2];
+    run([ax, az], mid); out.push(mid); run(mid, [bx, bz]);
+  };
+  loop.forEach((p, k) => { out.push(p); run(p, loop[(k + 1) % loop.length]); });
+  return out;
+}
+
 /** The bare edge of a board whose top rolls, rounded over as a rail, and its sides down to `foot`: `high` is how its top lies */
 export function rolledEdge(shop: ReliefShop, wood: Paint, loops: Pt[][], high: HeightField, foot: number | HeightField, rail = RAIL): void {
-  for (const l of loops) {
+  for (const loop of loops) {
+    const l = followed(loop, high);
     shop.put(wood, bead(l, [[0.62, 0.02, 1], [0.4, 0.045, 0.94], [0.16, 0.04, 0.7], [0.04, -0.01, 0.42], [0, -0.09, 0.3]], high), undefined, { tint: rail, pick: true });
-    shop.put(wood, sawn(l, typeof foot === "number" ? -0.08 : (x, z) => high(x, z) - 0.08, foot), undefined, { tint: SIDE, pick: true });
+    shop.put(wood, sawn(l, (x, z) => high(x, z) - 0.08, foot), undefined, { tint: SIDE, pick: true });
+  }
+}
+
+/** The same round what is let into a board (a canal, a bed of gravel): `loops` run round the hole, and the rim lies outside them, on the board and a little way under its top, which stands off where a corner is rounded */
+export function dugEdge(shop: ReliefShop, wood: Paint, loops: Pt[][], high: HeightField, foot: HeightField, rail = RAIL): void {
+  for (const loop of loops) {
+    const l = followed(loop, high);
+    shop.put(wood, bead(l, [[0, -0.09, 0.3], [-0.04, -0.01, 0.42], [-0.16, 0.04, 0.7], [-0.4, 0.045, 0.94], [-0.62, 0.02, 1], [-1.15, -0.05, 1]], high), undefined, { tint: rail, pick: true });
+    shop.put(wood, sawn(l, (x, z) => high(x, z) - 0.08, foot, true), undefined, { tint: SIDE, pick: true });
   }
 }
 
@@ -107,6 +129,12 @@ export function fleet(shop: ReliefShop, wood: Paint, satin: Paint, top: number, 
 export function finishSet(shop: ReliefShop, house: HousePaints): void {
   const dir = shop.scene.getLightByName("dir")?.getShadowGenerator() as ShadowGenerator | null | undefined, stands = new Set<unknown>([house.ply.mat, house.maple.mat]);
   for (const mesh of shop.finish()) if (stands.has(mesh.material)) dir?.removeShadowCaster(mesh, false);
+}
+
+/** What a level's own pieces are cut from (relief/levels/<map key>.ts): the sets' woods over again, so that the card has nothing new to build for them. `shop.finish()` makes them. */
+export function levelShop(scene: Scene, prefix: string): { shop: ReliefShop; wood: Paint; satin: Paint } {
+  const shop = new ReliefShop(scene, prefix);
+  return { shop, wood: shop.stained("stain", 0.5, 0.55), satin: shop.stained("satin", 0.14, 0.55, 0.4) };
 }
 
 // ---- standing on it --------------------------------------------------------------------------------------------------------------

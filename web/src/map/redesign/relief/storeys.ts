@@ -33,6 +33,8 @@ export interface HeapLook {
   colour: (k: number) => Color3; bed?: number;
   /** How far a board may stand proud of its neighbours, m */
   proud?: number;
+  /** The outlines run round a hole, and its walls face into it */
+  hole?: boolean;
   seed: number;
 }
 
@@ -43,7 +45,7 @@ export interface HeapLook {
 export function heap(shop: ReliefShop, wood: Paint, loops: Pt[][], high: High, foot: number, look: HeapLook): void {
   const bed = look.bed ?? 0.9, proud = look.proud ?? 0.09;
   for (const raw of loops) {
-    const loop = typeof high === "number" ? raw : gridded(raw), out = outward(loop), ccw = areaOf(loop) > 0, n = loop.length, tops = loop.map(([x, z]) => upAt(high, x, z) - 0.07), all = Math.max(...tops) - foot, beds = Math.max(1, Math.round(all / bed));
+    const loop = typeof high === "number" ? raw : gridded(raw), out = outward(loop).map(([x, z]): Pt => (look.hole ? [-x, -z] : [x, z])), ccw = areaOf(loop) > 0 !== !!look.hole, n = loop.length, tops = loop.map(([x, z]) => upAt(high, x, z) - 0.07), all = Math.max(...tops) - foot, beds = Math.max(1, Math.round(all / bed));
     const thick = Array.from({ length: beds }, (_, k) => 0.8 + 0.4 * hash(look.seed + k, 23)), sum = thick.reduce((a, b) => a + b, 0), off = (k: number) => (k >= beds ? -0.02 : proud * (hash(look.seed + k, 24) - 0.35));
     // (a strip round the heap from one height and one place out to another, its shade at either edge)
     const strip = (y1: number, o1: number, t1: number, y0: number, o0: number, t0: number, tint: Color3): void => {

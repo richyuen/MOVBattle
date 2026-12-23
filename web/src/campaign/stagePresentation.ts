@@ -2,6 +2,7 @@
 // from flat deterministic battle coordinates and is removed whenever a level resets.
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Scene, type ShadowGenerator } from "@babylonjs/core";
 import { markStatic, setActiveHeightField, terrainMesh, type HeightField } from "../map/terrain";
+import { dressLevel } from "../map/redesign/kit";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 
 let cleanup: (() => void) | null = null;
@@ -298,7 +299,8 @@ function samuraiPath(scene: Scene, base: HeightField | null): void {
   stone.specularColor = Color3.Black();
   const ground = (x: number, z: number) => base?.(x, z) ?? 0;
   const RISE = 0.18, FOOT = 41, TREAD = 0.7, TREADS = 4;
-  const top = ground(SAMURAI_TORII.x, SAMURAI_TORII.z) + RISE * TREADS;
+  // (from where its foot stands, whatever the ground does under it)
+  const foot = ground(FOOT, SAMURAI_TORII.z), top = foot + RISE * TREADS;
   const slab = (w: number, h: number, d: number, x: number, y: number, z: number, yaw: number) => {
     const m = MeshBuilder.CreateBox("samuraiPathStone", { width: w, height: h, depth: d }, scene);
     m.position.set(x, y, z);
@@ -311,7 +313,7 @@ function samuraiPath(scene: Scene, base: HeightField | null): void {
   };
   // the stair and the landing under the torii
   for (let i = 0; i < TREADS; i++) {
-    const h = ground(FOOT + (i + 0.5) * TREAD, SAMURAI_TORII.z) + RISE * (i + 1);
+    const h = foot + RISE * (i + 1);
     slab(TREAD + 0.04, h, 2.8, FOOT + (i + 0.5) * TREAD, h / 2, SAMURAI_TORII.z, 0);
   }
   slab(3, top, 6.4, SAMURAI_TORII.x + 0.1, top / 2, SAMURAI_TORII.z, 0);
@@ -348,7 +350,7 @@ function samuraiPath(scene: Scene, base: HeightField | null): void {
     if (Math.abs(z - SAMURAI_TORII.z) > 1.4 && !(Math.abs(z - SAMURAI_TORII.z) < 3.2 && x > SAMURAI_TORII.x - 1.4)) return g;
     if (x < FOOT || x > SAMURAI_TORII.x + 1.6) return g;
     const i = Math.min(TREADS - 1, Math.floor((x - FOOT) / TREAD));
-    return Math.max(g, x >= FOOT + TREADS * TREAD ? top : g + RISE * (i + 1));
+    return Math.max(g, x >= FOOT + TREADS * TREAD ? top : foot + RISE * (i + 1));
   });
   cleanup = () => {
     for (const m of meshes) if (!m.isDisposed()) m.dispose();
@@ -608,13 +610,23 @@ function boneApproach(scene: Scene): void {
   };
 }
 
-export function clearStagePresentation(): void {
+/** Takes away what the last level stood on its map; says whether it had stood anything */
+export function clearStagePresentation(): boolean {
+  const any = cleanup !== null;
   cleanup?.();
   cleanup = null;
+  return any;
 }
 
-export function applyStagePresentation(scene: Scene, id: string, units: RuntimeUnit[], base: HeightField | null): void {
+/** Stands a level's own pieces on its map, as the map's art style draws them where it does (map/redesign/kit.ts `dressLevel`); says whether it has any */
+export function applyStagePresentation(scene: Scene, id: string, units: RuntimeUnit[], base: HeightField | null): boolean {
   clearStagePresentation();
+  const undress = dressLevel(scene, id, units, base, () => putPieces(scene, id, units, base)), put = cleanup as (() => void) | null;
+  if (put) cleanup = () => { undress(); put(); };
+  return put !== null;
+}
+
+function putPieces(scene: Scene, id: string, units: RuntimeUnit[], base: HeightField | null): void {
   if (id === "simulation.wall") {
     // Reference: five Berserkers along each seven-metre wall crown. Their
     // clear departure pad is x10; crown x6, z +/-4..12, leaves the slot open.

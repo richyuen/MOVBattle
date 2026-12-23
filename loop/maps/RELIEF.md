@@ -28,6 +28,8 @@ A look never changes a battle. The map's own builder (`web/src/map/tabs/<key>.ts
 
 **A map with heights of its own** (a hill, a terrace, a castle: its builder returns `height`) exports **no** `ground`. The boards are cut to `height`, which `build` is given. Its ledges are where two boards meet.
 
+**What a level adds.** Some levels stand pieces of their own on their map: a cave, a hill, a stair, a house (`web/src/campaign/stagePresentation.ts` says which, where, and how high the ground is with them; `grep` it for the levels fought on your map). Their old meshes are painted for a light that is gone and look black. `relief/levels/<key>.ts` draws them the relief's way: its default export is a `Record<string, LevelDesign>` by the level's id, each given `scene`, `height` (the ground with the level's own hill or stair on it), `base` (the map's without) and `units` (its men where they start). It cuts them from `levelShop(scene, prefix)` and ends with `shop.finish()`. Everything men stand on there is at `height`, nothing stops anyone, and the grass and the tracks take it in by themselves. `levels/dynasty.ts` (a stair, a gate, two paths over a hill) and `levels/spooky_1.ts` (broken walls) are the ones to read. Where a level only seats men on something of the map's (a wall's crown, a terrace), what you draw there must be at that height.
+
 Learn from the finished ones before you start:
 
 | Map | What it shows |
@@ -38,17 +40,19 @@ Learn from the finished ones before you start:
 | `tribal_hills` | the simplest: turf, sand, rock and wood round an open field |
 | `spooky_1` | night: moon, lamps that light the lawn under them, fog in a chasm that is the map's void |
 | `high_ground` | heights of its own: a ramp, walls men stand on, a sheet cut to the void's edge, toy blocks |
+| `dynasty` | water let down into rolling turf, bridges and slabs over it, a hill in each quarter with a stair up to it |
 
 ## The kit (`web/src/map/redesign/relief/`)
 
 - `lay.ts`: `noise`, `rough` (seeded; take seeds no other land uses), `ease`, `melt` (the lesser of two distances, blended), `outside` (how far outside a rounded box), `along`, `flowing` (a road through its places), `offLines`, `within`; `Lay`, anything known over the table on a grid: `.read(x, z)`, `.mend(least)`, `.over(level)` its outlines, `.surface(level, high)` the ground inside them.
-- `table.ts`: `levelBoards` (a level board, laid, edged and sawn), `rolledEdge` (the rim and sides of one that rolls), `seaAndTable` (the sea stepping down, the table, the panel), `seaRose`, `fleet`, `finishSet`, `footing` (`low`: where a thing's foot stands on a slope; `floor`: a level disc for what needs one), `cut`, `landGrain`, `GRAIN`, `SPAN`, `SIDE`, `RAIL`, `BLUE` and `NIGHT` (the sea by day, by night).
+- `table.ts`: `levelBoards` (a level board, laid, edged and sawn), `rolledEdge` (the rim and sides of one that rolls), `dugEdge` (the same round a hole let into one: `Lay.over` gives no holes, so take the outlines of what is *not* turf and keep those that lie `within` a piece of it), `levelShop`, `seaAndTable` (the sea stepping down, the table, the panel), `seaRose`, `fleet`, `finishSet`, `footing` (`low`: where a thing's foot stands on a slope; `floor`: a level disc for what needs one), `cut`, `landGrain`, `GRAIN`, `SPAN`, `SIDE`, `RAIL`, `BLUE` and `NIGHT` (the sea by day, by night).
 - `veneer.ts`: `stain(r, g, b)` (a colour as the eye sees it), `between`, `ReliefShop` (`stained`, `sheeted`, `veneer`, `drape`, `edge`), `Sheet` (the print over the veneers: `grain`, `burn`, and `ctx` to draw on in metres: ruts, flags, planks, tiles), `under`.
-- `storeys.ts`: boards in storeys and blocks. `boardTop` and `heap` (a stack of boards from the sea up, its sides sheer), `oblong`, `gridded`, `eased` (a block, corners off), `BLOCKS`, `blockWall`, `prism`, `boardBridge`, `steps`.
+- `storeys.ts`: boards in storeys and blocks. `boardTop` and `heap` (a stack of boards from the sea up, its sides sheer; `hole: true` for the walls of a pit), `oblong`, `gridded`, `eased` (a block, corners off), `BLOCKS`, `blockWall`, `prism`, `boardBridge`, `steps`.
 - `joinery.ts`: of planks. `planks`, `pitched` roofs, `pane`, `door`, `lettering`, `cask`, `strata` (rock in beds), `slab`, `trestle`, `well`, `strut`, `standing` (an outline cut from a board and stood up), `by`, `tone`.
 - `masonry.ts`: of blocks. `courses`, `coping`, `battlements`, `roundTower`, `cone`, `arched`, `archedLight`, `slit`, `pennant`, `banner`; `stones(dark, pale)` for rock of another colour.
 - `scenery.ts`: `ballTree`, `firTree`, `boardRock`, `peak`, `stoneRing`, `sawnRound`, `sawnBoard`, `ship`, `compass`, and `PanelLook`, the painting behind (hills with trees of any colour, `moon`, `stars`).
 - `haunt.ts`: the Spooky maps' pumpkins, bare trees, graves, railings, lanterns, fog, and `pools`, soft light under a lamp put into a lawn's vertex colours at no cost.
+- `pavilion.ts`: the Eastern gardens' swept roofs, pagodas, gates, lanterns, lantern fences, cloud pines, blossom, bamboo, pillars of rock, lotus, carp, cascades, a pleasure boat.
 - `wood/set.ts` under them all: `shop.paint`, `shop.put(paint, geo, matrix, { tint, pick })`, `Profile` and `turn` (the lathe), `ballGeo`, `box`, `cap`, `cutout`, `at(x, y, z, ry, s, sy, sz, rx, rz)`, `hash`, `room(shop, LOOK)`.
 
 Frames: a thing is built in its own frame, y up, z toward the viewer, `u` to the viewer's right, which is **-x**. `at(x, y, z, 180 * DEG)` faces it to the camera's side.
@@ -60,7 +64,7 @@ A family of maps keeps the props it shares in one file beside these (as `haunt.t
 1. Read its builder's head notes and its Turned wood file (`wood/maps/<key>.ts`), which already knows what every collider, hazard and height is. Look at a picture of it.
 2. Decide its country: the level map has one for each campaign (`ui/campaignMap.ts`, its colours at the top). A map of that campaign is that country seen from close by, in the light its Turned wood `LOOK` had (day stays day, night stays night).
 3. Land first: coast, boards, hills. Then colliders, one kind at a time. Then what grows and stands off the field, where most of a map's charm is.
-4. `node loop/scripts/relief-check.mjs --maps <key>`: it must say `pass`, and read its notes. It also makes `<key>_sheet.jpg`, the old look first. **Look at it**, as large as you can, and again from close to whatever you built.
+4. `node loop/scripts/relief-check.mjs --maps <key>`: it must say `pass`, and read its notes. It also makes `<key>_sheet.jpg`, the old look first, and `<key>_levels.jpg`, each level fought there as a player finds it. **Look at both**, as large as you can, and again from close to whatever you built.
 5. Better it at least twice. What to look for:
    - From above, does it read at once as that place? Is the way each army goes clear?
    - Is there one thing on it you would show somebody (a castle, a bridge, a great tree, a ship)?

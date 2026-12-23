@@ -9,10 +9,11 @@
 //   hazards    where the battle drowns or drops a man, no ground is drawn (`deepest`: how far in from the hazard's edge dry ground still shows)
 //   colliders  each has something drawn on it at a man's height; one outside the drawn ground is only listed
 //   loose      things at a man's height on the zones where no collider is, which men walk through: listed for you to judge
-//   levels     every man an author placed on this map stands on drawn ground, and none in a hazard
+//   levels     every man an author placed on this map stands on drawn ground (the level's own stair or hill counts), and none in a hazard
 //   clicks     rays through the screen from five views meet the ground at its drawn height (one that slips through a gap puts its man metres off)
 //   cost       meshes and triangles against the budget, the time to put the map up, the shader programs it adds to the opening map's
-// Pictures, in <out>: <map>_old_over, _over, _wide, _near, _low, _fight .jpg and <map>_sheet.jpg, all of them on one sheet, the old look first.
+// Pictures, in <out>: <map>_old_over, _over, _wide, _near, _low, _fight .jpg and <map>_sheet.jpg, all of them on one sheet, the old look first; and
+// <map>_<level>.jpg for each level fought there, as a player finds it, with <map>_levels.jpg, all of those on one.
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -169,7 +170,10 @@ const VIEWS = [null, [0, 0, 60, -Math.PI / 2 + 0.7, 0.95], [16, 0, 34, -Math.PI 
 function menOf(ids) {
   return ids.map((id) => {
     const g = window.game, r = g.checkStage(id.split(".")[0], id), men = g.listLiveUnits().map((u) => [u.definition.id, +u.position.x.toFixed(1), +u.position.z.toFixed(1)]);
-    return { id, error: r.error, men: men.length, off: men.filter(([, x, z]) => window.__hole(x, z)), drowning: g.countUnitsInHazards(1) };
+    let off = men.filter(([, x, z]) => window.__hole(x, z));
+    // (a level may stand a stair or a hill of its own on the map, and its men on that: campaign/stagePresentation.ts)
+    if (off.length) { const all = window.__ground(true); off = off.filter(([, x, z]) => { const y = g.groundHeight(x, z); return !all(x, z).some((h) => Math.abs(h - y) < 0.35); }); }
+    return { id, error: r.error, men: men.length, off, drowning: g.countUnitsInHazards(1) };
   });
 }
 
@@ -226,7 +230,8 @@ try {
       r.programs = added.length;
       const own = await page.evaluate(() => { const c = window.__scene.activeCamera; return [c.target.x, c.target.y, c.target.z, c.radius, c.alpha, c.beta]; });
       r.clicks = []; for (const v of VIEWS) r.clicks.push(await page.evaluate(clicks, v));
-      r.levels = await page.evaluate(menOf, levels[idOf(map)] ?? []);
+      const fought = levels[idOf(map)] ?? [];
+      r.levels = await page.evaluate(menOf, fought);
       for (let i = 0; i < 2; i++) held.push(await page.evaluate((id) => { window.game.loadMapForCapture("map.corridor"); const t = performance.now(); window.game.loadMapForCapture(id); return performance.now() - t; }, idOf(map)));
       r.held = held.map(Math.round);
       if (!pictures) continue;
@@ -239,6 +244,12 @@ try {
       const low = await muster(page); await lens(page, low.eye, low.at); await page.waitForTimeout(500); await shot("low");
       await page.evaluate(() => window.game.startBattle()); await page.waitForTimeout(5200); await bare(page); await shot("fight");
       await page.evaluate(() => window.game.resetBattle?.());
+      // its levels as a player finds them, with whatever they stand on the map besides
+      for (const id of fought) {
+        await page.evaluate(([[v, t], k, id]) => { const c = window.__scene.activeCamera; for (const pass of [0, 1]) k.forEach((n, i) => (c[n] = v[i])); c.target.set(...t); window.game.checkStage(id.split(".")[0], id); }, [home, LENS, id]);
+        await stands(page); await bare(page);
+        (r.stages ??= []).push(await page.screenshot({ path: path.join(out, `${map}_${id}.jpg`), type: "jpeg", quality: 88 }));
+      }
     }
     await page.close();
   };
@@ -283,6 +294,11 @@ try {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1620 } });
     await page.setContent(`<body style="margin:0;background:#111;display:grid;grid-template-columns:960px 960px;grid-auto-rows:540px">${["old", "over", "wide", "near", "low", "fight"].map((k) => `<img style="width:960px;height:540px" src="data:image/jpeg;base64,${shots[`${map}_${k}`].toString("base64")}">`).join("")}</body>`);
     await page.screenshot({ path: path.join(out, `${map}_sheet.jpg`), type: "jpeg", quality: 86 });
+    if (r.stages) {
+      await page.setViewportSize({ width: 1920, height: 540 * Math.ceil(r.stages.length / 2) });
+      await page.setContent(`<body style="margin:0;background:#111;display:grid;grid-template-columns:960px 960px;grid-auto-rows:540px">${r.stages.map((shot) => `<img style="width:960px;height:540px" src="data:image/jpeg;base64,${shot.toString("base64")}">`).join("")}</body>`);
+      await page.screenshot({ path: path.join(out, `${map}_levels.jpg`), type: "jpeg", quality: 86 });
+    }
     await page.close();
   }
 } finally {

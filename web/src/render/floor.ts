@@ -117,9 +117,21 @@ export class Floor {
     return this._shore;
   }
 
+  private _lent = false;
   dispose(): void {
-    this._shore?.dispose();
+    if (!this._lent) this._shore?.dispose();
     this._shore = null;
+  }
+
+  /** The same plan over again under another ground, for what a level lays on it besides (`amendFloor`) */
+  copy(height: HeightField): Floor {
+    const f = new Floor(height);
+    f.kind.set(this.kind); f.rgb.set(this.rgb); f.turf.set(this.turf); f.y.set(this.y); f._wet.set(this._wet);
+    for (const level of this._levels) f._levels.add(level);
+    f.flowers = this.flowers; f.grid = this.grid; f.shade = this.shade;
+    // (a level stands nothing in the water, so its banks are the set's: their picture is lent, not made again)
+    if (this._shore !== undefined) { f._shore = this._shore; f._lent = true; }
+    return f;
   }
 
   /** Lays the parts of a built piece that face up: `p` its corners, `n` their normals, in the world */
@@ -176,12 +188,20 @@ export class Floor {
   }
 }
 
-let laying: Floor | null = null, current: Floor | null = null, over: HeightField | null = null;
+let laying: Floor | null = null, current: Floor | null = null, over: HeightField | null = null, under: Floor | null = null;
 
 /** A set is about to be built over a map's layout (map/redesign/kit.ts) */
 export function beginFloor(height: HeightField): void {
   over = height;
+  under = null;
   laying = polishOn("grass") || polishOn("marks") ? new Floor(height) : null;
+}
+
+/** A level is about to stand pieces of its own on the set (map/redesign/kit.ts `dressLevel`), on ground it may have raised: they are laid on a copy of the set's plan */
+export function amendFloor(height: HeightField): void {
+  over = height;
+  under = current;
+  laying = current?.copy(height) ?? null;
 }
 
 /** The walked ground under the set being built; null outside a build */
@@ -190,14 +210,15 @@ export function groundBeingLaid(): HeightField | null { return over; }
 /** The plan being laid, for the set's kit; null outside a build */
 export function floorBeingLaid(): Floor | null { return laying; }
 
-/** The set is built: its plan becomes the ground's. Returns what takes it away again with the set. */
+/** The set, or the level's pieces, are built: the plan becomes the ground's. Returns what takes it away again with them, and brings back the plan it was laid on. */
 export function endFloor(): () => void {
-  const mine = laying;
+  const mine = laying, was = under;
   mine?.settle();
   laying = null;
   over = null;
+  under = null;
   current = mine;
-  return () => { mine?.dispose(); if (current === mine) current = null; };
+  return () => { mine?.dispose(); if (current === mine) current = was; };
 }
 
 /** The ground of the set that stands, or null where there is none (the old look) */
