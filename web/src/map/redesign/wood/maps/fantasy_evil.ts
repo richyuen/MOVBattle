@@ -489,7 +489,7 @@ const design: MapDesign = {
     {
       const { x: X, z: Z } = SHRINE;
       shop.put(p.maple, turn(new Profile([[0, SHRINE.dais - 0.1], [0.1, SHRINE.dais], [0.7, SHRINE.dais], [0.8, SHRINE.dais - 0.12]]), 64, 1), at(X, 0, Z));
-      shop.put(p.slate, cap(Array.from({ length: 64 }, (_, j): Pt => [X + Math.cos((j / 64) * Math.PI * 2) * (SHRINE.dais - 0.35), Z + Math.sin((j / 64) * Math.PI * 2) * (SHRINE.dais - 0.35)]), 0.8), undefined, { pick: true });
+      shop.put(p.slate, cap(Array.from({ length: 64 }, (_, j): Pt => [X + Math.cos((j / 64) * Math.PI * 2) * (SHRINE.dais - 0.35), Z + Math.sin((j / 64) * Math.PI * 2) * (SHRINE.dais - 0.35)]), 0.81), undefined, { pick: true });
       // the circle: two glowing rings and a five-point star
       const ringAt = (r: number, w: number) => {
         const o: Pt[] = [], n = 64;

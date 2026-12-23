@@ -183,7 +183,7 @@ export function galleon(shop: ReliefShop, { wood, gilt, lit, cloth }: ShipPaints
   shop.put(wood, eased(8.6, 1.5, 0.2, 0.06), by(T, 0, 14.75, 0.08), { tint: between(BURNT, trim, 0.45) });
   lettering(shop, gilt, by(T, 0, 15.5, 0.24), o.name, 0.95, stain(1, 0.96, 0.85));
   const crest: Pt[] = [[-9.9, 17], [9.9, 17], [10, 18.3], ...Array.from({ length: 17 }, (_, k): Pt => { const a = 1 - k / 8; return [a * 9.2, 18.5 + 1.15 * (Math.cos(a * Math.PI) * 0.5 + 0.5) + 0.16 * Math.abs(Math.sin(a * 9))]; }), [-10, 18.3]];
-  standing(shop, wood, crest, 0.3, trim, by(T, 0, 0, 0.2), { side: BROWN, lip: CREAM, back: true, scorch: 0.16, pick: true });
+  standing(shop, wood, crest, 0.3, trim, by(T, 0, 0, 0.25), { side: BROWN, lip: CREAM, back: true, scorch: 0.16, pick: true });
   const sun = Array.from({ length: 28 }, (_, k): Pt => { const a = (k / 28) * Math.PI * 2, r = k % 2 ? 0.66 : 1.05; return [Math.cos(a) * r, Math.sin(a) * r]; });
   standing(shop, gilt, sun, 0.14, CREAM, by(T, 0, 18.1, 0.36), { side: CREAM, lip: CREAM });
   for (const v of [-7.4, 0, 7.4]) {

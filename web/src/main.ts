@@ -11,6 +11,7 @@ import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { polishOn } from "./render/polish";
+import { drawInTurn } from "./render/drawOrder";
 import { Finish } from "./render/finish";
 import { LEAST, LIGHT, Pace, type PictureChoice } from "./render/pace";
 import { TeamBases } from "./render/teamBases";
@@ -211,6 +212,7 @@ const BASE_SCALE = engine.getHardwareScalingLevel();
 const scene = new Scene(engine, { useMaterialMeshMap: true });
 markMaterialsByOwnMeshes();
 walkOnlyDrawn(scene);
+drawInTurn(scene);
 scene.clearColor = new Color4(0.14, 0.62, 0.46, 1);
 // Under the physics modes that change the battle (hits and after), a frame draws from its own random numbers, not the battle's: Babylon's
 // particles emit by real elapsed time and draw Math.random as they do, so a frame drawn after a busy pause shifted every number the battle

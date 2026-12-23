@@ -8,7 +8,8 @@
 // (`Sheet`).
 import { Color3, DynamicTexture, Mesh, Texture, VertexData, type Scene } from "@babylonjs/core";
 import { WOOD_AT } from "../../../render/wood";
-import { floorBeingLaid } from "../../../render/floor";
+import { GROUND, floorBeingLaid } from "../../../render/floor";
+import { TURN, drawnAt, highestFirst } from "../../../render/drawOrder";
 import type { HeightField } from "../../terrain";
 import { SetShop, cap, type Geo, type Paint, type Pt } from "../wood/set";
 import { areaOf, cell, outward } from "./lay";
@@ -97,8 +98,9 @@ export class ReliefShop extends SetShop {
     for (const v of this._laid.values()) {
       if (!v.i.length) continue;
       const mesh = new Mesh(`${v.paint.mat.name}_veneer`, this.scene), d = new VertexData();
-      d.positions = v.p; d.normals = v.n; d.indices = v.i; d.colors = v.c; d.uvs = v.uv;
+      d.positions = v.p; d.normals = v.n; d.indices = highestFirst(v.p, v.i); d.colors = v.c; d.uvs = v.uv;
       d.applyToMesh(mesh);
+      drawnAt(mesh, v.paint.floor.kind === GROUND.water ? TURN.sea : TURN.ground);
       mesh.setVerticesData(WOOD_AT, v.wood, false, 3);
       mesh.material = v.paint.mat;
       mesh.isPickable = v.pick;

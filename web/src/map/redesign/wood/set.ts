@@ -16,6 +16,7 @@ import { surface } from "../../../render/surfaces";
 import { wet } from "../../../render/water";
 import { WOOD_AT, bare, timber, woodAt } from "../../../render/wood";
 import { GROUND, floorBeingLaid, groundBeingLaid, type FloorPaint } from "../../../render/floor";
+import { TURN, drawnAt, highestFirst } from "../../../render/drawOrder";
 
 import { hash } from "./hash";
 import type { PaintedSky } from "./painting";
@@ -39,6 +40,8 @@ export interface Paint {
   floor: FloorPaint;
   /** Drawn as wood (render/wood.ts): its parts carry where in their log they lie */
   wood?: boolean;
+  /** When its parts are drawn (render/drawOrder.ts), where that is not to be told from how they lie */
+  turn?: number;
 }
 
 /** How much richer every set paint is than its recipe (1 = as written), and how much glossier (roughness is multiplied by GLOSS) */
@@ -172,8 +175,10 @@ export class SetShop {
       // 32-bit indices are fine on every target; one mesh per paint keeps the draw calls to the paint count
       const mesh = new Mesh(`${this.prefix}_${b.paint.mat.name}_${this.count++}`, this.scene);
       const d = new VertexData();
-      d.positions = b.p; d.normals = b.n; d.indices = b.i; d.colors = b.c; d.uvs = b.uv;
+      // (what one sees through shows the order it is drawn in, and keeps its own)
+      d.positions = b.p; d.normals = b.n; d.indices = b.paint.mat.alpha < 1 ? b.i : highestFirst(b.p, b.i); d.colors = b.c; d.uvs = b.uv;
       d.applyToMesh(mesh);
+      drawnAt(mesh, b.paint.turn ?? (!b.flat ? 0 : b.paint.floor.kind === GROUND.water ? TURN.sea : TURN.ground));
       if (b.w.length) mesh.setVerticesData(WOOD_AT, b.w, false, 3);
       mesh.material = b.paint.mat;
       mesh.isPickable = b.pick;
@@ -283,7 +288,7 @@ export function housePaints(shop: SetShop) {
     /** plywood edges: white base, the layers come from vertex colours (`plyWall`) */
     ply: shop.paint("plyEdge", rgb(1, 1, 1), { rough: 0.7, texture: grain, tile: 6, glow: 0.05 }),
     /** the workbench and boards */
-    bench: shop.paint("benchOak", rgb(0.62, 0.38, 0.18), { rough: 0.55, texture: grain, tile: 9, glow: 0.04 }),
+    bench: { ...shop.paint("benchOak", rgb(0.62, 0.38, 0.18), { rough: 0.55, texture: grain, tile: 9, glow: 0.04 }), turn: TURN.behind },
     maple: shop.paint("maple", rgb(1, 0.66, 0.32), { rough: 0.45, grain: 0.35, glow: 0.06 }),
     oak: shop.paint("oak", rgb(0.6, 0.3, 0.1), { rough: 0.45, grain: 0.5, glow: 0.04 }),
     walnut: shop.paint("walnut", rgb(0.2, 0.08, 0.03), { rough: 0.4, grain: 0.35, glow: 0.02 }),
@@ -649,6 +654,7 @@ export function room(shop: SetShop, look: RoomLook): () => void {
   wall.applyFog = false;
   wall.isPickable = false;
   wall.alwaysSelectAsActiveMesh = true;
+  drawnAt(wall, TURN.behind);
   scene.getGlowLayerByName("glow")?.addExcludedMesh(wall);
   scene.clearColor.set(look.wallLow.r, look.wallLow.g, look.wallLow.b, 1);
   scene.fogColor = look.wallLow.clone();
@@ -774,6 +780,7 @@ export function backdrop(shop: SetShop, paints: HousePaints, painting: DynamicTe
   mesh.isPickable = false;
   mesh.applyFog = false;
   mesh.receiveShadows = false;
+  drawnAt(mesh, TURN.behind);
   shop.scene.getGlowLayerByName("glow")?.addExcludedMesh(mesh);
   // its back and top edge: bare plies a hand thick
   const outline: Pt[] = [];
