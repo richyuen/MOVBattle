@@ -2,16 +2,16 @@
 // inlaid squares lies low at one end, a broad ramp climbs from it, and at the top a gate of toy blocks stands between two walls, a wedge up the back of each.
 // Layout (kept): the ground is the map's own (map/tabs/high_ground.ts), flat to x -24, a ramp to 12 m at x 10, the platform on to x 48; the walls' tops at
 // 19 with their ramps behind them, the gate's crown at 24. Past the sheet's edge a man is lost, so the sea comes right up to it.
-import { type Color3 } from "@babylonjs/core";
 import type { MapDesign } from "../../kit";
 import { floorBeingLaid } from "../../../../render/floor";
-import { DEG, Profile, WORKSHOP_DAY, at, ballGeo, hash, housePaints, rgb, room, turn, type Paint, type Pt, type RoomLook } from "../../wood/set";
+import { DEG, Profile, WORKSHOP_DAY, at, hash, housePaints, rgb, room, turn, type Paint, type Pt, type RoomLook } from "../../wood/set";
 import { by, tone } from "../joinery";
 import { Lay, noise, outside } from "../lay";
 import { pennant } from "../masonry";
 import { sawnBoard } from "../scenery";
 import { BLOCKS, blockPaint, blockWall, boardTop, eased, heap, prism } from "../storeys";
 import { SPAN, cut, finishSet, fleet, landGrain, seaAndTable, seaRose } from "../table";
+import { inlay, pale, squares, stack } from "../toybox";
 import { ReliefShop, Sheet, between, stain } from "../veneer";
 
 /** A clear morning, the lamp before the heap and to its left, so that the ramp and the long side are lit */
@@ -20,9 +20,6 @@ const SEA = -1.5;
 /** The sheet men stand on, the ramp up it, the gate's walls and the wedges behind them (map/tabs/high_ground.ts) */
 const SHEET = { x0: -60, x1: 48, z: 22 }, RAMP = { foot: -24, top: 10 }, WALL = { x0: 28, x1: 36, z0: 5, z1: 20 }, WEDGE = { z0: 8, z1: 17, x1: 48 }, KEEP = { x0: 27, x1: 37, z: 5.5, under: 4.5 };
 const PALE = { stain: stain(0.95, 0.93, 0.88), cut: cut(0.08, 1.5, [0, 0], 70) };
-/** The boards of the heap from the sea up: mostly pale, one here and there of another stain */
-const bed = (k: number): Color3 => tone(k % 9 === 4 ? BLOCKS.blue : k % 9 === 7 ? BLOCKS.red : hash(k, 82) < 0.34 ? BLOCKS.honey : hash(k, 82) < 0.64 ? BLOCKS.cream : BLOCKS.white, k, 0.14);
-
 /** How far inside the sheet a place lies, m; less than nothing off it */
 const sheetAt = (x: number, z: number): number => -outside(x - (SHEET.x0 + SHEET.x1) / 2, z, (SHEET.x1 - SHEET.x0) / 2, SHEET.z, 0.6);
 /** Little islands of the same boards off it, a few blocks left standing on each: x, z, how wide, how high */
@@ -57,18 +54,6 @@ function gate(shop: ReliefShop, wood: Paint, doors: Paint, floor: number, crown:
   }
 }
 
-/** A stack left standing by whoever built the gate: blocks, a pillar, a ball or a cone on the top */
-function stack(shop: ReliefShop, wood: Paint, satin: Paint, x: number, y: number, z: number, size: number, seed: number): void {
-  const m = at(x, y, z, hash(seed, 1) * 6), a = 1.5 * size, tall = 1 + Math.floor(hash(seed, 2) * 3);
-  let h = 0;
-  for (let k = 0; k < tall; k++) { const t = a * (0.8 + 0.4 * hash(seed + k, 3)); shop.put(wood, eased(a * (1.5 - k * 0.2), t, a * (1.2 - k * 0.12)), at(0, h, 0, (hash(seed + k, 4) - 0.5) * 0.7).multiply(m), { tint: blockPaint(seed + k * 7) }); h += t; }
-  const top = hash(seed, 5), tint = blockPaint(seed + 40);
-  if (top < 0.34) shop.put(satin, turn(new Profile([[0, a * 0.5], [0.06, a * 0.52], [a * 1.1, 0.02]]), 20, 1), at(0, h, 0).multiply(m), { tint });
-  else if (top < 0.67) shop.put(satin, ballGeo(a * 0.42, 18), at(0, h + a * 0.4, 0).multiply(m), { tint });
-  else shop.put(wood, turn(new Profile([[0, a * 0.36], [a * 1.3, a * 0.36], [a * 1.34, a * 0.32]]), 20, 1), at(0, h, 0).multiply(m), { tint });
-  for (const [k, q] of [0.55, 0.4].entries()) shop.put(wood, eased(a * q * 1.6, a * q, a * q), at(Math.cos(k * 2.4 + 1) * a * 1.7, 0, Math.sin(k * 2.4 + 1) * a * 1.7, k * 1.3).multiply(m), { tint: blockPaint(seed + k + 60) });
-}
-
 const design: MapDesign = {
   build({ scene, height }) {
     const shop = new ReliefShop(scene, "hgrel"), house = housePaints(shop), undo = room(shop, LOOK);
@@ -79,18 +64,12 @@ const design: MapDesign = {
 
     // ---- the floor: squares let into it, their grain turned about, and arrows up the ramp
     const sheet = new Lay(66, 28, 1, sheetAt), high = (x: number, z: number): number => (x <= RAMP.top ? height(x, z) : floor), isles = new Lay(100, 70, 1, (x, z) => (sheetAt(x, z) > -3 ? -1 : inland(x, z)));
-    const print = new Sheet(scene, "hgrel_landSheet", SPAN.land, 2048), { ctx } = print, tile = landGrain(), side = 4, even: Pt[][] = [], odd: Pt[][] = [];
-    for (let x = SHEET.x0, i = 0; x < SHEET.x1; x += side, i++) for (let z = -24, j = 0; z < 24; z += side, j++) ((i + j) % 2 ? odd : even).push([[x, z], [x + side, z], [x + side, z + side], [x, z + side]]);
-    const square = (l: Pt[]): void => { ctx.moveTo(...l[0]); for (const p of l.slice(1)) ctx.lineTo(...p); ctx.closePath(); };
-    for (const [set, run, much] of [[even, 0, 0.36], [odd, 90 * DEG, 0.36]] as const) {
-      const pattern = ctx.createPattern(tile, "repeat")!;
-      pattern.setTransform(new DOMMatrix().translateSelf(run ? 13 : 0, run ? 29 : 0).rotateSelf((run * 180) / Math.PI).scaleSelf(46 / tile.width, 20 / tile.height));
-      ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = much; ctx.fillStyle = pattern; ctx.beginPath(); set.forEach(square); ctx.fill(); ctx.restore();
-    }
+    const print = new Sheet(scene, "hgrel_landSheet", SPAN.land, 2048), { ctx } = print, [even, odd] = squares(SHEET.x0, SHEET.x1, -24, 24, 4);
+    inlay(print, landGrain(), [{ cells: even, seam: 0 }, { cells: odd, run: 90 * DEG, dye: "rgba(214,200,178,0.3)", seam: 0 }]);
     ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    ctx.fillStyle = "rgba(214,200,178,0.3)"; ctx.beginPath(); odd.forEach(square); ctx.fill();
-    ctx.strokeStyle = "rgba(96,78,60,0.5)"; ctx.lineWidth = 0.09; ctx.beginPath(); [...even, ...odd].forEach(square); ctx.stroke();
+    ctx.globalCompositeOperation = "multiply"; ctx.strokeStyle = "rgba(96,78,60,0.5)"; ctx.lineWidth = 0.09; ctx.beginPath();
+    for (const l of [...even, ...odd]) { l.forEach((p, k) => (k ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); }
+    ctx.stroke();
     ctx.restore();
     // where one board ends and the next begins a broad dark line, and the arrows let in along the ramp
     ctx.strokeStyle = "rgba(92,62,40,0.75)"; ctx.lineWidth = 0.26; ctx.beginPath();
@@ -101,7 +80,7 @@ const design: MapDesign = {
     print.burn(isles.over(0), 0.3);
     const ground = shop.sheeted("ground", print.done(), SPAN.land, { rings: 0.3, rough: 0.6, shine: 0.5, pick: true });
     const loops = boardTop(shop, ground, sheet, high, PALE);
-    heap(shop, wood, loops, high, SEA - 0.4, { colour: bed, bed: 0.95, seed: 3 });
+    heap(shop, wood, loops, high, SEA - 0.4, { colour: pale(), bed: 0.95, seed: 3 });
 
     // ---- the gate, its walls and the wedges up their backs
     for (const s of [-1, 1]) {
@@ -129,7 +108,7 @@ const design: MapDesign = {
     fleet(shop, wood, satin, SEA, [[28, -48, 0.2, 9, 2.9, stain(0.98, 0.86, 0.56)], [-66, 52, 0.2, 9, 0.4, stain(0.99, 0.96, 0.88)], [86, -22, 0.3, 8, 1.9, stain(0.62, 0.74, 0.86)]]);
     ISLETS.forEach(([x, z, r, h], k) => {
       const round = isles.over(0).find((l) => l.some(([a, b]) => Math.hypot(a - x, b - z) < r + 2.5));
-      if (round) heap(shop, wood, [round], h, SEA - 0.4, { colour: (j) => bed(j + k), bed: 0.7, seed: 30 + k });
+      if (round) heap(shop, wood, [round], h, SEA - 0.4, { colour: pale(k), bed: 0.7, seed: 30 + k });
       if (round) sawnBoard(shop, wood, round, h, 0.12, BLOCKS.white, 0.12, between(BLOCKS.white, BLOCKS.honey, 0.5));
       const n = 2 + Math.floor(hash(k, 6) * 2);
       for (let j = 0; j < n; j++) { const a = hash(k, 7) * 6 + (j / n) * 6.28, q = r * 0.45; stack(shop, wood, satin, x + Math.cos(a) * q, h, z + Math.sin(a) * q, 0.9 + 0.5 * hash(k * 7 + j, 8), 100 + k * 10 + j); }

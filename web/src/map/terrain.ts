@@ -32,6 +32,61 @@ export function setDrawLift(node: TransformNode, dy: number): void {
   else drawLifts.set(node, dy);
 }
 
+/**
+ * What flies, by its root's name, goes by the height of the banks over a river, a canal or a pit no man can stand in. Lifted by the ground right under it, as all
+ * else is, a shot across one of Dynasty's canals was drawn going into the water and out again, and one from ramp to ramp before the castle went thirty metres down.
+ */
+const FLIES = new Set(["proj", "pistolBullet", "rifleTracer", "harpoonRope"]);
+/** A box or a disc where no man can stand: one of the map's hazards, or a collider */
+type ShutGround = { readonly center: { readonly x: number; readonly z: number } } & ({ readonly halfX: number; readonly halfZ: number } | { readonly radius: number });
+/** The field it is worked out for, metre by metre; how far to either side a drop's banks may lie; how far under them a missile passes; and how deep a drop counts (a tree in a dip is a collider too) */
+const BANKS = { x: 72, z: 56, reach: 6, under: 0.15, hazard: 0.3, wall: 3 }, WIDE = BANKS.x * 2 + 1, DEEP = BANKS.z * 2 + 1;
+let shutGround: Array<[areas: readonly ShutGround[], least: number]> = [];
+/** The height of the banks at every such spot, NaN at the rest: worked out (some 10 ms) when a map's first missile flies */
+let banks: Float32Array | null = null;
+
+/** Called by the map loader: where on the new map no man can stand */
+export function setShutGround(hazards: readonly ShutGround[], walls: readonly ShutGround[]): void {
+  shutGround = [[walls, BANKS.wall], [hazards, BANKS.hazard]];
+  banks = null;
+}
+
+function banksOf(field: HeightField): Float32Array {
+  const own = new Float32Array(WIDE * DEEP), out = new Float32Array(WIDE * DEEP).fill(NaN);
+  for (let j = 0, k = 0; j < DEEP; j++) for (let i = 0; i < WIDE; i++, k++) own[k] = field(i - BANKS.x, j - BANKS.z);
+  // (the highest within reach of each spot, and then the lowest of those: the ground, with whatever is narrower than twice the reach filled to its banks)
+  const slide = (a: Float32Array, di: number, dj: number, best: (p: number, q: number) => number): Float32Array => {
+    const to = new Float32Array(a.length);
+    for (let j = 0, k = 0; j < DEEP; j++) for (let i = 0; i < WIDE; i++, k++) {
+      let v = a[k];
+      for (let s = -BANKS.reach; s <= BANKS.reach; s++) { const p = i + di * s, q = j + dj * s; if (p >= 0 && q >= 0 && p < WIDE && q < DEEP) v = best(v, a[q * WIDE + p]); }
+      to[k] = v;
+    }
+    return to;
+  };
+  const full = slide(slide(slide(slide(own, 1, 0, Math.max), 0, 1, Math.max), 1, 0, Math.min), 0, 1, Math.min);
+  for (const [areas, least] of shutGround) for (const o of areas) {
+    const hx = "radius" in o ? o.radius : o.halfX, hz = "radius" in o ? o.radius : o.halfZ;
+    for (let j = Math.max(0, Math.ceil(o.center.z - hz + BANKS.z)); j <= Math.min(DEEP - 1, o.center.z + hz + BANKS.z); j++) for (let i = Math.max(0, Math.ceil(o.center.x - hx + BANKS.x)); i <= Math.min(WIDE - 1, o.center.x + hx + BANKS.x); i++) {
+      const k = j * WIDE + i;
+      if (full[k] - own[k] > least && !("radius" in o && Math.hypot(i - BANKS.x - o.center.x, j - BANKS.z - o.center.z) > o.radius)) out[k] = full[k] - BANKS.under;
+    }
+  }
+  return out;
+}
+
+/** The ground as something `y` m above it in the battle passes over it: its own height down at it, that of its banks where it is a drop no man can stand in (`FLIES`) */
+export function groundPassedAt(x: number, y: number, z: number): number {
+  if (!active) return 0;
+  const own = active(x, z), much = Math.min(1, (y - 0.15) / 0.75), i = Math.floor(x + BANKS.x), j = Math.floor(z + BANKS.z);
+  if (much <= 0 || i < 0 || j < 0 || i >= WIDE - 1 || j >= DEEP - 1) return own;
+  banks ??= banksOf(active);
+  const u = x + BANKS.x - i, v = z + BANKS.z - j;
+  let sum = 0, of = 0;
+  for (let c = 0; c < 4; c++) { const h = banks[(j + (c >> 1)) * WIDE + i + (c & 1)], w = (c & 1 ? u : 1 - u) * (c >> 1 ? v : 1 - v); if (h === h && w > 0) { sum += h * w; of += w; } }
+  return of > 0 ? own + Math.max(0, sum / of - own) * much : own;
+}
+
 /** What the battle lays flat round a man, by its root's name (combat/visualEffects.ts): on ground that rolls, drawn lying with the slope, or its uphill half was in it */
 const LIES = new Set(["solarMaelstrom", "windRing", "kneelAura", "iceBurst", "reaperBurst"]);
 const UP = Vector3.Up();
@@ -50,6 +105,7 @@ export function groundRolls(): boolean {
 /** Called by the map loader: the new map's height field, or null for a flat map. */
 export function setActiveHeightField(field: HeightField | null): void {
   active = field;
+  banks = null;
 }
 
 /** Nodes that are never lifted: the map's own meshes (trackMapBuild marks them) and whatever stood in the scene before any unit existed. */
@@ -85,7 +141,7 @@ export function installTerrainLift(scene: Scene): void {
       if (staticNodes.has(node) || node instanceof Camera || node instanceof Light || !(node instanceof TransformNode)) continue;
       if (!node.isEnabled()) continue;
       const p = node.position;
-      const dy = (active ? active(p.x, p.z) : 0) + (drawLifts.get(node) ?? 0);
+      const dy = (!active ? 0 : FLIES.has(node.name) ? groundPassedAt(p.x, p.y, p.z) : active(p.x, p.z)) + (drawLifts.get(node) ?? 0);
       const lean = active?.rolls && LIES.has(node.name) ? slopeTurn(active, p.x, p.z) : null;
       if (dy === 0 && !lean) continue;
       const held: (typeof lifted)[number] = { node, y: p.y };
@@ -99,7 +155,7 @@ export function installTerrainLift(scene: Scene): void {
     if (!active) return;
     for (const ps of scene.particleSystems) {
       if (!(ps instanceof ParticleSystem) || !(ps.emitter instanceof Vector3)) continue;
-      const dy = active(ps.emitter.x, ps.emitter.z);
+      const dy = groundPassedAt(ps.emitter.x, ps.emitter.y, ps.emitter.z);
       if (dy === 0) continue;
       liftedEmitters.push({ emitter: ps.emitter, y: ps.emitter.y });
       ps.emitter.y += dy;

@@ -15,7 +15,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
-import { groundHeightAt, markStatic } from "../map/terrain";
+import { groundHeightAt, groundPassedAt, markStatic } from "../map/terrain";
 import { withOwnRandom, seededRandom } from "../physics/random";
 import { surface } from "./surfaces";
 
@@ -228,7 +228,7 @@ export class Cotton {
 
   burst(kind: number, t: number, x: number, y: number, z: number, a: number, b: number, r: number, g: number, bl: number): void {
     const rand = this._rand = seededRandom((Math.floor(Math.abs(x * 7919 + z * 104729 + t * 1299709)) + this._count++ * 31337 + kind) >>> 0);
-    const h = y + groundHeightAt(x, z);
+    const h = y + groundPassedAt(x, y, z);
     const ring = (i: number, n: number, loose = 0.8) => (i / n) * Math.PI * 2 + (rand() - 0.5) * loose + x;
     switch (kind) {
       case BURST.hit: {

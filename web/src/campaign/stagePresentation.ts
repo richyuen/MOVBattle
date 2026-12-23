@@ -7,16 +7,29 @@ import type { RuntimeUnit } from "../units/runtimeUnit";
 
 let cleanup: (() => void) | null = null;
 
+/** A man drawn off the place the battle has him at: so far along x, and so far up */
+export interface Seat { dx: number; up: number }
+let seated: ((unit: RuntimeUnit) => Seat | null) | null = null;
+/** Where a man who keeps a seat on the scenery is drawn just now, for what lies under his feet (render/teamBases.ts); null for all the others */
+export const seatOf = (unit: RuntimeUnit): Seat | null => seated?.(unit) ?? null;
+
 // Scenery seats use clear departure coordinates in the flat simulation. Draw
 // the actor on the adjacent crown until it leaves its seat, then lower it onto
 // that clear approach over its first four metres. Restore before simulation;
 // walls remain solid and ground infantry never inherit the crown's height.
+// One in the air (`flying`) has nothing under him up there.
 function crownSeats(scene: Scene, units: RuntimeUnit[], base: HeightField | null,
-  seat: (unit: RuntimeUnit) => { dx: number; y: number } | null): void {
+  seat: (unit: RuntimeUnit) => { dx: number; y: number } | null, flying = false): void {
   const seats = units.flatMap(unit => {
     const offset = unit.team === 1 ? seat(unit) : null;
     return offset ? [{ unit, offset, start: unit.position.clone() }] : [];
   });
+  const byUnit = new Map(seats.map(s => [s.unit, s]));
+  if (!flying) seated = unit => {
+    const s = byUnit.get(unit), p = unit.position;
+    const t = s ? Math.max(0, 1 - Math.hypot(p.x - s.start.x, p.z - s.start.z) / 4) : 0;
+    return s && t ? { dx: s.offset.dx * t, up: (s.offset.y - (base?.(s.start.x, s.start.z) ?? 0)) * t } : null;
+  };
   const saved = new Map<RuntimeUnit, Vector3>();
   const before = scene.onBeforeRenderObservable.add(() => {
     for (const { unit, offset, start } of seats) {
@@ -43,7 +56,7 @@ function crownSeats(scene: Scene, units: RuntimeUnit[], base: HeightField | null
     saved.clear();
   };
   const after = scene.onAfterRenderObservable.add(restore);
-  cleanup = () => { restore(); scene.onBeforeRenderObservable.remove(before); scene.onAfterRenderObservable.remove(after); };
+  cleanup = () => { seated = null; restore(); scene.onBeforeRenderObservable.remove(before); scene.onAfterRenderObservable.remove(after); };
 }
 
 /**
@@ -648,7 +661,7 @@ function putPieces(scene: Scene, id: string, units: RuntimeUnit[], base: HeightF
     // Card Survey "five Valkyries flying overhead"; thumb: Valkyries high in the sky over the Berserker ring, wide apart.
     // Each is drawn 7-10 m up over her flat start (seeded by it, no sideways offset) and lowered over her first four metres.
     crownSeats(scene, units, base, unit => unit.definition.id === "viking.valkyrie"
-      ? { dx: 0, y: 8.5 + 1.5 * Math.sin(unit.position.x * 1.3 + unit.position.z * 0.7) } : null);
+      ? { dx: 0, y: 8.5 + 1.5 * Math.sin(unit.position.x * 1.3 + unit.position.z * 0.7) } : null, true);
     return;
   }
   if (id === "simulation.catapult_castle") {
@@ -694,10 +707,10 @@ function putPieces(scene: Scene, id: string, units: RuntimeUnit[], base: HeightF
     markStatic([cap]);
     const crew = units.filter(unit => unit === cart || unit.linkedParent === cart);
     const heights = new Map<RuntimeUnit, number>();
+    const onCrown = () => !cart.isDead && !cart.body.root.isDisposed() && cart.position.x >= -2.8 && cart.position.x <= 5.2 && Math.abs(cart.position.z - 10) <= 1.8;
+    seated = unit => crew.includes(unit) && onCrown() ? { dx: 0, up: 7.4 } : null;
     const before = scene.onBeforeRenderObservable.add(() => {
-      if (cart.isDead || cart.body.root.isDisposed()) return;
-      const p = cart.position;
-      if (p.x < -2.8 || p.x > 5.2 || Math.abs(p.z - 10) > 1.8) return;
+      if (!onCrown()) return;
       for (const unit of crew) {
         if (unit.body.root.isDisposed()) continue;
         heights.set(unit, unit.position.y);
@@ -715,6 +728,7 @@ function putPieces(scene: Scene, id: string, units: RuntimeUnit[], base: HeightF
     };
     const after = scene.onAfterRenderObservable.add(restore);
     cleanup = () => {
+      seated = null;
       restore();
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);

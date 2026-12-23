@@ -118,8 +118,8 @@ import type { Obstacle } from "./map/obstacles";
 import { isPointInsideHazard } from "./map/hazards";
 import { PlacementValidator } from "./map/placementValidator";
 import { UnitLife } from "./render/unitLife";
-import { groundHeightAt, installTerrainLift, setActiveHeightField } from "./map/terrain";
-import { applyStagePresentation, clearStagePresentation } from "./campaign/stagePresentation";
+import { groundHeightAt, installTerrainLift, setActiveHeightField, setShutGround } from "./map/terrain";
+import { applyStagePresentation, clearStagePresentation, seatOf } from "./campaign/stagePresentation";
 import {
   clearedScenarioCount,
   isCampaignCleared,
@@ -878,7 +878,7 @@ const ambient = polishOn("motes") || polishOn("shimmer") ? new Ambient(scene, ca
 function syncPolish(): void {
   const shot = bodyEl.classList.contains("capture-mode");
   unitLife?.sync(placedUnits, worldTimeSeconds, shot || stateMachine.currentState !== GameState.Result ? null : lifeWinner());
-  teamBases?.sync(shot ? NO_UNITS : placedUnits);
+  teamBases?.sync(shot ? NO_UNITS : placedUnits, seatOf);
   if (battleMarks) battleMarks.hazards = activeMapInstance.hazards;
   battleMarks?.sync(placedUnits, stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result, !shot);
   grass?.sync(worldTimeSeconds, battleMarks?.texture ?? null);
@@ -944,6 +944,7 @@ installTerrainLift(scene);
 const lifeOptions = { wheels: polishOn("wheels"), sway: polishOn("sway"), cheer: polishOn("cheer"), nock: polishOn("nock"), gear: polishOn("gear"), wear: polishOn("wear"), faces: polishOn("faces"), carry: polishOn("carry"), heads: polishOn("heads") };
 const unitLife = Object.values(lifeOptions).some(Boolean) ? new UnitLife(scene, lifeOptions) : null;
 setActiveHeightField(activeMapInstance.height ?? null);
+setShutGround(activeMapInstance.hazards, activeMapInstance.obstacles);
 RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
 ragdolls.setObstacles(RuntimeUnit.obstacles);
 RuntimeUnit.hazards = activeMapInstance.hazards;
@@ -1300,6 +1301,7 @@ function loadMapById(mapId: BattleMapId): void {
   activeMapInstance.dispose?.();
   activeMapInstance = loadBattleMap(scene, mapId);
   setActiveHeightField(activeMapInstance.height ?? null);
+  setShutGround(activeMapInstance.hazards, activeMapInstance.obstacles);
   scout?.sight.forget();
   RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
   ragdolls.setObstacles(RuntimeUnit.obstacles);

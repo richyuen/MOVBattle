@@ -16,6 +16,7 @@ import { TEAM_COLORS } from "../data/factionColors";
 import { groundHeightAt, groundRolls, markStatic } from "../map/terrain";
 import { withOwnRandom, seededRandom } from "../physics/random";
 import type { RuntimeUnit } from "../units/runtimeUnit";
+import type { Seat } from "../campaign/stagePresentation";
 
 /** Unseen nearer than .near m, at full strength (.alpha) from .far m; a disc is the man's body radius times .wide plus .rim m, .lift m over the ground */
 export const TEAM_BASES = { near: 26, far: 62, alpha: 0.72, wide: 1.25, rim: 0.22, lift: 0.05 };
@@ -73,8 +74,8 @@ export class TeamBases {
     markStatic(this._discs);
   }
 
-  /** Once a drawn frame, before the scene is drawn */
-  sync(units: readonly RuntimeUnit[]): void {
+  /** Once a drawn frame, before the scene is drawn. A man a level seats up on the scenery (campaign/stagePresentation.ts `seatOf`) has his disc there with him. */
+  sync(units: readonly RuntimeUnit[], seatOf: (unit: RuntimeUnit) => Seat | null): void {
     const B = TEAM_BASES;
     const k = Math.min(1, Math.max(0, (this._camera.radius - B.near) / (B.far - B.near)));
     const alpha = B.alpha * k * k * (3 - 2 * k);
@@ -91,11 +92,11 @@ export class TeamBases {
         grown.set(this._buffers[t]);
         this._buffers[t] = grown;
       }
-      const m = this._buffers[t], o = n * 16, p = unit.position, r = unit.collisionBodyRadius * B.wide + B.rim;
-      m[o] = r; m[o + 1] = rolls ? (groundHeightAt(p.x + r, p.z) - groundHeightAt(p.x - r, p.z)) / 2 : 0; m[o + 2] = 0; m[o + 3] = 0;
+      const m = this._buffers[t], o = n * 16, p = unit.position, r = unit.collisionBodyRadius * B.wide + B.rim, seat = seatOf(unit), slope = rolls && !seat;
+      m[o] = r; m[o + 1] = slope ? (groundHeightAt(p.x + r, p.z) - groundHeightAt(p.x - r, p.z)) / 2 : 0; m[o + 2] = 0; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = 1; m[o + 6] = 0; m[o + 7] = 0;
-      m[o + 8] = 0; m[o + 9] = rolls ? (groundHeightAt(p.x, p.z + r) - groundHeightAt(p.x, p.z - r)) / 2 : 0; m[o + 10] = r; m[o + 11] = 0;
-      m[o + 12] = p.x; m[o + 13] = groundHeightAt(p.x, p.z) + B.lift; m[o + 14] = p.z; m[o + 15] = 1;
+      m[o + 8] = 0; m[o + 9] = slope ? (groundHeightAt(p.x, p.z + r) - groundHeightAt(p.x, p.z - r)) / 2 : 0; m[o + 10] = r; m[o + 11] = 0;
+      m[o + 12] = p.x + (seat?.dx ?? 0); m[o + 13] = groundHeightAt(p.x, p.z) + (seat?.up ?? 0) + B.lift; m[o + 14] = p.z; m[o + 15] = 1;
     }
     for (const t of [0, 1]) {
       const d = this._discs[t];
