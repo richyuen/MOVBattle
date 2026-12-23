@@ -11,7 +11,7 @@ import { by, tone } from "../joinery";
 import { Lay, outside } from "../lay";
 import { sawnBoard } from "../scenery";
 import { BLOCKS, blockPaint, blockWall, eased, heap, oblong } from "../storeys";
-import { GRAIN, cut, finishSet, fleet, landGrain, seaAndTable } from "../table";
+import { GRAIN, circle, cut, finishSet, fleet, landGrain, seaAndTable } from "../table";
 import { crane, dye, figures, frame, gateway, hipped, hoop, inlay, pale, pillar, railway, rotunda, squares, stack, star, toyHouse, train, type HouseLook } from "../toybox";
 import { ReliefShop, Sheet, between, stain, under } from "../veneer";
 
@@ -40,9 +40,10 @@ const PLOTS: Plot[] = [
 ];
 const townAt = (x: number, z: number): number => Math.max(Math.min(-outside(x, z - (100 + TOWN.near) / 2, TOWN.x, (100 - TOWN.near) / 2, 2), TOWN.r - Math.hypot(x, z)), ...MOLES.map((m) => -outside(x - m, z + 66, 3.4, 12, 0.6)));
 
+const to = (c: Color3, much = 1): string => dye(PALE.stain, c, much);
 /** The sheet of squares and the rule round it, printed over the board */
-function sheetOfSquares(print: Sheet): void {
-  const tile = landGrain(), to = (c: Color3, much = 1): string => dye(PALE.stain, c, much), { x: X, z: Z, side, fine } = FIELD, line = (x0: number, z0: number, x1: number, z1: number, w: number): Pt[] => [[x0 - w / 2, z0 - w / 2], [x1 + w / 2, z0 - w / 2], [x1 + w / 2, z1 + w / 2], [x0 - w / 2, z1 + w / 2]];
+function sheetOfSquares(print: Sheet, tile: HTMLCanvasElement): void {
+  const { x: X, z: Z, side, fine } = FIELD, line = (x0: number, z0: number, x1: number, z1: number, w: number): Pt[] => [[x0 - w / 2, z0 - w / 2], [x1 + w / 2, z0 - w / 2], [x1 + w / 2, z1 + w / 2], [x0 - w / 2, z1 + w / 2]];
   for (const s of [0, 1]) {
     const x0 = s ? side / 2 : -X, x1 = s ? X : -side / 2, [even, odd] = squares(x0, x1, -Z, Z, side), light: Pt[][] = [], heavy: Pt[][] = [];
     inlay(print, tile, [{ cells: even }, { cells: odd, run: 90 * DEG, dye: to(between(BLOCKS.cream, PALE.stain, 0.35)) }]);
@@ -50,14 +51,9 @@ function sheetOfSquares(print: Sheet): void {
     for (let z = -Z, k = 0; z < Z + 0.1; z += fine, k++) (k % (side / fine) ? light : heavy).push(line(x0, z, x1, z, k % (side / fine) ? 0.15 : 0.34));
     inlay(print, tile, [{ cells: light, dye: to(INK[s], 0.5), much: 0, seam: 0 }, { cells: heavy, dye: to(INK[s], 0.9), much: 0.1, seam: 0 }]);
   }
-  // between the halves, boards laid across; and about the middle a ring marked off like a protractor, with a star in it
+  // between the halves, boards laid across
   const m = side / 2, boards = Array.from({ length: 32 }, (_, k): Pt[] => { const z = -Z + k * 2.5; return [[-m, z], [m, z], [m, z + 2.5], [-m, z + 2.5]]; });
-  const spoke = (a: number, r0: number, r1: number, w: number): Pt[] => { const [c, s] = [Math.cos(a), Math.sin(a)]; return [[r0, -w], [r1, -w], [r1, w], [r0, w]].map(([p, q]): Pt => [p * c - q * s, p * s + q * c]); };
-  inlay(print, tile, [
-    { cells: boards, dye: to(OAK), anew: true, seam: 0.12 },
-    { cells: [hoop(0, 0, 11, 0.4)[0]], dye: to(BLOCKS.cream), anew: true, seam: 0 }, { cells: hoop(0, 0, 12.4, 2.2), dye: to(between(BLOCKS.honey, PALE.stain, 0.2)), anew: true, seam: 0.14 }, { cells: Array.from({ length: 72 }, (_, k) => spoke((k / 72) * Math.PI * 2, k % 2 ? 11.3 : k % 6 ? 10.9 : 10.2, 12.1, k % 6 ? 0.07 : 0.13)), dye: to(DARK), seam: 0 },
-    { cells: [star(0, 0, 9.2, 4, 0.42, 45 * DEG)], dye: to(between(BLOCKS.honey, PALE.stain, 0.66)), anew: true, seam: 0.12 }, { cells: [star(0, 0, 9.8, 4, 0.3)], dye: to(between(BLOCKS.honey, PALE.stain, 0.3)), anew: true, seam: 0.12 },
-  ]);
+  inlay(print, tile, [{ cells: boards, dye: to(OAK), anew: true, seam: 0.12 }]);
   // the rule along the edge
   const ticks: Pt[][] = [], marks: Pt[][] = [], tick = (k: number): [number, number] => (k % 10 ? (k % 5 ? [0.55, 0.13] : [0.95, 0.18]) : [1.35, 0.28]);
   for (const s of [-1, 1]) {
@@ -65,6 +61,17 @@ function sheetOfSquares(print: Sheet): void {
     for (let k = -Z; k <= Z; k++) { const [l, w] = tick(k); ticks.push(line(Math.min(s * (X + 0.3), s * (X + l)), k, Math.max(s * (X + 0.3), s * (X + l)), k, w)); if (k % 10 === 0 && Math.abs(k) < Z) marks.push(...figures(`${Math.abs(k)}`, s * (X + 2.65), k, 1.5)); }
   }
   inlay(print, tile, [{ cells: frame(-BOARD.x, BOARD.x, -BOARD.z, BOARD.z, BOARD.x - X), dye: to(BLOCKS.honey), anew: true, seam: 0.2 }, { cells: ticks, dye: to(DARK), much: 0, seam: 0 }, { cells: marks, dye: to(DARK), much: 0, seam: 0 }]);
+}
+
+/** How far the compass reaches, m */
+const COMPASS = 12.4;
+/** The middle, where the armies meet: a ring marked off like a protractor, with a star in it, on a finer sheet of its own */
+function compass(print: Sheet, tile: HTMLCanvasElement): void {
+  const spoke = (a: number, r0: number, r1: number, w: number): Pt[] => { const [c, s] = [Math.cos(a), Math.sin(a)]; return [[r0, -w], [r1, -w], [r1, w], [r0, w]].map(([p, q]): Pt => [p * c - q * s, p * s + q * c]); };
+  inlay(print, tile, [
+    { cells: [hoop(0, 0, 11, 0.4)[0]], dye: to(BLOCKS.cream), anew: true, seam: 0 }, { cells: hoop(0, 0, COMPASS, 2.2), dye: to(between(BLOCKS.honey, PALE.stain, 0.2)), anew: true, seam: 0.14 }, { cells: Array.from({ length: 72 }, (_, k) => spoke((k / 72) * Math.PI * 2, k % 2 ? 11.3 : k % 6 ? 10.9 : 10.2, 12.1, k % 6 ? 0.07 : 0.13)), dye: to(DARK), seam: 0 },
+    { cells: [star(0, 0, 9.2, 4, 0.42, 45 * DEG)], dye: to(between(BLOCKS.honey, PALE.stain, 0.66)), anew: true, seam: 0.12 }, { cells: [star(0, 0, 9.8, 4, 0.3)], dye: to(between(BLOCKS.honey, PALE.stain, 0.3)), anew: true, seam: 0.12 },
+  ]);
 }
 
 /** A row of houses along a street, a stack of blocks or a tree here and there between them */
@@ -113,11 +120,13 @@ const design: MapDesign = {
     const wood = shop.stained("stain", 0.3, 0.42), satin = shop.stained("satin", 0.14, 0.5, 0.45);
 
     // ---- the board of squares
-    const print = new Sheet(scene, "smrel_landSheet", 162, 2048);
-    sheetOfSquares(print);
-    const ground = shop.sheeted("ground", print.done(), print.span, { rings: 0.3, rough: 0.6, shine: 0.5, pick: true }), tint = under(PALE.stain, GRAIN.light), board = oblong(-BOARD.x, BOARD.x, -BOARD.z, BOARD.z, 0.3);
+    const print = new Sheet(scene, "smrel_landSheet", 162, 2048), middle = new Sheet(scene, "smrel_compassSheet", (COMPASS + 0.1) * 2, 1024), tile = landGrain(), polish = { rings: 0.3, rough: 0.6, shine: 0.5, pick: true };
+    sheetOfSquares(print, tile);
+    compass(middle, tile);
+    const ground = shop.sheeted("ground", print.done(), print.span, polish), tint = under(PALE.stain, GRAIN.light), board = oblong(-BOARD.x, BOARD.x, -BOARD.z, BOARD.z, 0.3);
     shop.veneer(ground, board, 0, PALE.cut, tint);
     shop.edge(ground, board, 0.008, 0.42, PALE.cut, tint);
+    shop.veneer(shop.sheeted("compass", middle.done(), middle.span, polish), circle(COMPASS + 0.05), 0.012, PALE.cut, tint);
     heap(shop, wood, [board], 0, STREET - 0.1, { colour: () => BLOCKS.honey, bed: 0.7, seed: 1101 });
 
     // ---- the town's own board, its plots and what stands on them
