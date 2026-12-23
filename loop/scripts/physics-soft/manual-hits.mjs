@@ -59,6 +59,11 @@ for (const where of ["worker", "page"]) {
     await page.waitForTimeout(150);
     // a single click every 0.6 s: pressed and let go at once
     if (clicks && i % 4 === 0 && i < 36) { await page.mouse.down(); await page.mouse.up(); clicked++; }
+    // his face to his man, as a player keeps it: knocked down, he gets up with the man beside him or behind, and struck at no one from then on
+    if (!clicks) await page.evaluate(() => {
+      const [me, foe] = [0, 1].map((t) => window.game.listLiveUnits().find((u) => u.team === t));
+      if (me && foe) window.game.manualHold(0, { keys: ["KeyW"], yaw: Math.atan2(foe.position.x - me.position.x, foe.position.z - me.position.z), attack: true });
+    });
     const s = await page.evaluate(() => ({ text: document.querySelector("#manualHud .mh-hits")?.textContent ?? "", shown: getComputedStyle(document.getElementById("manualHud")).display !== "none", flash: document.getElementById("hitMark").className === "on", mine: window.game.getHitLog().filter((h) => h.mine).length, striking: window.game.listLiveUnits().some((u) => u.team === 0 && u.isStriking) }));
     if (s.striking) swinging++;
     if (s.flash) flashes++;

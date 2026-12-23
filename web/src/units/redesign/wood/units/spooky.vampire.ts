@@ -62,17 +62,20 @@ function vampire(ctx: DesignContext): void {
   const sc = (p: Pt): Pt => [p[0] * S, p[1] * S];
   for (const s of lr) {
     const mir = (p: Pt): Pt => [s.sx * p[0], p[1]];
-    const M = at(s.sx * 0.1 * u, top - 0.1 * u, -0.16 * u, 0.15, s.sx * 0.45, s.sx * 0.12);
-    w.put(b.torso, w.team, plate(ws.outline.map(mir).map(sc), 0.035 * u, 0.012 * u), M);
-    // finger bones on both faces, and the arm bone along the leading edge
-    const V = (p: Pt, z: number) => new Vector3(s.sx * p[0] * S, p[1] * S, z);
-    for (const z of [0.024 * u, -0.024 * u]) {
-      w.put(b.torso, w.walnut, tube([V(ws.root, z), V([0.25, 0.27], z), V(ws.wrist, z)], (t) => (0.028 - t * 0.008) * u, 6, 6), M);
-      for (const t of ws.tips) w.put(b.torso, w.walnut, tube([V(ws.wrist, z), V(t, z)], (q) => (0.018 - q * 0.01) * u, 5), M);
-    }
-    // a brass knuckle and a hooked thumb claw at the wrist
-    w.put(b.torso, w.brass, ballGeo(0.04 * u, 10), Matrix.Translation(s.sx * ws.wrist[0] * S, ws.wrist[1] * S, 0).multiply(M));
-    w.put(b.torso, w.ivory, tube([V([0.5, 0.48], 0), V([0.47, 0.58], 0), V([0.41, 0.6], 0)], (q) => (0.022 - q * 0.018) * u, 6, 8), M);
+    const root = new Vector3(s.sx * 0.1 * u, top - 0.1 * u, -0.16 * u);
+    const M = at(root.x, root.y, root.z, 0.15, s.sx * 0.45, s.sx * 0.12);
+    w.part(b.torso, "wing", root, { side: s.sx }, () => {
+      w.put(b.torso, w.team, plate(ws.outline.map(mir).map(sc), 0.035 * u, 0.012 * u), M);
+      // finger bones on both faces, and the arm bone along the leading edge
+      const V = (p: Pt, z: number) => new Vector3(s.sx * p[0] * S, p[1] * S, z);
+      for (const z of [0.024 * u, -0.024 * u]) {
+        w.put(b.torso, w.walnut, tube([V(ws.root, z), V([0.25, 0.27], z), V(ws.wrist, z)], (t) => (0.028 - t * 0.008) * u, 6, 6), M);
+        for (const t of ws.tips) w.put(b.torso, w.walnut, tube([V(ws.wrist, z), V(t, z)], (q) => (0.018 - q * 0.01) * u, 5), M);
+      }
+      // a brass knuckle and a hooked thumb claw at the wrist
+      w.put(b.torso, w.brass, ballGeo(0.04 * u, 10), Matrix.Translation(s.sx * ws.wrist[0] * S, ws.wrist[1] * S, 0).multiply(M));
+      w.put(b.torso, w.ivory, tube([V([0.5, 0.48], 0), V([0.47, 0.58], 0), V([0.41, 0.6], 0)], (q) => (0.022 - q * 0.018) * u, 6, 8), M);
+    });
   }
 
   // the winding key in his back

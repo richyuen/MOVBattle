@@ -11,12 +11,16 @@
 //   carry  a long weapon (a hand's gear longer than most of the man) is carried upright while no enemy is near, and lifted over a friend
 //          who stands before its point; level again before a blow
 //   heads  a great beast turns its head aside at another big body before it
-//   gear   what a hand held (the Workshop puts it on a node of its own, "gear") is let go when the man dies: tossed, it falls and lies flat
+//   sway   (too) a design's wings beat while the man flies: the Vampire's, in his swoop
+//   gear   what a hand held (the Workshop puts it on a node of its own, "gear") is let go when the man dies, or fights on with his bare fists (the
+//          Pike, once his pike has struck): tossed, it falls and lies flat. A long weapon in the hand of a man off his feet lies on the ground
+//          beside him, whichever way his limp hand has turned, and is taken up again as he rises. A mounted knight's lance is set in his fist
 import { Color3, Mesh, MeshBuilder, Quaternion, Ray, StandardMaterial, Vector3, VertexData } from "@babylonjs/core";
 import type { AbstractMesh, InstancedMesh, Scene, TransformNode } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
+import { VAMPIRE_BAT_NODE } from "../units/spookyDress";
 import { TEAM_COLORS } from "../data/factionColors";
-import { groundHeightAt, markStatic } from "../map/terrain";
+import { groundHeightAt, groundRolls, markStatic } from "../map/terrain";
 import { withOwnRandom } from "../physics/random";
 
 export interface LifeOptions { wheels: boolean; sway: boolean; cheer: boolean; nock: boolean; gear: boolean; wear: boolean; faces: boolean; carry: boolean; heads: boolean }
@@ -29,12 +33,18 @@ export interface LifeOptions { wheels: boolean; sway: boolean; cheer: boolean; n
 const NOCK = { long: 0.75, thick: 0.035, tip: 0.1, tipWide: 0.055, fletch: 0.1, from: 0.2, behind: 0.04, slim: 0.7, past: 0.2, most: 1.1, on: /\.(archer|skeleton_archer|poacher|artemis|cupid|balloon_archer)$/ };
 const SHAFT = new Color3(0.3, 0.2, 0.11);
 
-interface Part { node: TransformNode; kind: "wheel" | "sway" | "gear" | "eyes"; radius: number; give: number; limit: number; angle: number; speed: number; side: number; droop: number; drop?: Drop }
+interface Part { node: TransformNode; kind: "wheel" | "sway" | "gear" | "eyes" | "wing"; radius: number; give: number; limit: number; angle: number; speed: number; side: number; droop: number; drop?: Drop }
 /** A thing let go: its middle `at` and turn `q` in the world, moving at `v` and turning about `axis`; `flat` its turn lying down, once landed at `landed` */
-interface Drop { centre: Vector3; thin: Vector3; half: number; at: Vector3; q: Quaternion; v: Vector3; axis: Vector3; landed: number; from?: Quaternion; flat?: Quaternion }
-/** Let go: tossed .up m/s and .out m/s away from the man, turning .spin rad/s, under .g; lying flat .settle s after it lands */
-const DROP = { up: 1.7, out: 0.9, spin: 5, g: 9.8, settle: 0.18 };
-interface Life { carry?: Carry | null; lift: number; head?: TransformNode | null; aside: number; parts: Part[]; x: number; z: number; seen: number; v: number; phase: number; chips: InstancedMesh[]; tried: number; health: number; struck: number }
+interface Drop { centre: Vector3; thin: Vector3; half: number; long: Vector3; reach: number; at: Vector3; q: Quaternion; v: Vector3; axis: Vector3; spin: number; landed: number; from?: Quaternion; flat?: Quaternion }
+/**
+ * Let go: by a dead man tossed .up m/s and .out m/s away from him, by a living one (.alive) no more than dropped before him; turning .spin rad/s, a long thing
+ * slower (its ends no faster than .ends m/s), under .g; lying flat .settle s after it lands. An end that is down first stays on the ground and the rest follows,
+ * at .level rad/s at most
+ */
+const DROP = { up: 1.7, out: 0.9, spin: 5, ends: 3, alive: { up: 0.3, out: 0.7 }, level: 8, g: 9.8, settle: 0.18 };
+interface Life { lance?: Lance; carry?: Carry | null; cheerFrom?: number; lift: number; laid: number; way?: Vector3; dropped: boolean; head?: TransformNode | null; aside: number; parts: Part[]; x: number; z: number; seen: number; v: number; phase: number; chips: InstancedMesh[]; tried: number; health: number; struck: number }
+/** A lance on the old look's node (wood/shop.ts heldAt): what the node turns about, how far from there the grip is, and the turn it was built to have in the hand */
+interface Lance { node: TransformNode; pivot: Vector3; grip: Vector3; turn: Quaternion }
 /** Eyes: a blink .blink s long every .every to .every + .spread s, squashed to .shut; wide (.wide) for .start s after a blow; .dead once dead */
 const EYES = { blink: 0.13, every: 2.8, spread: 2.4, shut: 0.12, wide: 2.3, start: 0.32, dead: 0.3 };
 /**
@@ -44,13 +54,18 @@ const EYES = { blink: 0.13, every: 2.8, spread: 2.4, shut: 0.12, wide: 2.3, star
 const WEAR = { most: 7, size: 0.045, more: 0.04, lift: 0.004, piece: 0.16, front: 2.2, shapes: 3 };
 const BARE = new Color3(0.95, 0.83, 0.6), TORN = new Color3(0.55, 0.38, 0.2);
 
-/** A long weapon in a hand: its gear node, the way its far end points in that node, how far that end is from the fist and how far the butt is behind it */
-interface Carry { node: TransformNode; tip: Vector3; reach: number; back: number }
+/**
+ * A long weapon in a hand: its gear node, the way its far end points in that node, how far that end is from the fist and how far the butt is behind it; its thin
+ * way in that node and how far it stands out from the fist that way and the other
+ */
+interface Carry { node: TransformNode; tip: Vector3; reach: number; back: number; thin: Vector3; over: number; under: number }
 /**
  * Carrying: a weapon at least .long of the man's height is long. With no living enemy within .far m (and its own reach) it is held .up rad
  * above level; with a friend within .aside m of its line and inside its reach, .over rad. Eased at .ease 1/s, let down at .down 1/s for a blow.
  */
 const CARRY = { long: 0.8, far: 6, up: 1.25, over: 0.95, aside: 0.55, ease: 5, down: 16 };
+/** Laid down with a man off his feet: once his fist is within .low of his height of the ground, over .down s, and taken up over .up s; the way it lies is settled .settled of the way down */
+const LAID = { low: 0.4, down: 0.3, up: 0.4, settled: 0.35 };
 /** Heads: the beasts in .on turn the head .turn rad aside at a living body of radius .big m or more, within .near m of touching and before them */
 const HEADS = { on: /\.(mammoth|sacred_elephant|elephant)$/, turn: 0.38, big: 0.9, near: 2.2, ease: 3 };
 
@@ -58,6 +73,14 @@ const HEADS = { on: /\.(mammoth|sacred_elephant|elephant)$/, turn: 0.38, big: 0.
 const CHEER = { arms: 2.7, pump: 0.28, beat: 2.3, hop: 0.16, ease: 0.35, spread: 0.35 };
 /** A swaying part's spring: .pull 1/s² back to rest, .damp 1/s */
 const SWAY = { pull: 60, damp: 9 };
+/** A wing's beat: .back rad about the spine to and fro, .up rad up and down with it, .rate rad/s, the wings folding back at .ease 1/s once he is down */
+const WING = { back: 0.55, up: 0.3, rate: 21, ease: 9 };
+
+/** Straight off the ground at (x, z), for what lies on it: up, but where the ground rolls, and then the men's discs lie with its slope too (teamBases.ts) */
+function offGround(x: number, z: number): Vector3 {
+  if (!groundRolls()) return Vector3.Up();
+  return new Vector3(groundHeightAt(x - 1, z) - groundHeightAt(x + 1, z), 2, groundHeightAt(x, z - 1) - groundHeightAt(x, z + 1)).normalize();
+}
 
 export class UnitLife {
   private lives = new WeakMap<RuntimeUnit, Life>();
@@ -65,8 +88,8 @@ export class UnitLife {
   private units: readonly RuntimeUnit[] = [];
   private clock = 0;
   private last = -1;
-  /** The side that won and when (world clock), or null while the battle is undecided */
-  private won: { team: number; at: number } | null = null;
+  /** The side that won, or null while the battle is undecided */
+  private won: number | null = null;
   private arrows = new Map<RuntimeUnit, InstancedMesh>();
   private arrowOf = new Map<number, Mesh>();
 
@@ -80,8 +103,7 @@ export class UnitLife {
   sync(units: readonly RuntimeUnit[], clock: number, winner: number | null): void {
     this.units = units;
     this.clock = clock;
-    if (winner === null) this.won = null;
-    else if (!this.won || this.won.team !== winner) this.won = { team: winner, at: clock };
+    this.won = winner;
   }
 
   private lifeOf(unit: RuntimeUnit): Life {
@@ -89,16 +111,23 @@ export class UnitLife {
     if (life) return life;
     const parts: Part[] = [];
     for (const node of unit.body.root.getDescendants(false, (n) => (n.metadata as { life?: string } | null)?.life !== undefined) as TransformNode[]) {
-      const m = node.metadata as { life: "wheel" | "sway" | "gear" | "eyes"; radius?: number; give?: number; limit?: number; side?: number; droop?: number };
+      const m = node.metadata as { life: Part["kind"]; radius?: number; give?: number; limit?: number; side?: number; droop?: number };
       // A wheel's radius is its axle's height over the ground the unit stands on
       node.computeWorldMatrix(true);
       const axle = node.getAbsolutePosition().y - unit.body.root.getAbsolutePosition().y;
-      parts.push({ node, kind: m.life, radius: m.radius ?? Math.max(0.08, axle), give: m.give ?? 0.12, limit: m.limit ?? 0.5, angle: -(m.droop ?? 0.3), speed: 0, side: m.side ?? 0, droop: m.droop ?? 0.3 });
+      parts.push({ node, kind: m.life, radius: m.radius ?? Math.max(0.08, axle), give: m.give ?? 0.12, limit: m.limit ?? 0.5, angle: m.life === "wing" ? 0 : -(m.droop ?? 0.3), speed: 0, side: m.side ?? 0, droop: m.droop ?? 0.3 });
     }
     // A unit's own phase, from where it was placed: the winners do not hop as one
     const p = unit.body.root.position;
-    life = { parts, x: p.x, z: p.z, seen: this.clock, v: 0, phase: ((Math.abs(p.x * 7.13 + p.z * 3.71) % 1) + 1) % 1, lift: 0, aside: 0, chips: [], tried: 0, health: unit.currentHealth, struck: -9 };
+    life = { parts, x: p.x, z: p.z, seen: this.clock, v: 0, phase: ((Math.abs(p.x * 7.13 + p.z * 3.71) % 1) + 1) % 1, lift: 0, laid: 0, dropped: false, aside: 0, chips: [], tried: 0, health: unit.currentHealth, struck: -9 };
     this.lives.set(unit, life);
+    const lance = unit.body.rightHand?.getChildren().find((n) => n.metadata?.grip) as TransformNode | undefined;
+    if (lance) {
+      const { at, turn } = lance.metadata.grip as { at: Vector3; turn: Quaternion }, pivot = lance.getPivotPoint();
+      life.lance = { node: lance, pivot, grip: at.subtract(pivot), turn };
+    }
+    // (its long weapon measured now, while he stands)
+    this.carried(unit, life);
     return life;
   }
 
@@ -117,6 +146,7 @@ export class UnitLife {
       if (root.isDisposed() || !root.isEnabled()) continue;
       const life = this.lifeOf(unit);
       if (this.opts.nock && !unit.isDead && !unit.isToppled && !unit.isDowned) this.nock(unit);
+      if (this.opts.gear && life.lance) this.grip(life.lance);
       if (this.opts.wear) this.wear(unit, life);
       // The ground covered since the last drawn frame, along the way the unit faces
       const p = root.position, yaw = root.rotation.y;
@@ -127,6 +157,7 @@ export class UnitLife {
       // A blow: health lost since the last frame drawn
       if (unit.currentHealth < life.health - 1e-6) life.struck = this.clock;
       life.health = unit.currentHealth;
+      if (this.opts.gear && !unit.hasLeft) this.lay(unit, life, dt);
       const eyes = !this.opts.faces ? 1 : unit.isDead ? EYES.dead : this.clock - life.struck < EYES.start ? EYES.wide
         : (this.clock + life.phase * 9) % (EYES.every + life.phase * EYES.spread) < EYES.blink ? EYES.shut : 1;
       for (const part of life.parts) {
@@ -136,13 +167,22 @@ export class UnitLife {
           continue;
         }
         if (part.kind === "gear") {
-          if (!this.opts.gear || !unit.isDead) part.drop = undefined;
+          if (!this.opts.gear || !(unit.isDead || unit.fistsOnly)) part.drop = undefined;
           else this.drop(unit, part, dt);
         } else if (part.kind === "wheel") {
           if (!this.opts.wheels) continue;
           if (!unit.isDead) part.angle += moved / part.radius;
           this.keep(part.node);
           part.node.rotation.x += part.angle;
+        } else if (part.kind === "wing") {
+          // In the air as a bat is, by the old look's bat, which is switched on for the flight and is told of in a worker's battle too
+          const flies = this.opts.sway && !unit.isDead && root.getChildren((n) => n.name === VAMPIRE_BAT_NODE, true).some((n) => n.isEnabled(false));
+          part.angle = flies ? 1 : part.angle * Math.max(0, 1 - WING.ease * dt);
+          if (part.angle < 0.01) continue;
+          const beat = Math.sin(this.clock * WING.rate) * part.angle * part.side;
+          this.keep(part.node);
+          part.node.rotation.y = -beat * WING.back;
+          part.node.rotation.z = beat * WING.up;
         } else if (this.opts.sway) {
           // Hung low at rest, lifted by the unit's speed, sprung between the two
           const want = -part.droop + Math.min(part.limit, Math.abs(life.v) * part.give);
@@ -156,9 +196,10 @@ export class UnitLife {
         }
       }
       const up = !unit.isDead && !unit.hasLeft && !unit.isToppled && !unit.isDowned;
-      if (this.opts.carry && up && !this.won) this.carry(unit, life, dt);
+      if (this.opts.carry && up && this.won === null && !unit.fistsOnly) this.carry(unit, life, dt);
       if (this.opts.heads && up) this.head(unit, life, dt);
-      if (this.opts.cheer && this.won && unit.team === this.won.team && !unit.isDead && !unit.hasLeft && !unit.isToppled && !unit.isDowned) this.cheer(unit, life);
+      if (this.opts.cheer && up && unit.team === this.won) this.cheer(unit, life);
+      else life.cheerFrom = undefined;
     }
   }
 
@@ -224,7 +265,7 @@ export class UnitLife {
     life.chips.push(chip);
   }
 
-  /** What a dead man held, let go: tossed away from him, falling, and laid flat where it lands */
+  /** What a man held, let go: tossed away from him, falling, and laid flat where it lands */
   private drop(unit: RuntimeUnit, part: Part, dt: number): void {
     const node = part.node, hand = node.parent as TransformNode;
     hand.computeWorldMatrix(true);
@@ -239,6 +280,7 @@ export class UnitLife {
       if (lo.x > hi.x) return;
       const size = hi.subtract(lo), centre = lo.add(hi).scaleInPlace(0.5);
       const thin = size.x <= size.y && size.x <= size.z ? Vector3.Right() : size.y <= size.z ? Vector3.Up() : Vector3.Forward();
+      const long = size.x >= size.y && size.x >= size.z ? Vector3.Right() : size.y >= size.z ? Vector3.Up() : Vector3.Forward();
       node.computeWorldMatrix(true);
       const world = node.getWorldMatrix(), scale = new Vector3(), q = new Quaternion();
       world.decompose(scale, q);
@@ -247,22 +289,30 @@ export class UnitLife {
       const out = new Vector3(at.x - root.x, 0, at.z - root.z);
       if (out.lengthSquared() < 1e-6) out.set(Math.sin(unit.body.root.rotation.y), 0, Math.cos(unit.body.root.rotation.y));
       out.normalize();
+      const reach = Math.max(size.x, size.y, size.z) * 0.5 * Math.abs(scale.y), toss = unit.isDead ? DROP : DROP.alive;
       d = part.drop = {
-        centre, thin, half: Math.min(size.x, size.y, size.z) * 0.5 * Math.abs(scale.y), at, q,
-        v: out.scale(DROP.out).addInPlaceFromFloats(0, DROP.up, 0), axis: new Vector3(out.z, 0, -out.x), landed: -1,
+        centre, thin, half: Math.min(size.x, size.y, size.z) * 0.5 * Math.abs(scale.y), long, reach, at, q,
+        v: out.scale(toss.out).addInPlaceFromFloats(0, toss.up, 0), axis: new Vector3(out.z, 0, -out.x), spin: Math.min(DROP.spin, DROP.ends / reach), landed: -1,
       };
     }
     if (d.landed < 0) {
       d.v.y -= DROP.g * dt;
       d.at.addInPlace(d.v.scale(dt));
-      d.q = Quaternion.RotationAxis(d.axis, DROP.spin * dt).multiply(d.q);
-      const ground = groundHeightAt(d.at.x, d.at.z) + d.half + 0.01;
+      d.q = Quaternion.RotationAxis(d.axis, d.spin * dt).multiply(d.q);
+      const ground = groundHeightAt(d.at.x, d.at.z) + d.half + 0.01, lies = Vector3.Zero();
+      // No steeper than leaves its lower end out of the ground
+      d.long.rotateByQuaternionToRef(d.q, lies);
+      const over = Math.asin(Math.min(1, Math.abs(lies.y))) - Math.asin(Math.min(1, Math.max(0, d.at.y - ground) / d.reach));
+      if (over > 0) {
+        const about = Math.abs(lies.y) > 0.9999 ? d.axis.scale(-Math.sign(lies.y)) : Vector3.Cross(lies, Vector3.Up()).normalize();
+        d.q = Quaternion.RotationAxis(about, -Math.sign(lies.y) * Math.min(over, DROP.level * dt)).multiply(d.q);
+      }
       if (d.at.y <= ground && d.v.y < 0) {
         d.at.y = ground;
         d.landed = this.clock;
         const stands = Vector3.Zero();
         d.thin.rotateByQuaternionToRef(d.q, stands);
-        const want = stands.y >= 0 ? Vector3.Up() : Vector3.Down();
+        const want = offGround(d.at.x, d.at.z).scaleInPlace(stands.y >= 0 ? 1 : -1);
         d.from = d.q.clone();
         d.flat = Quaternion.FromUnitVectorsToRef(stands.normalize(), want, new Quaternion()).multiply(d.q);
       }
@@ -361,9 +411,74 @@ export class UnitLife {
       if (size[axis] * k < CARRY.long * tall) continue;
       const far = Math.abs(hi[axis]) >= Math.abs(lo[axis]) ? hi[axis] : lo[axis];
       const tip = Vector3.Zero(); tip[axis] = Math.sign(far) || 1;
-      if (!life.carry || Math.abs(far) * k > life.carry.reach) life.carry = { node, tip, reach: Math.abs(far) * k, back: Math.max(0, -(far > 0 ? lo[axis] : -hi[axis])) * k };
+      if (life.carry && Math.abs(far) * k <= life.carry.reach) continue;
+      const flat = size.x <= size.y && size.x <= size.z ? "x" : size.y <= size.z ? "y" : "z", thin = Vector3.Zero(); thin[flat] = 1;
+      life.carry = { node, tip, reach: Math.abs(far) * k, back: Math.max(0, -(far > 0 ? lo[axis] : -hi[axis])) * k, thin, over: hi[flat] * k, under: -lo[flat] * k };
     }
     return life.carry;
+  }
+
+  /**
+   * A knight's lance set in his fist, whichever way it is turned: carried round the old lance's grip it went through his horse's chest at the gallop or past his
+   * elbow, and hung in the air up to .9 m from the limp hand of a man roped in the saddle
+   */
+  private grip(lance: Lance): void {
+    const node = lance.node, at = node.position;
+    if (node.isDisposed()) return;
+    this.keep(node);
+    // (the couch's quaternion wipes the turn it was built with, and a limp arm takes the quaternion away)
+    node.rotationQuaternion ??= lance.turn.clone();
+    lance.grip.multiply(node.scaling).rotateByQuaternionToRef(node.rotationQuaternion, at);
+    at.addInPlace(lance.pivot).scaleInPlace(-1);
+  }
+
+  /**
+   * A long weapon in the hand of a man off his feet lies on the ground with him. It took whatever turn his limp wrist had, and stood up over him like a signpost, or
+   * with its head in the ground, for as long as he lay
+   */
+  private lay(unit: RuntimeUnit, life: Life, dt: number): void {
+    const off = !unit.isDead && !unit.fistsOnly && (unit.isToppled || unit.isDowned);
+    // Dead, he lets it go from where it lies (drop), and this has done; stood up again for another battle, he holds it as ever
+    if (life.dropped !== unit.isDead) {
+      life.dropped = unit.isDead;
+      if (!unit.isDead) { life.laid = 0; life.way = undefined; }
+    } else if (unit.isDead) return;
+    if (!off && life.laid <= 0) return;
+    const c = this.carried(unit, life);
+    if (!c || c.node.isDisposed()) return;
+    const hand = c.node.parent as TransformNode;
+    hand.computeWorldMatrix(true);
+    const fist = hand.getAbsolutePosition();
+    const down = off && fist.y - groundHeightAt(fist.x, fist.z) < LAID.low * unit.body.metrics.overallHeight;
+    if (!unit.isDead) life.laid = Math.min(1, Math.max(0, life.laid + (down ? dt / LAID.down : -dt / LAID.up)));
+    if (life.laid <= 0) { life.way = undefined; return; }
+    // Not to spring back up to where it was carried as he rises
+    life.lift = 0;
+    const handTurn = new Quaternion();
+    hand.getWorldMatrix().decompose(undefined, handTurn);
+    const own = c.node.rotationQuaternion ?? Quaternion.FromEulerAngles(c.node.rotation.x, c.node.rotation.y, c.node.rotation.z);
+    const now = handTurn.multiply(own), tip = Vector3.Zero(), thin = Vector3.Zero();
+    c.tip.rotateByQuaternionToRef(now, tip);
+    // The way it points across the ground, as long as that can be told, and no more once it is nearly down: a thing lying there does not turn with the wrist
+    const across = Math.hypot(tip.x, tip.z);
+    if (!life.way || (life.laid < LAID.settled && across > 0.3)) {
+      const p = unit.body.root.position, x = across > 0.05 ? tip.x : fist.x - p.x, z = across > 0.05 ? tip.z : fist.z - p.z;
+      life.way = new Vector3(x, 0, z).normalize();
+      if (life.way.lengthSquared() < 0.5) life.way.set(Math.sin(unit.body.root.rotation.y), 0, Math.cos(unit.body.root.rotation.y));
+    }
+    // Its far end on the ground there, its flat side down
+    c.thin.rotateByQuaternionToRef(now, thin);
+    const side = thin.y >= 0 ? 1 : -1, end = fist.add(life.way.scale(c.reach));
+    const dip = Math.asin(Math.max(-0.9, Math.min(0.9, (fist.y - groundHeightAt(end.x, end.z) - (side > 0 ? c.under : c.over) - 0.01) / c.reach)));
+    const lies = life.way.scale(Math.cos(dip)); lies.y = -Math.sin(dip);
+    const top = Vector3.Up().subtract(lies.scale(lies.y)).normalize();
+    const level = Quaternion.FromUnitVectorsToRef(c.tip, lies, new Quaternion());
+    c.thin.rotateByQuaternionToRef(level, thin);
+    thin.scaleInPlace(side);
+    const roll = Math.atan2(Vector3.Dot(lies, Vector3.Cross(thin, top)), Vector3.Dot(thin, top));
+    const laid = Quaternion.RotationAxis(lies, roll).multiply(level), k = life.laid * life.laid * (3 - 2 * life.laid);
+    this.keep(c.node);
+    c.node.rotationQuaternion = Quaternion.Inverse(handTurn).multiply(Quaternion.Slerp(now, laid, k));
   }
 
   /** A long weapon carried upright out of a fight and lifted over a friend before its point */
@@ -437,7 +552,8 @@ export class UnitLife {
   private cheer(unit: RuntimeUnit, life: Life): void {
     const b = unit.body;
     if (!b.leftShoulder || !b.rightShoulder || b.leftShoulder === b.rightShoulder || !b.leftElbow || b.vehicleSockets) return;
-    const t = this.clock - this.won!.at - life.phase * 0.5;
+    // (from when he is on his feet, for one who has to get up first)
+    const t = this.clock - (life.cheerFrom ??= this.clock) - life.phase * 0.5;
     if (t <= 0) return;
     const ease = Math.min(1, t / CHEER.ease), k = ease * ease * (3 - 2 * ease);
     const beat = t * CHEER.beat * Math.PI * 2 + life.phase * 6.28;

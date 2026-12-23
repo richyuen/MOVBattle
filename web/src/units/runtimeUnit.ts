@@ -6,6 +6,8 @@ import { VAMPIRE_BAT_NODE, VAMPIRE_BAT_WING, vampireBatBeat } from "./spookyDres
 import { RAPTOR_MOUTH } from "./raptorBody";
 import { ChainWhip, SpinnerMaces } from "./secretDress";
 import { activeDesign } from "./redesign/kit";
+import { drawApart } from "./drawBatch";
+import { withOwnRandom } from "../physics/random";
 import { boardsBuilt } from "./propBuilder";
 import { balance, stanceScale } from "../physics/balance";
 
@@ -194,7 +196,7 @@ const BLOW_THROW_LIFT_MIN = 5.0;
 const BLOW_THROW_SPEED_MIN = 4.5;
 
 /** What a unit fought in the worker is doing, as each frame says (mirror/unitMirror.ts) */
-export interface MirroredState { toppled: boolean; downed: boolean; left: boolean; bolting: boolean; striking: boolean; counts: boolean; bow: number }
+export interface MirroredState { toppled: boolean; downed: boolean; left: boolean; bolting: boolean; striking: boolean; counts: boolean; fists: boolean; bow: number }
 
 export class RuntimeUnit {
   private static _nextRuntimeId = 1;
@@ -381,16 +383,28 @@ export class RuntimeUnit {
     return !this._isDead && !this.wallBraced && !this.steadfast && !this.isHung && !this._isAnchoredActor && !this.keepsLevel;
   }
   /**
-   * A vehicle, or a man on a horse (the Jouster, the Lasso, the Cavalry's horse): nothing knocks it over while it lives. A blast rocks it back along
-   * the ground and a press leans it no more than a cart. (December 2026, the user: the jouster "fall[s] over and clip[s] the floor": a topple is
-   * drawn from the rider's ragdoll, which carries the horse over with it and has no body for its barrel to rest on, so it sank into the ground.)
+   * A vehicle, or a man on a horse: nothing knocks it over while it lives. A blast rocks it back along the ground and a press leans it no more than
+   * a cart. (December 2026, the user: the jouster "fall[s] over and clip[s] the floor": a topple is drawn from the rider's ragdoll, which carries the
+   * horse over with it and has no body for its barrel to rest on, so it sank into the ground.)
    */
   get keepsLevel(): boolean {
     return isVehicleUnit(this.definition.id) || this.rides;
   }
-  /** A man on a horse (the Jouster, the Lasso, the Cavalry's horse, which takes its rider's blows) */
+  /**
+   * On a horse: the Jouster, the Lasso, the Cavalry (the knight and his horse, an actor of its own that passes its blows on to him: until 2026-12-23
+   * only the horse was asked, so no blow ever knocked the knight off it, and he fell off by himself, lay beside it and was back in the saddle at once)
+   */
   get rides(): boolean {
-    return this.visualConfig.special === "mount_horse";
+    return this.visualConfig.special === "mount_horse" || this._beast === "mount_horse";
+  }
+  /** On a horse or on the raptor: whatever befalls him while he lives, he is drawn in the saddle. The Raptor Rider is knocked out of the fight like a man on foot, slumped where he sits */
+  get inSaddle(): boolean {
+    return this.rides || this._beast === "raptor_mount";
+  }
+  /** What he sits on, where that is an actor of its own linked to him */
+  private get _beast(): string | null {
+    for (const c of this._linkedChildren) if (c._linkedRelation === "mount") return c.visualConfig.special;
+    return null;
   }
   /**
    * Set by the battle: called with every blow (its push) and blast (its throw and lift) a man on a horse takes, before it is dealt, to decide
@@ -413,6 +427,8 @@ export class RuntimeUnit {
     this.stopMoving();
   }
   get hasLeft(): boolean { return this.mirrored ? this.mirrored.left : this._left; }
+  /** The mount he came off, a man the battle made (SimulationSystem UNHORSE, RIDER_SPLIT): whoever steered it steers him (main.ts steerManual) */
+  cameOff: RuntimeUnit | null = null;
   /** A man who steps off a horse keeps the share of its health it had left */
   setHealthShare(share: number): void {
     if (this._isDead) return;
@@ -459,6 +475,8 @@ export class RuntimeUnit {
   /** ...and what else of his state the drawing reads (render/unitLife.ts, the team bases, the result's count); null in a battle of this side's own */
   mirrored: MirroredState | null = null;
   get deathCleanupAt(): number { return this._deathCleanupAt; }
+  /** When he died (battle seconds), if he has */
+  get diedAt(): number { return this._deathTime; }
   get position(): Vector3 { return this.body.root.position; }
   get spawnRole(): RuntimeSpawnRole { return this._spawnRole; }
   get countsTowardVictory(): boolean { return this.mirrored ? this.mirrored.counts : this._countsTowardVictory; }
@@ -493,28 +511,43 @@ export class RuntimeUnit {
   /**
    * A man killed drops what he carried (trailer_2_sheet_02 r1c2: shields and blades lie among the dead): his shield and the weapon in his fist leave his hands as
    * free copies placed where they were in the world, for the battle's litter to throw and keep, and his own are hidden until he is reset. Once per death.
+   * A design's pieces right on his hand are the hand itself, fist or glove, and stay on him (his weapon hangs on a node of its own, render/unitLife.ts, or on
+   * the old look's); what he throws is there as well, a piece a paint, and falls as one thing. `were`: how many pieces once fell, each on four of the
+   * battle's random numbers, his fist among them.
    */
-  shedGear(): TransformNode[] {
-    if (this._shedGear.length > 0 || isVehicleUnit(this.definition.id)) return [];
+  shedGear(): { gear: TransformNode[]; were: number } {
+    if (this._shedGear.length > 0 || isVehicleUnit(this.definition.id)) return { gear: [], were: 0 };
     const carried = [
       ...this.body.leftHand.getChildren().filter((n) => /shield$/.test(n.name)),
       ...this.body.rightHand.getChildren().filter((n) => !/HandM$/.test(n.name) && (this.propMeshes.includes(n as Mesh) || /bolt|weapon|sword|club|spear|axe|hammer|mace/i.test(n.name))),
     ].filter((n): n is TransformNode => n instanceof TransformNode && n.isEnabled());
+    this._shedGear.push(...carried);
     const copies: TransformNode[] = [];
+    let thrown: TransformNode | null = null;
     for (const node of carried) {
+      if ((node.name === "wood" && !node.metadata?.thrown) || node.name === "darkFistAura") continue;
       node.computeWorldMatrix(true);
       const copy = (node as Mesh).clone(`${node.name}_shed`, null);
       if (!copy) continue;
+      drawApart(copy);
+      if (node.metadata?.thrown) {
+        if (thrown) {
+          copy.parent = thrown;
+          copy.position.setAll(0); copy.rotationQuaternion = Quaternion.Identity(); copy.scaling.setAll(1);
+          node.setEnabled(false);
+          continue;
+        }
+        thrown = copy;
+      }
       // Off the hand: a clone keeps its source's parent, and left on the hand it rode the corpse into the air
       copy.parent = null;
       copy.position.copyFrom(node.getAbsolutePosition());
       copy.rotationQuaternion = node.absoluteRotationQuaternion.clone();
       copy.scaling.copyFrom(node.absoluteScaling);
       node.setEnabled(false);
-      this._shedGear.push(node);
       copies.push(copy);
     }
-    return copies;
+    return { gear: copies, were: carried.length };
   }
   private _shedGear: TransformNode[] = [];
 
@@ -796,7 +829,7 @@ export class RuntimeUnit {
   }
   private _fists = false;
   /** True once disarmToFists has turned him into a bare-fisted brawler. */
-  get fistsOnly(): boolean { return this._fists; }
+  get fistsOnly(): boolean { return this.mirrored ? this.mirrored.fists : this._fists; }
 
   /**
    * Boosts the battle sets on a man (kit audit, December 2026): his attacks come rateBoost times as often (the Jarl's Enrage, the Cheerleader's
@@ -1015,6 +1048,19 @@ export class RuntimeUnit {
     }
   }
 
+  /** In the air, limp, held up, or getting up again */
+  get offHisFeet(): boolean { return this.isAirborne || this.isLimp || this.isRecovering || this.isSuspended; }
+
+  /**
+   * The battle is over, and what is left of it in him is a fall and the getting up from it (SimulationSystem.settleFallen): he walks nowhere, no poison and no end of his time
+   * takes a winner away, and nothing holds him up
+   */
+  standDown(): void {
+    this.stopMoving();
+    this._poisonTickAt = this._expiresAt = Infinity;
+    if (this.position.y > 0.01) this._grounded = false;
+  }
+
   teleportTo(pos: Vector3): void {
     if (this._isDead) return;
     this.body.root.position.copyFrom(pos);
@@ -1144,7 +1190,11 @@ export class RuntimeUnit {
 
   get inBatForm(): boolean { return this._batOn; }
 
-  /** Swaps the bat (spookyDress VAMPIRE_BAT) in for the whole body while the bat form flies, and beats its wings. */
+  /**
+   * Swaps the bat (spookyDress VAMPIRE_BAT) in for the whole body while the bat form flies, and beats its wings. Where a design has put the bat out of sight
+   * with the rest of the old look (redesign/kit.ts), what the design draws stays: its vampire has wings of his own, and hidden for a bat no one sees he was
+   * gone from the picture. The old look goes in either case: a blow is struck on its pieces, and none finds one that is hidden (physics/hits.ts isLive).
+   */
   private _tendBatForm(now: number): void {
     if (this._batNode === undefined) this._batNode = (this.body.root.getChildren().find((n) => n.name === VAMPIRE_BAT_NODE) as TransformNode | undefined) ?? null;
     const bat = this._batNode;
@@ -1153,7 +1203,8 @@ export class RuntimeUnit {
     if (on !== this._batOn) {
       this._batOn = on;
       if (on) {
-        this._batHidden = this.body.root.getChildMeshes(false).filter((m): m is Mesh => m instanceof Mesh && m.isVisible && !m.isDescendantOf(bat));
+        const seen = bat.getChildMeshes(false).some((m) => m.layerMask !== 0);
+        this._batHidden = this.body.root.getChildMeshes(false).filter((m): m is Mesh => m instanceof Mesh && m.isVisible && (seen || m.layerMask === 0) && !m.isDescendantOf(bat));
         for (const m of this._batHidden) m.isVisible = false;
       } else {
         for (const m of this._batHidden) m.isVisible = true;
@@ -2090,7 +2141,7 @@ export class RuntimeUnit {
   private _blastSpinZ = 0;
 
   private _applyCrowdLean(dt: number): void {
-    if (this.keepsLevel) {
+    if (this.keepsLevel || this.inSaddle) {
       // Vehicles stay level on their wheels/feet: settle out any pitch or roll.
       const rot = this.body.root.rotation;
       const settle = Math.min(1, dt * 10);
@@ -3698,7 +3749,7 @@ export class RuntimeUnit {
   }
 
   /**
-   * [S] 520 the Mace Spinner's two upright maces (secretDress SPINNER_MACE): built on his first frame, laid on his fists every frame after the pose.
+   * [S] 520 the Mace Spinner's two upright maces (secretDress SPINNER_MACE): built with him (buildMaces), laid on his fists every frame after the pose.
    * Out of an attack his fists are held at his hips, SPINNER_FISTS.out of his height out to each side and .ahead of it before him, .up over the hip
    * joint (secret.mace_spinner.blue.png), so the maces stand at his flanks; in the attack his arms are the animator's.
    */
@@ -3722,13 +3773,22 @@ export class RuntimeUnit {
     }
   }
 
+  /** As he is built (main.ts buildRuntimeUnit), so that the page and the worker have them alike: made later, in his first step, they were in neither's list */
+  buildMaces(): void {
+    if (this.definition.id !== "secret.mace_spinner" || this._spinnerMaces) return;
+    this._spinnerMaces = withOwnRandom(() => new SpinnerMaces(this.body.headMesh.getScene(), this.body, this._heightOfHead()));
+  }
+  private _heightOfHead(): number {
+    const head = this.body.headMesh;
+    head.computeWorldMatrix(true);
+    return head.getAbsolutePosition().y - this.position.y + head.getBoundingInfo().boundingBox.extendSize.y * head.absoluteScaling.y;
+  }
+
   private _tendSpinnerMaces(whirling: boolean): void {
-    if (this.definition.id !== "secret.mace_spinner" || this._isAnchoredActor) return;
-    if (!this._spinnerMaces) {
-      const head = this.body.headMesh;
-      head.computeWorldMatrix(true);
-      this._spinnerHeight = head.getAbsolutePosition().y - this.position.y + head.getBoundingInfo().boundingBox.extendSize.y * head.absoluteScaling.y;
-      this._spinnerMaces = new SpinnerMaces(head.getScene(), this.body, this._spinnerHeight);
+    if (this.definition.id !== "secret.mace_spinner" || this._isAnchoredActor || !this._spinnerMaces) return;
+    if (this._spinnerHeight <= 0) {
+      this._spinnerHeight = this._heightOfHead();
+      spend(SpinnerMaces.SPENT); // (they were made here once, on the battle's numbers)
     }
     this._spinnerMaces.place(whirling);
   }

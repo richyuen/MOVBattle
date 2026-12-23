@@ -481,12 +481,16 @@ function yoyoGirl(ctx: DesignContext): void {
     for (const sz of [1, -1]) w.put(joint, w.brass, ballGeo(0.09 * r, 6), at(0, 0, sz * 0.12 * r).multiply(M));
   };
   // right hand: one blade pinched between two teeth, tilted ready to throw
-  blade(b.rightHand, at(0, -R * 0.45, 0.02 * u, 0.9));
+  const grip = at(0, -R * 0.45, 0.02 * u, 0.9);
+  blade(b.rightHand, grip);
   // spares stacked on a peg high on her back, peeking over the off shoulder like ammunition
   const px = sides(ctx)[0].sx * 0.13 * u, py = top * 0.95;
   for (let j = 0; j < 3; j++) blade(b.torso, at(0, 0, 0, 0, 0, j * 0.4).multiply(Matrix.Translation(px, py, -0.2 * u - j * 0.04 * u)), R * 0.52, 4, 10);
   w.put(b.torso, w.walnut, tube(line(new Vector3(px, py, -0.1 * u), new Vector3(px, py, -0.32 * u)), k(0.022 * u), 8));
   w.finish();
+  // hers to throw: while it is out the hand is empty, and what flies is this blade, face up (ProjectileSystem._flyAsHeld goes by the frame it is held in)
+  const held = b.rightHand.getChildren().find((n) => n.metadata?.life === "gear");
+  if (held) held.metadata.frame = grip;
 }
 
 // ---- the paladin: a lighthouse in boots --------------------------------------------------------------------------------

@@ -2799,6 +2799,8 @@ export function cupidFeet(scene: Scene, body: ArticulatedBody): void {
 const SPINNER_MACE = { shaft: 0.6, thick: 0.03, grip: 0.14, head: 0.17, core: 0.07, flanges: 6, fin: 0.06, spike: 0.08, lean: 0.22, fore: 0.12,
   iron: new Color3(0.08, 0.075, 0.08), flange: new Color3(0.16, 0.16, 0.17) };
 export class SpinnerMaces {
+  /** How many random numbers it takes to make them (Babylon names each mesh's geometry with 31) */
+  static readonly SPENT = 2 * 11 * 31;
   private readonly _roots: TransformNode[] = [];
   private readonly _meshes: Mesh[] = [];
   constructor(scene: Scene, private readonly _body: ArticulatedBody, height: number) {
@@ -2807,8 +2809,8 @@ export class SpinnerMaces {
     const flange = mf.get("cloth", M.flange, { emissive: M.flange.scale(0.4), roughness: 1 });
     const L = height * M.shaft, H = height * M.head;
     for (let k = 0; k < 2; k++) {
-      const root = new TransformNode("spinnerMace", scene);
-      root.parent = k === 0 ? _body.rightHand : _body.leftHand;
+      const root = new TransformNode("spinnerMace", scene), hand = k === 0 ? _body.rightHand : _body.leftHand;
+      root.parent = hand;
       root.rotationQuaternion = Quaternion.Identity();
       const put = (m: Mesh, material: Material, y: number): Mesh => { m.parent = root; m.material = material; m.position.y = y; m.convertToFlatShadedMesh(); glow?.addExcludedMesh(m); this._meshes.push(m); return m; };
       const lo = -L * M.grip, hi = lo + L;
@@ -2826,6 +2828,13 @@ export class SpinnerMaces {
       }
       put(MeshBuilder.CreateCylinder("spinnerMaceSpike", { height: height * M.spike, diameterTop: 0, diameterBottom: height * M.core * 0.7, tessellation: 6 }, scene), iron, hi + H + height * M.spike / 2);
       this._roots.push(root);
+      // A design's own mace, built on a mount in the fist, goes where this one is swung, and this one out of sight with the rest of the old look (redesign/kit.ts)
+      const mount = hand.getChildTransformNodes(true).find((n) => n.name === "mace_mount");
+      if (!mount) continue;
+      mount.parent = root;
+      mount.position.setAll(0);
+      mount.rotationQuaternion = Quaternion.Identity();
+      for (const m of root.getChildMeshes(true)) m.layerMask = 0;
     }
     this.place();
   }

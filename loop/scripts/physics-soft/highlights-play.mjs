@@ -51,6 +51,16 @@ const listen = (own) => {
     }
   };
   window.__hurry = !own;
+  // the men a battle left, noted as its result comes up: whoever was off his feet then comes down and gets up while it is shown (SimulationSystem.settleFallen)
+  let up = false;
+  addEventListener("DOMContentLoaded", () => {
+    const over = document.getElementById("resultOverlay");
+    new MutationObserver(() => {
+      const now = over.classList.contains("visible");
+      if (now && !up) window.__left = window.game.listLiveUnits().map((u) => `${u.definition.id}@${u.position.x.toFixed(2)},${u.position.z.toFixed(2)}:${Math.round(u.currentHealth)}`).sort().join(" ");
+      up = now;
+    }).observe(over, { attributes: true, attributeFilter: ["class"] });
+  });
 };
 /** Where two battles part, or null if they do not */
 const parting = (a, b) => {
@@ -67,7 +77,7 @@ async function play(name) {
   const shown = (id) => page.evaluate((id) => getComputedStyle(document.getElementById(id)).display !== "none", id);
   const isOver = () => page.evaluate(() => document.getElementById("resultOverlay").classList.contains("visible"));
   const over = () => page.waitForFunction(() => document.getElementById("resultOverlay").classList.contains("visible"), undefined, { polling: 100, timeout: 150000 });
-  const survivors = () => page.evaluate(() => window.game.listLiveUnits().map((u) => `${u.definition.id}@${u.position.x.toFixed(2)},${u.position.z.toFixed(2)}:${Math.round(u.currentHealth)}`).sort().join(" "));
+  const survivors = () => page.evaluate(() => window.__left);
   const result = () => page.evaluate(() => ["resultTitle", "btnResultPrimary", "btnResultSecondary", "btnResultHighlights"].map((id) => document.getElementById(id)).filter((e) => getComputedStyle(e).display !== "none").map((e) => e.textContent.trim()).join(" | "));
   const fought = () => page.evaluate(() => window.__fought);
   /** How much of the field bears the battle's marks: the painted pixels of their sheet (render/battleMarks.ts) */
@@ -132,7 +142,8 @@ async function play(name) {
         await over();
         const all = await fought(), apart = parting(all[0], all.at(-1));
         must(!apart, `the replay is the battle that was fought: ${all[0].blows.length} blows, ${all[0].abilities.length} abilities, ${all[0].made} men made in it; ${all[0].end}${apart ? `\n       they part: ${apart}` : ""}`);
-        must(await survivors() === first, "the same men are left, where they were left, as hurt as they were");
+        const left = await survivors();
+        must(left === first, `the same men are left, where they were left, as hurt as they were${left === first ? "" : `\n         the battle: ${first}\n         the replay: ${left}`}`);
         must(!(await shown("replayBadge")) && await result() === was, "the badge is gone after, the result as it was");
         const undrawn = await page.evaluate(() => window.game.mirrorStats().mismatched);
         must(!undrawn, `every man was drawn from the worker's (${undrawn} not)`);

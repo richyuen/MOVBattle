@@ -75,16 +75,14 @@ function build(ctx: DesignContext): void {
   w.finish();
 
   // ---- the maces: a walnut haft, leather grip, brass collar, an enamel head ringed with six pewter flanges and a spike.
-  // Each is built up +Y on its own mount in the fist. The game hangs a plain mace node in each fist a moment after
-  // spawning and spins him by it: the mount then moves onto that node (so the wooden mace sits exactly where the game
-  // swings its own) and the plain one is hidden.
+  // Each is built up +Y on its own mount in the fist. The game then hangs a plain mace in each fist and spins him by it
+  // (secretDress SpinnerMaces): it moves the mount onto that one, so the wooden mace sits exactly where the game swings
+  // its own, and hides the plain one.
   const wm = new Workshop(ctx);
-  const mounts: TransformNode[] = [];
   for (const s of lr) {
     const mt = new TransformNode('mace_mount', ctx.scene);
     mt.parent = s.ha;
     mt.rotationQuaternion = Quaternion.FromRotationMatrix(Matrix.RotationX(Math.PI / 2 - 0.5));
-    mounts.push(mt);
     const haft = new Profile([[-0.3, 0], [-0.29, 0.042], [-0.26, 0.032], [0.72, 0.036], [0.74, 0.044]], u);
     wm.put(mt, wm.walnut, turn(haft, 10, 2));
     wm.put(mt, wm.leather, coat(haft, k(-0.2 * u), k(0.06 * u), 0.008 * u, 10, 2));
@@ -96,23 +94,6 @@ function build(ctx: DesignContext): void {
     wm.put(mt, wm.brass, turn(new Profile([[1.02, 0.032], [1.07, 0.026], [1.16, 0]], u), 8, 1));
   }
   wm.finish();
-
-  const watch = ctx.scene.onBeforeRenderObservable.add(() => {
-    let found = 0;
-    lr.forEach((s, q) => {
-      const n = s.ha.getChildTransformNodes(true).find((c) => c.name === 'spinnerMace');
-      if (!n) return;
-      found++;
-      for (const c of n.getChildMeshes(false)) c.layerMask = 0;
-      if (mounts[q].parent !== n) {
-        mounts[q].parent = n;
-        mounts[q].position.setAll(0);
-        mounts[q].rotationQuaternion = Quaternion.Identity();
-      }
-    });
-    if (found >= 2) ctx.scene.onBeforeRenderObservable.remove(watch);
-  });
-  b.root.onDisposeObservable.add(() => ctx.scene.onBeforeRenderObservable.remove(watch));
 }
 
 const design: UnitDesign = { proportions: { scale: 1.25, bulk: 1.3, legLength: 0.9 }, build };

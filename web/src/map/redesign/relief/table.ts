@@ -110,7 +110,9 @@ export function seaAndTable(shop: ReliefShop, house: HousePaints, wood: Paint, i
   rimRound(shop, wood, TABLE.r, bed, TABLE.foot);
   workbench(shop, house, TABLE.foot);
   const panel = { foot: bed - 0.6, top: 44 }, arc = { radius: 111, a0: -14 * DEG, a1: 194 * DEG };
-  backdrop(shop, house, boardSky(scene, `${prefix}_panel`, { long: arc.radius * (arc.a1 - arc.a0), ...panel, ...sky }), { ...arc, y0: panel.foot, y1: panel.top });
+  // (a moon is on it once: its ends meet short of where the mirror image would bring a second)
+  const past = 360 / 208 - 1, moon = sky.moon?.at, joint = moon === undefined ? undefined : moon > 0.5 ? past - Math.min(0.33, 0.96 - moon) : Math.min(0.31, moon - 0.04);
+  backdrop(shop, house, boardSky(scene, `${prefix}_panel`, { long: arc.radius * (arc.a1 - arc.a0), ...panel, ...sky }), { ...arc, y0: panel.foot, y1: panel.top, round: true, joint });
   return sea;
 }
 

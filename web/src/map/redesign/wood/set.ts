@@ -729,16 +729,21 @@ export const BACKDROP_MORE = 0.35;
 /**
  * A painted backdrop: a curved plywood panel standing round the back of the set (the side the cameras look toward, +z), the painting on its
  * inside, bare plies on its back and top edge. Centred on (cx, cz), `radius` out, from angle a0 to a1 (radians, 0 = +x, PI/2 = +z), from y0 to y1.
+ * `round`, the painting goes on all the way: the shot of the winners looks any way there is, and the sky ended beside them. What the panel leaves open is
+ * filled with the whole painting over again in mirror image, drawn in to fit, so that it meets itself on both sides; or, where something in it must not be
+ * seen twice (a moon), with that share of it past its left end (`joint`) and the rest past its right, a batten over where the two meet.
  */
-export function backdrop(shop: SetShop, paints: HousePaints, painting: DynamicTexture, opts: { cx?: number; cz?: number; radius: number; a0: number; a1: number; y0: number; y1: number }): Mesh {
-  const { radius, a0, a1, y0, y1 } = opts;
+export function backdrop(shop: SetShop, paints: HousePaints, painting: DynamicTexture, opts: { cx?: number; cz?: number; radius: number; a0: number; a1: number; y0: number; y1: number; round?: boolean; joint?: number }): Mesh {
+  const { radius, a0, a1, y0, y1, round, joint } = opts;
   const cx = opts.cx ?? 0, cz = opts.cz ?? 0;
-  const seg = 80;
+  const seg = round ? 116 : 80;
   const p: number[] = [], uv: number[] = [], i: number[] = [];
-  const more = BACKDROP_MORE / (a1 - a0);
+  // (in lengths of the painting: how far the panel goes on past either end of it, and how much of the picture is laid on that)
+  const open = (2 * Math.PI) / (a1 - a0) - 1, left = !round ? BACKDROP_MORE / (a1 - a0) : joint ?? open / 2, right = round ? open - left : left, drawnIn = round && joint === undefined ? 1 / open : 1;
   painting.wrapU = Texture.MIRROR_ADDRESSMODE;
   for (let s = 0; s <= seg; s++) {
-    const u = -more + (1 + 2 * more) * (s / seg), a = a1 + (a0 - a1) * u; // left to right as seen from inside
+    const t = -left + (1 + left + right) * (s / seg), a = a1 + (a0 - a1) * t; // left to right as seen from inside
+    const u = t < 0 ? t * drawnIn : t > 1 ? 1 + (t - 1) * drawnIn : t;
     const x = cx + Math.cos(a) * radius, z = cz + Math.sin(a) * radius;
     p.push(x, y0, z, x, y1, z);
     uv.push(u, 0, u, 1);
@@ -782,6 +787,12 @@ export function backdrop(shop: SetShop, paints: HousePaints, painting: DynamicTe
   mesh.receiveShadows = false;
   drawnAt(mesh, TURN.behind);
   shop.scene.getGlowLayerByName("glow")?.addExcludedMesh(mesh);
+  // A batten over the joint. Like the painting it is there from inside alone, and past BACKDROP_MORE the panel has no back: zoomed out the lens stands beyond it, looking in
+  if (round && joint !== undefined) {
+    const at = a1 + (a1 - a0) * joint, half = 0.6 / radius, strip: number[] = [];
+    for (const [a, y] of [[at - half, y0], [at - half, y1], [at + half, y1], [at + half, y0]]) strip.push(cx + Math.cos(a) * (radius - 0.3), y, cz + Math.sin(a) * (radius - 0.3));
+    shop.put(paints.maple, facing({ p: strip, i: [0, 1, 2, 0, 2, 3] }, (x, _y, z) => [cx - x, 0, cz - z]));
+  }
   // its back and top edge: bare plies a hand thick
   const outline: Pt[] = [];
   for (let s = 0; s <= seg; s++) { const a = a0 - BACKDROP_MORE + ((a1 - a0 + 2 * BACKDROP_MORE) * s) / seg; outline.push([cx + Math.cos(a) * (radius + 0.6), cz + Math.sin(a) * (radius + 0.6)]); }

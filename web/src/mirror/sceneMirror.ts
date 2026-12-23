@@ -2,6 +2,8 @@
 // particles, made by the battle while it runs. unitMirror.ts draws the units from node lists both sides build alike; these things are made
 // by the battle alone, in the worker, so the page cannot build them itself. The worker sends each one as it first stands at a frame (its
 // geometry and material once, a particle system as Babylon serializes it) and after that, every frame, its transform; and its end.
+// A copy of a man's piece (his spear let fly, his shield let go) is sent as that, and drawn with the page's own piece's shape and paint: sent like
+// the rest it came plain, since the grain of its wood is written at its corners for paints that only the page has (render/wood.ts).
 //
 // What is sent to the page is read from the worker's scene, never set on it: the battle in the worker is the battle without the mirror.
 // Ids are small slot numbers each side keeps in the same order (they travel in Float32 frames).
@@ -24,7 +26,8 @@ const PER_MAT = 8;
 const PER_PS = 6;
 const ENABLED = 1, VISIBLE = 2;
 
-interface Tracked { slot: number; node: TransformNode; parent: Parent; mat: number }
+/** `piece`: the man's piece it is a copy of; `wears`: its paint when last looked at */
+interface Tracked { slot: number; node: TransformNode; parent: Parent; mat: number; piece: Mesh | null; wears: Material | null }
 
 const KINDS = [VertexBuffer.PositionKind, VertexBuffer.NormalKind, VertexBuffer.UVKind, VertexBuffer.ColorKind];
 
@@ -38,6 +41,8 @@ export class SceneMirrorSource {
   private _geo = new Map<object, number>();
   private _mat = new Map<Material, number>();
   private _matList: Material[] = [];
+  /** The paints the page takes off its own men's pieces */
+  private _own = new Map<Material, number>();
   private _tex = new Map<object, number>();
   private _ps = new Map<ParticleSystem, number>();
   private _slot = 0;
@@ -45,7 +50,7 @@ export class SceneMirrorSource {
   private _events: any[] = [];
   private _transfer: Transferable[] = [];
 
-  constructor(private _scene: Scene, private _unitRef: UnitRef, private _unitChanges: () => UnitChange[]) {
+  constructor(private _scene: Scene, private _unitRef: UnitRef, private _unitPaint: (ref: [number, number]) => Material | null, private _unitChanges: () => UnitChange[]) {
     const born = (n: Node): void => { if (this._on && this.suspended === 0 && n instanceof TransformNode) this._born.push(n); };
     // Taken as it is made: Babylon tells its observers of a new mesh only later, when it may no longer be known whose it is (suspended) and
     // what hangs on it has been sent
@@ -68,7 +73,7 @@ export class SceneMirrorSource {
     this._born.length = 0;
     this._live.clear();
     // (the page drops all it built at a battle's start, so each battle sends its own copies)
-    this._geo.clear(); this._mat.clear(); this._matList = []; this._tex.clear();
+    this._geo.clear(); this._mat.clear(); this._matList = []; this._own.clear(); this._tex.clear();
     for (const ps of this._ps.keys()) this._ps.set(ps, -1);
   }
 
@@ -146,13 +151,28 @@ export class SceneMirrorSource {
     return slot;
   }
 
-  private _geometry(mesh: Mesh): number {
+  /** The man's piece whose shape a mesh shares: it is a copy of it */
+  private _pieceOf(mesh: Mesh): Mesh | null {
+    return mesh.geometry?.meshes.find((m) => m !== mesh && this._unitRef(m)) ?? null;
+  }
+
+  /** Its paint: that of the piece it is a copy of, where it still wears that */
+  private _paint(mesh: Mesh, piece: Mesh | null): number {
+    const mat = mesh.material, of = piece && this._unitRef(piece);
+    if (!mat || !of || this._unitPaint(of) !== mat) return this._material(mat);
+    let slot = this._own.get(mat);
+    if (slot === undefined) { this._own.set(mat, (slot = this._slot++)); this._events.push({ k: "mat", slot, of }); }
+    return slot;
+  }
+
+  private _geometry(mesh: Mesh, piece: Mesh | null): number {
     const geo = mesh.geometry;
     if (!geo) return -1;
     const had = this._geo.get(geo);
     if (had !== undefined) return had;
     const slot = this._slot++;
     this._geo.set(geo, slot);
+    if (piece) { this._events.push({ k: "geo", slot, of: this._unitRef(piece) }); return slot; }
     const data: Record<string, Float32Array> = {};
     for (const kind of KINDS) {
       const v = mesh.getVerticesData(kind, true, true);
@@ -175,17 +195,18 @@ export class SceneMirrorSource {
     if (parent === undefined) { this._warn(`parent of ${node.name}: ${p?.name} is neither a unit's nor the battle's`); return false; }
     const slot = this._slot++;
     let info: any = { k: "node", slot, name: node.name, parent };
-    let mat = -1;
+    let mat = -1, piece: Mesh | null = null;
     if (node instanceof InstancedMesh) {
       const src = node.sourceMesh;
       if (!this._live.has(src)) { if (!this._send(src, pending)) { this._warn(`instance ${node.name} of an unsent mesh`); return false; } }
       info = { ...info, kind: "inst", source: this._live.get(src)!.slot };
     } else if (node instanceof Mesh) {
-      mat = this._material(node.material);
-      info = { ...info, kind: "mesh", geo: this._geometry(node), mat, group: node.renderingGroupId, billboard: node.billboardMode, layer: node.layerMask, vertexAlpha: node.hasVertexAlpha, sideOrientation: node.sideOrientation, glows: this._scene.getGlowLayerByName("glow")?.hasMesh(node) ?? true };
+      piece = this._pieceOf(node);
+      mat = this._paint(node, piece);
+      info = { ...info, kind: "mesh", geo: this._geometry(node, piece), mat, group: node.renderingGroupId, billboard: node.billboardMode, layer: node.layerMask, vertexAlpha: node.hasVertexAlpha, sideOrientation: node.sideOrientation, glows: this._scene.getGlowLayerByName("glow")?.hasMesh(node) ?? true };
       if (node.hasThinInstances) this._warn(`thin instances on ${node.name}`);
     } else info = { ...info, kind: "node", billboard: node.billboardMode };
-    this._live.set(node, { slot, node, parent, mat });
+    this._live.set(node, { slot, node, parent, mat, piece, wears: node instanceof Mesh ? node.material : null });
     this._events.push(info);
     return true;
   }
@@ -200,8 +221,9 @@ export class SceneMirrorSource {
         if (node.isDisposed()) { this._events.push({ k: "gone", slot: t.slot }); this._live.delete(node); continue; }
         const parent = this._parentOf(node);
         if (parent !== undefined && JSON.stringify(parent) !== JSON.stringify(t.parent)) { t.parent = parent; this._events.push({ k: "parent", slot: t.slot, parent }); }
-        if (node instanceof Mesh && !(node instanceof InstancedMesh)) {
-          const mat = this._material(node.material);
+        if (node instanceof Mesh && !(node instanceof InstancedMesh) && node.material !== t.wears) {
+          t.wears = node.material;
+          const mat = this._paint(node, t.piece);
           if (mat !== t.mat) { t.mat = mat; this._events.push({ k: "setmat", slot: t.slot, mat }); }
         }
       }
@@ -211,7 +233,7 @@ export class SceneMirrorSource {
           const p = c.parent, t = p && this._live.get(p as TransformNode), u = p && this._unitRef(p);
           if (p && !t && !u) { this._warn(`a unit's piece hung on ${p.name}`); continue; }
           this._events.push({ k: "unitparent", ref: c.ref, parent: t ? { g: t.slot } : u ? { u } : null });
-        } else this._events.push({ k: "unitmat", ref: c.ref, mat: this._material(c.material ?? null) });
+        } else this._events.push(c.own ? { k: "unitmat", ref: c.ref, own: true } : { k: "unitmat", ref: c.ref, mat: this._material(c.material ?? null) });
       }
       for (const ps of this._scene.particleSystems as ParticleSystem[]) {
         if (this._ps.has(ps)) continue;
@@ -270,6 +292,9 @@ export class SceneMirrorSink {
   private _nodes = new Map<number, TransformNode>();
   private _geo = new Map<number, VertexData>();
   private _mat = new Map<number, Material>();
+  /** The men's pieces whose shape is taken, and the paints of theirs */
+  private _like = new Map<number, Mesh>();
+  private _theirs = new Map<number, Material>();
   private _tex = new Map<number, Texture | null>();
   private _ps = new Map<number, ParticleSystem>();
   private _worn = new Map<Mesh, Material | null>();
@@ -285,6 +310,10 @@ export class SceneMirrorSink {
     return this._unitNode(p.u);
   }
 
+  private _paint(slot: number): Material | null {
+    return this._mat.get(slot) ?? this._theirs.get(slot) ?? null;
+  }
+
   /** Takes everything off the page (a new battle, or the battle reset) */
   clear(): void {
     // The units' own paint and places first: what was swapped in is about to go
@@ -295,7 +324,7 @@ export class SceneMirrorSink {
     for (const n of this._nodes.values()) if (!n.isDisposed()) n.dispose(false, false);
     for (const m of this._mat.values()) m.dispose(false, false);
     for (const t of this._tex.values()) t?.dispose();
-    this._nodes.clear(); this._geo.clear(); this._mat.clear(); this._tex.clear(); this._ps.clear();
+    this._nodes.clear(); this._geo.clear(); this._mat.clear(); this._like.clear(); this._theirs.clear(); this._tex.clear(); this._ps.clear();
   }
 
   events(list: any[]): void {
@@ -318,6 +347,7 @@ export class SceneMirrorSink {
         break;
       }
       case "geo": {
+        if (e.of) { const piece = this._unitNode(e.of); if (piece instanceof Mesh) this._like.set(e.slot, piece); break; }
         const vd = new VertexData();
         vd.positions = e.data[VertexBuffer.PositionKind] ?? null;
         vd.normals = e.data[VertexBuffer.NormalKind] ?? null;
@@ -328,6 +358,7 @@ export class SceneMirrorSink {
         break;
       }
       case "mat": {
+        if (e.of) { const piece = this._unitNode(e.of); if (piece instanceof Mesh && piece.material) this._theirs.set(e.slot, piece.material); break; }
         const mat = e.json ? Material.Parse(e.json, scene, "") : null;
         if (mat) for (const [key, slot] of Object.entries(e.tex as Record<string, number>)) (mat as any)[key] = this._tex.get(slot) ?? null;
         if (mat) this._mat.set(e.slot, mat);
@@ -341,9 +372,10 @@ export class SceneMirrorSink {
           node = src.createInstance(e.name);
         } else if (e.kind === "mesh") {
           const mesh = new Mesh(e.name, scene);
-          const vd = this._geo.get(e.geo);
+          const vd = this._geo.get(e.geo), like = this._like.get(e.geo);
           if (vd) vd.applyToMesh(mesh, false);
-          mesh.material = this._mat.get(e.mat) ?? null;
+          else if (like?.geometry) { mesh.isUnIndexed = like.isUnIndexed; like.geometry.applyToMesh(mesh); }
+          mesh.material = this._paint(e.mat);
           mesh.renderingGroupId = e.group;
           mesh.billboardMode = e.billboard;
           mesh.layerMask = e.layer;
@@ -361,7 +393,7 @@ export class SceneMirrorSink {
       }
       case "gone": { const n = this._nodes.get(e.slot); if (n && !n.isDisposed()) n.dispose(true, false); this._nodes.delete(e.slot); this.counts.gone++; break; }
       case "parent": { const n = this._nodes.get(e.slot); if (n) n.parent = this._parent(e.parent); break; }
-      case "setmat": { const n = this._nodes.get(e.slot); if (n instanceof Mesh) n.material = this._mat.get(e.mat) ?? null; break; }
+      case "setmat": { const n = this._nodes.get(e.slot); if (n instanceof Mesh) n.material = this._paint(e.mat); break; }
       case "unitparent": {
         const n = this._unitNode(e.ref);
         if (!n || n.isDisposed()) return;
@@ -373,7 +405,7 @@ export class SceneMirrorSink {
         const n = this._unitNode(e.ref);
         if (!(n instanceof Mesh) || n.isDisposed()) return;
         if (!this._worn.has(n)) this._worn.set(n, n.material);
-        n.material = e.mat < 0 ? null : this._mat.get(e.mat) ?? n.material;
+        n.material = e.own ? this._worn.get(n)! : e.mat < 0 ? null : this._paint(e.mat) ?? n.material;
         break;
       }
       case "ps": {

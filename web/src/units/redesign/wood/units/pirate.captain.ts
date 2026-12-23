@@ -147,30 +147,32 @@ function captain(ctx: DesignContext): void {
   const star: Pt[] = Array.from({ length: 10 }, (_, j): Pt => { const a = (j / 10) * Math.PI * 2 + Math.PI / 2, r = (j % 2 ? 0.022 : 0.05) * hu; return [Math.cos(a) * r, Math.sin(a) * r]; });
   w.put(b.neck, w.brass, plate(star, 0.016 * hu, 0.005 * hu), at(0, 0.075 * hu, capP.r(0.075 * hu) + 0.012 * hu, -0.1).multiply(capM));
 
-  // ---- right hand: the wave sabre, on the game's own `blade` node (blade up its +Y, curving to +X, guard at -0.6 m)
+  // ---- right hand: the wave sabre, on the game's own `blade` node (blade up its +Y, curving to +X, guard at -0.6 m), slid
+  // along it until the middle of its grip is where the fist holds the node
   const sw = nodeFrame(ctx, "blade", b.rightHand, Matrix.RotationX(Math.PI / 2).multiply(Matrix.Translation(0, 0, 0.62)));
+  const SG = Matrix.Translation(0, sw.hand.y + 0.715, 0).multiply(sw.G);
   const sab: Pt[] = [];
   const cx = (t: number) => 0.11 * t * t, wd = (t: number) => 0.085 * (1 - 0.35 * t);
   for (let j = 0; j <= 12; j++) { const t = j / 12; sab.push([cx(t) + wd(t) / 2, -0.58 + 0.96 * t]); }
   sab.push([cx(1) + 0.035, 0.44]);
   // the back edge: rolling waves from the tip back to the guard
   for (let j = 18; j >= 0; j--) { const t = j / 18; sab.push([cx(t) - wd(t) / 2 - 0.03 * Math.abs(Math.sin(t * Math.PI * 4.5)) * (0.5 + 0.5 * t), -0.58 + 0.96 * t]); }
-  w.put(sw.node, w.pewter, plate(sab, 0.024, 0.008), sw.G);
+  w.put(sw.node, w.pewter, plate(sab, 0.024, 0.008), SG);
   // a team-enamel blood groove inlaid near the back
   const grooveP: Pt[] = [];
   for (let j = 0; j <= 8; j++) { const t = 0.05 + j * 0.07; grooveP.push([cx(t) - wd(t) * 0.12, -0.58 + 0.96 * t]); }
   for (let j = 8; j >= 0; j--) { const t = 0.05 + j * 0.07; grooveP.push([cx(t) - wd(t) * 0.38, -0.58 + 0.96 * t]); }
-  w.put(sw.node, w.team, plate(grooveP, 0.03, 0.006), sw.G);
+  w.put(sw.node, w.team, plate(grooveP, 0.03, 0.006), SG);
   // the scallop-shell guard, flat across the blade, ribbed
   const shell: Pt[] = Array.from({ length: 14 }, (_, j): Pt => { const a = (j / 14) * Math.PI * 2; const r = 0.1 + 0.012 * Math.cos(a * 9); return [Math.cos(a) * r, Math.sin(a) * r * 0.75]; });
-  w.put(sw.node, w.brass, plate(shell, 0.024, 0.009), at(0.012, -0.6, 0, Math.PI / 2).multiply(sw.G));
-  w.put(sw.node, w.brass, turn(new Profile([[-0.04, 0], [-0.02, 0.045], [0.02, 0.04], [0.035, 0]]), 10, 1), at(0, -0.6, 0).multiply(sw.G));
+  w.put(sw.node, w.brass, plate(shell, 0.024, 0.009), at(0.012, -0.6, 0, Math.PI / 2).multiply(SG));
+  w.put(sw.node, w.brass, turn(new Profile([[-0.04, 0], [-0.02, 0.045], [0.02, 0.04], [0.035, 0]]), 10, 1), at(0, -0.6, 0).multiply(SG));
   // the grip through the fist, a brass pommel and a knuckle bow
   const grip = new Profile([[-0.82, 0.03], [-0.8, 0.034], [-0.64, 0.03], [-0.61, 0.034]]);
-  w.put(sw.node, w.ink, turn(grip, 10, 2), sw.G);
-  for (let j = 0; j < 3; j++) w.put(sw.node, w.brass, coat(grip, k(-0.79 + j * 0.045), k(-0.78 + j * 0.045), 0.004, 10, 1), sw.G);
-  w.put(sw.node, w.brass, turn(new Profile([[-0.89, 0], [-0.87, 0.04], [-0.84, 0.045], [-0.82, 0.03]]), 10, 2), sw.G);
-  w.put(sw.node, w.brass, tube([new Vector3(0.1, -0.6, 0), new Vector3(0.11, -0.7, 0), new Vector3(0.07, -0.81, 0), new Vector3(0.0, -0.84, 0)], k(0.012), 5, 10), sw.G);
+  w.put(sw.node, w.ink, turn(grip, 10, 2), SG);
+  for (let j = 0; j < 3; j++) w.put(sw.node, w.brass, coat(grip, k(-0.79 + j * 0.045), k(-0.78 + j * 0.045), 0.004, 10, 1), SG);
+  w.put(sw.node, w.brass, turn(new Profile([[-0.89, 0], [-0.87, 0.04], [-0.84, 0.045], [-0.82, 0.03]]), 10, 2), SG);
+  w.put(sw.node, w.brass, tube([new Vector3(0.1, -0.6, 0), new Vector3(0.11, -0.7, 0), new Vector3(0.07, -0.81, 0), new Vector3(0.0, -0.84, 0)], k(0.012), 5, 10), SG);
 
   // ---- left hand: the long sea-service pistol, on the game's own `flintlock` node (barrel up its +Y at z -0.117 m,
   // the mouth at 0.51 m), swung outward so it shows its side from the front

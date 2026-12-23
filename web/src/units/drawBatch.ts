@@ -25,6 +25,14 @@ export function restWhileUndrawn(mesh: AbstractMesh): void {
 }
 type Resting = AbstractMesh & { _restsUndrawn?: boolean };
 
+/**
+ * A copy of a thing a unit carries (a shield let go, a safe hurled) is a thing of its own and draws itself: what it was copied from may ride its batch,
+ * and the copy is then on that layer too; or a design keeps it out of sight in the hand and shows it only in flight (metadata.thrownOnly).
+ */
+export function drawApart(copy: TransformNode): void {
+  for (const m of [copy, ...copy.getChildMeshes(false)]) if (m instanceof Mesh && (m.layerMask === JOINED_LAYER || m.metadata?.thrownOnly)) m.layerMask = 0x0fffffff;
+}
+
 /** The scene walks only the meshes a camera could draw: every mesh but the ones restWhileUndrawn marked, while they are on an undrawn layer */
 export function walkOnlyDrawn(scene: Scene): void {
   const candidates = { data: [] as AbstractMesh[], length: 0 };

@@ -15,6 +15,7 @@ import { drawInTurn } from "./render/drawOrder";
 import { Finish } from "./render/finish";
 import { LEAST, LIGHT, Pace, type PictureChoice } from "./render/pace";
 import { TeamBases } from "./render/teamBases";
+import { GroundSlab } from "./render/onGround";
 import { Ambient, setAmbientClock } from "./render/ambient";
 import { BURST, Cotton } from "./render/cotton";
 import { Spells } from "./render/spells";
@@ -58,7 +59,7 @@ import type {
   CampaignSessionState,
 } from "./campaign/campaignTypes";
 
-import { SimulationSystem } from "./combat/simulationSystem";
+import { SimulationSystem, ridersStepOff } from "./combat/simulationSystem";
 import type { SpawnUnitOptions } from "./combat/simulationSystem";
 import { ProjectileSystem } from "./combat/projectileSystem";
 import { VisualEffects } from "./combat/visualEffects";
@@ -185,11 +186,13 @@ const btnLeaveCampaignEl = document.getElementById("btnLeaveCampaign") as HTMLBu
 const btnCloseCampaignEl = document.getElementById("btnCloseCampaign") as HTMLButtonElement | null;
 const btnResetProgressEl = document.getElementById("btnResetProgress") as HTMLButtonElement | null;
 const touchCameraControlsEl = document.getElementById("touchCameraControls");
+const btnRemoveEl = document.getElementById("btnRemove") as HTMLButtonElement | null;
 const btnTouchRotateLeftEl = document.getElementById("btnTouchRotateLeft") as HTMLButtonElement | null;
 const btnTouchRotateRightEl = document.getElementById("btnTouchRotateRight") as HTMLButtonElement | null;
 const btnTouchCameraDownEl = document.getElementById("btnTouchCameraDown") as HTMLButtonElement | null;
 const btnTouchCameraUpEl = document.getElementById("btnTouchCameraUp") as HTMLButtonElement | null;
 const touchStickEl = document.getElementById("touchStick");
+const settingsPanelEl = document.getElementById("settingsPanel");
 
 // ─── Engine & Scene ───
 // The battle runs headless in a worker (mirror=worker there) and this page draws its units (mirror/unitMirror.ts; "The worker's battle" below).
@@ -511,7 +514,7 @@ const simulation = new SimulationSystem();
 const projectileSystem = new ProjectileSystem(scene);
 const visualEffects = new VisualEffects(scene);
 // What the worker's battle makes besides its units (mirror/sceneMirror.ts), watched in the worker and built on the page
-const sceneMirrorSource = mirrorRole === "worker" ? new SceneMirrorSource(scene, (n) => unitMirror!.refOf(n), () => unitMirror!.changes()) : null;
+const sceneMirrorSource = mirrorRole === "worker" ? new SceneMirrorSource(scene, (n) => unitMirror!.refOf(n), (ref) => unitMirror!.paintAt(ref), () => unitMirror!.changes()) : null;
 const sceneMirrorSink = mirrorRole === "page" ? new SceneMirrorSink(scene, (ref) => unitMirror!.nodeAt(ref)) : null;
 /** Worker: the spawn calls the battle made since the last frame (a summon), for the page to make too, its boards cut by the same numbers */
 const mirrorSpawns: { unitId: string; team: number; at: [number, number, number]; options: Record<string, unknown>; boards: typeof boardsBuilt }[] = [];
@@ -632,7 +635,7 @@ if (mirrorRole !== "worker") document.body.appendChild(hudBadge);
 type ManualView = "first" | "third";
 const MANUAL_VIEW_KEY = "movbattle.manualView";
 let manualView: ManualView = (() => { try { return localStorage.getItem(MANUAL_VIEW_KEY) === "third" ? "third" : "first"; } catch { return "first"; } })();
-const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, queued: 0, phase: 0, used: false, sent: "", hits: 0, lastHit: null as object | null, flashUntil: 0 };
+const manual = { unit: null as RuntimeUnit | null, yaw: 0, pitch: 0, attack: false, queued: 0, phase: 0, used: false, sent: "", hits: 0, lastHit: null as object | null, flashUntil: 0, fellAt: -1 };
 // The held unit's panel at the foot of the screen (his name, his health, the blows he has landed) and a mark at the screen's centre that
 // flashes as each of his blows lands (SimulationSystem.hitLog entries marked `mine`)
 const manualHud = document.createElement("div");
@@ -652,6 +655,15 @@ function setManualView(view: ManualView): void {
   manualView = view;
   try { localStorage.setItem(MANUAL_VIEW_KEY, view); } catch { /* private mode: the choice lasts the visit */ }
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=manualView]")) input.checked = input.value === view;
+}
+
+function showSettings(open: boolean): void {
+  settingsPanelEl?.classList.toggle("visible", open);
+  if (open) syncSoundSwitch();
+}
+
+function syncSoundSwitch(): void {
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=sound]")) input.checked = (input.value === "off") === sfx.muted;
 }
 
 function syncHud(): void {
@@ -679,7 +691,7 @@ function unitUnderPointer(screenX: number, screenY: number): RuntimeUnit | null 
   const o = ray.origin, d = ray.direction;
   let best: RuntimeUnit | null = null, bestT = Infinity;
   for (const u of placedUnits) {
-    if (u.linkedParent || u.isDead || u.hasLeft || !u.isTargetable) continue;
+    if (u.linkedParent || u.isDead || u.hasLeft || u.isBolting || !u.isTargetable) continue;
     const base = groundHeightAt(u.position.x, u.position.z) + u.position.y;
     const top = base + Math.max(0.8, u.body.metrics.overallHeight);
     const r = u.collisionBodyRadius + 0.25;
@@ -711,6 +723,7 @@ function takeUnit(unit: RuntimeUnit): void {
   manual.used = true;
   manual.sent = "";
   manual.hits = 0;
+  manual.fellAt = -1;
   manual.lastHit = simulation.hitLog[simulation.hitLog.length - 1] ?? null;
   manual.flashUntil = 0;
   clearHeldCameraMotion();
@@ -733,6 +746,9 @@ function letGoUnit(): void {
   syncHud();
 }
 
+/** How long a fallen mount's rider is waited for, s: he steps off in the battle's next step, not in the one it fell in */
+const STEPS_OFF = 0.15;
+
 /** Each frame before the battle's steps: the held unit's walk, heading and blow, to the battle where it is fought */
 function steerManual(dt: number): void {
   if (stateMachine.currentState !== GameState.Simulation) {
@@ -740,9 +756,19 @@ function steerManual(dt: number): void {
     if (battlePaused) { battlePaused = false; syncHud(); }
     return;
   }
-  const u = manual.unit;
+  let u = manual.unit;
   if (!u) return;
-  if (u.isDead || u.hasLeft) { letGoUnit(); return; }
+  // Knocked off his mount, or stepping off it as it falls, the man is the player's as before, on foot (the first of them who lives, where it carried several). Until
+  // 2026-12-23 the hold stayed with a horse that bolted, which nothing aims at and which, steered, never left
+  if (u.isBolting || u.isDead) {
+    const mount = u, man = placedUnits.find((m) => m.cameOff === mount && !m.isDead);
+    if (man) { u = manual.unit = man; manual.sent = ""; manual.fellAt = -1; syncHud(); }
+    else if (u.isDead && ridersStepOff(u.definition.id)) {
+      if (manual.fellAt < 0) manual.fellAt = worldTimeSeconds;
+      if (worldTimeSeconds - manual.fellAt < STEPS_OFF) return;
+    }
+  }
+  if (u.isDead || u.hasLeft || u.isBolting) { letGoUnit(); return; }
   const k = heldCameraKeys;
   if (!battlePaused) manual.yaw += ((k.has("KeyE") ? 1 : 0) - (k.has("KeyQ") ? 1 : 0)) * MANUAL_TURN * dt;
   const fwd = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0), side = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
@@ -845,7 +871,6 @@ function aimManualCamera(): void {
 if (mirrorRole !== "worker") {
   // Settings: the held unit's view (first or third person), kept in this browser
   setManualView(manualView);
-  const settingsPanel = document.getElementById("settingsPanel");
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=manualView]")) {
     input.addEventListener("change", () => { if (input.checked) setManualView(input.value === "third" ? "third" : "first"); });
   }
@@ -854,8 +879,19 @@ if (mirrorRole !== "worker") {
     input.checked = input.value === pace?.choice;
     input.addEventListener("change", () => { if (input.checked) pace?.choose(input.value as PictureChoice); });
   }
-  document.getElementById("btnSettings")?.addEventListener("click", () => settingsPanel?.classList.toggle("visible"));
-  document.getElementById("btnSettingsClose")?.addEventListener("click", () => settingsPanel?.classList.remove("visible"));
+  // The sound: the M key's, and all a finger has for it
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=sound]")) {
+    input.addEventListener("change", () => { if (input.checked) sfx.setMuted(input.value === "off"); });
+  }
+  document.getElementById("btnSettings")?.addEventListener("click", () => showSettings(!settingsPanelEl?.classList.contains("visible")));
+  document.getElementById("btnSettingsClose")?.addEventListener("click", () => showSettings(false));
+  // A press beside the open settings puts them away, and on the field that is all it does: it would set a man down there besides
+  window.addEventListener("pointerdown", (e) => {
+    const at = e.target;
+    if (!settingsPanelEl?.classList.contains("visible") || (at instanceof Element && at.closest("#settingsPanel, #btnSettings"))) return;
+    showSettings(false);
+    if (at === canvas) e.stopImmediatePropagation();
+  }, { capture: true });
   document.getElementById("btnPauseBattle")?.addEventListener("click", () => setBattlePaused(!battlePaused));
   // Chrome's first move after the pointer locks can carry the jump from where the cursor stood (hundreds of pixels): it and any move that
   // large are dropped, so taking a unit does not throw his aim at the sky
@@ -1213,7 +1249,8 @@ function spawnRuntimeUnit(
   if (mirrorRole !== "worker") return buildRuntimeUnit(unitId, team, position, options);
   // The worker: a unit the battle makes is sent to the page as its spawn call (the page builds the same unit), and its nodes are not the scene mirror's
   if (mirrorSpawnDepth === 0 && stateMachine.currentState === GameState.Simulation) {
-    mirrorSpawns.push({ unitId, team, at: [position.x, position.y, position.z], options: { ...options, linkedParent: options.linkedParent ? unitMirror!.units.indexOf(options.linkedParent) : -1 }, boards: { ...boardsBuilt } });
+    const placeOf = (u?: RuntimeUnit): number => (u ? unitMirror!.indexOf(u) : -1);
+    mirrorSpawns.push({ unitId, team, at: [position.x, position.y, position.z], options: { ...options, linkedParent: placeOf(options.linkedParent), cameOff: placeOf(options.cameOff) }, boards: { ...boardsBuilt } });
   }
   mirrorSpawnDepth++;
   sceneMirrorSource!.suspended++;
@@ -1240,6 +1277,7 @@ function buildRuntimeUnit(
   const role = options.role ?? "placed";
   const countsTowardVictory = options.countsTowardVictory ?? (role === "placed" || role === "summoned");
   unit.setSpawnRole(role, countsTowardVictory);
+  unit.cameOff = options.cameOff ?? null;
   unit.setDecorativeStandinsSuppressed(options.suppressDecorativeOperators ?? Boolean(preset));
   recordSpawn(unit, {
     options: { visualOverride, suppressDecorativeOperators: options.suppressDecorativeOperators ?? Boolean(preset), forceArticulatedBody: options.forceArticulatedBody },
@@ -1252,6 +1290,7 @@ function buildRuntimeUnit(
     options.linkedParent.attachLinkedChild(unit, options.linkedRelation);
   }
   placedUnits.push(unit);
+  unit.buildMaces();
   unitMirror?.note(unit);
   simulation.registerUnit(unit);
   if (preset && !options.linkedParent) {
@@ -1262,8 +1301,6 @@ function buildRuntimeUnit(
 }
 
 simulation.spawnUnitById = spawnRuntimeUnit;
-
-const btnRemoveEl = document.getElementById("btnRemove") as HTMLButtonElement | null;
 
 // ─── HUD ───
 function updateBudgetDisplay(): void {
@@ -1408,7 +1445,7 @@ function updateCampaignStatusDisplay(): void {
     campaignStatusEl.textContent = "";
     return;
   }
-  const modeLabel = campaignSession?.unlimited ? "Unlimited" : `Budget ${activeScenario.restrictions.budget}`;
+  const modeLabel = campaignSession?.unlimited ? "Unlimited: a win is not ticked off" : `Budget ${activeScenario.restrictions.budget}`;
   const ordinal = (campaignSession?.scenarioIndex ?? 0) + 1;
   campaignStatusEl.textContent = `${activeCampaign.displayName} — ${ordinal}/${activeCampaign.scenarios.length}: ${activeScenario.displayName} (${modeLabel})`;
 }
@@ -1440,12 +1477,12 @@ function showCampaignPhoto(mapId: string | undefined): void {
 function populateCampaignScenarioList(campaignId: CampaignId | null): void {
   campaignScenarioListEl.innerHTML = "";
   if (!campaignId) {
-    campaignScenarioSubtitleEl.textContent = "Select a campaign to see its scenario ladder.";
+    campaignScenarioSubtitleEl.textContent = "Select a campaign to see its levels.";
     return;
   }
   const campaign = listCampaignDefinitions().find((entry) => entry.id === campaignId);
   if (!campaign) {
-    campaignScenarioSubtitleEl.textContent = "Select a campaign to see its scenario ladder.";
+    campaignScenarioSubtitleEl.textContent = "Select a campaign to see its levels.";
     return;
   }
   campaignCardNameEl.textContent = campaign.displayName;
@@ -1581,6 +1618,7 @@ function toggleMapPicker(visible: boolean): void {
       return;
     }
     populateMapPicker();
+    showSettings(false);
   }
   mapOverlayEl.classList.toggle("visible", visible);
   mapOverlayEl.setAttribute("aria-hidden", visible ? "false" : "true");
@@ -1606,11 +1644,14 @@ const SET_COVER = { photo: 250, most: 8000 };
 /**
  * Lays out another battlefield for a player who has asked for one. The work holds the page for about a second, and the card for about as long again, so
  * the place's photograph comes up first, out of focus, with its name and a bar running; `lay` does the work behind it, and the live picture comes into
- * focus once the card draws it at its ease. Where the set stays as it is, and on a page that a script drives, `lay` is simply called.
+ * focus once the card draws it at its ease, from where the field is first seen, wherever the camera was left on the last one. Where the set stays as it
+ * is `lay` is simply called, and on a page that a script drives there is no cover.
  */
 function changeSet(mapId: BattleMapId, name: string, lay: () => void): void {
   if (setCover) return;
-  if (headless || navigator.webdriver || activeMapInstance.id === mapId) { lay(); return; }
+  if (activeMapInstance.id === mapId) { lay(); return; }
+  const layAndLook = (): void => { lay(); camCtrl.lookFromOpening(); };
+  if (headless || navigator.webdriver) { layAndLook(); return; }
   const cover = (setCover = document.createElement("div")), photo = new Image(), say = document.createElement("b"), bar = document.createElement("i");
   cover.className = "soft-focus set-cover";
   cover.setAttribute("role", "progressbar");
@@ -1620,7 +1661,7 @@ function changeSet(mapId: BattleMapId, name: string, lay: () => void): void {
   photo.alt = "";
   photo.src = mapPhoto(mapId);
   const work = (): void => {
-    try { lay(); } catch (e) { setCover = null; cover.remove(); throw e; }
+    try { layAndLook(); } catch (e) { setCover = null; cover.remove(); throw e; }
     oncePictureStands(() => setCover === cover, SET_COVER.most, () => {
       setCover = null;
       cover.classList.add("lift");
@@ -1689,6 +1730,7 @@ function toggleCampaignOverlay(visible: boolean): void {
   campaignOverlayEl.classList.toggle("visible", visible);
   campaignOverlayEl.setAttribute("aria-hidden", visible ? "false" : "true");
   if (visible) {
+    showSettings(false);
     selectedCampaignId = campaignSession?.campaignId ?? selectedCampaignId;
     selectedCampaignScenarioId = campaignSession?.scenarioId ?? selectedCampaignScenarioId;
     populateCampaignList();
@@ -1758,6 +1800,7 @@ function openGalleryCaptureSession(scenario: ScenarioSpec): void {
 }
 
 function selectUnit(id: string): void {
+  setRemoveMode(false); // whoever is chosen is to be set down
   selectedUnitId = id;
   selectedRosterIndex = ALL_UNITS.findIndex((u) => u.id === id);
   updateSelectedUnitDisplay();
@@ -1782,15 +1825,19 @@ function selectRelativeUnit(offset: number): void {
   selectUnit(factionUnits[nextIndex].id);
 }
 
-function toggleRemoveMode(): void {
-  removeMode = !removeMode;
-  btnRemoveEl?.classList.toggle("remove-active", removeMode);
-  if (removeMode) {
-    showStatus("Remove mode: tap a unit to remove it.");
-  } else {
-    showStatus("");
-  }
+/** Taps take men off instead of setting them down (the touch Remove button) */
+function setRemoveMode(on: boolean): void {
+  if (removeMode === on) return;
+  removeMode = on;
+  btnRemoveEl?.classList.toggle("remove-active", on);
+  btnRemoveEl?.setAttribute("aria-pressed", String(on));
 }
+
+function toggleRemoveMode(): void {
+  setRemoveMode(!removeMode);
+  showStatus(removeMode ? "Tap a unit to take it off." : "");
+}
+btnRemoveEl?.addEventListener("click", toggleRemoveMode);
 
 const FACTION_TAB_COLORS: Record<number, string> = {
   [FactionId.Tribal]: "#8d5a33",
@@ -1944,7 +1991,7 @@ btnHealthBarsEl?.addEventListener("click", () => setHealthBarsShown(!healthBars.
 
 btnUnlimitedEl?.addEventListener("click", () => {
   if (!campaignSession) {
-    showStatus("Load a campaign scenario first.");
+    showStatus("Choose a level first.");
     return;
   }
   setCampaignUnlimited(!campaignSession.unlimited);
@@ -2008,7 +2055,7 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
   // Raycast from screen to ground
   const pickResult = scene.pick(screenX, screenY);
   if (!pickResult || !pickResult.hit || !pickResult.pickedPoint) {
-    if (!opts.quiet) showStatus("Unable to project placement point.");
+    if (!opts.quiet) showStatus("There is nothing to stand on there.");
     return false;
   }
 
@@ -2088,17 +2135,52 @@ function endPaintStroke(): void {
   paintStroke = null;
 }
 
-function tryRemoveUnit(screenX: number, screenY: number): void {
+/**
+ * The unit with a piece drawn under a point of the screen, a machine's crew among them. The scene's own pick is no use for it: a man is drawn up on the
+ * hill he stands on (map/terrain.ts), and between two frames he is on the flat ground under it, where the pick finds the hill over his head
+ */
+function unitDrawnAt(screenX: number, screenY: number): RuntimeUnit | null {
+  const ray = scene.createPickingRay(screenX, screenY, Matrix.Identity(), camCtrl.camera), o = ray.origin.clone(), d = ray.direction;
+  let best: RuntimeUnit | null = null, bestOff = Infinity;
+  for (const unit of placedUnits) {
+    if (unit.isDead) continue;
+    const { x, z } = unit.position, hill = groundHeightAt(x, z), tall = unit.body.metrics.overallHeight, reach = 1 + 1.6 * Math.max(tall, unit.collisionBodyRadius);
+    // (his pieces are hundreds, so they are asked only where the ray goes by him)
+    const px = x - o.x, py = hill + tall / 2 - o.y, pz = z - o.z, along = px * d.x + py * d.y + pz * d.z;
+    if (px * px + py * py + pz * pz - along * along > reach * reach) continue;
+    ray.origin.y = o.y - hill;
+    for (const mesh of unit.body.root.getChildMeshes(false)) {
+      if (!mesh.isPickable || !mesh.isVisible || !mesh.isEnabled()) continue;
+      const hit = ray.intersectsMesh(mesh);
+      if (hit.hit && hit.distance < bestOff) { bestOff = hit.distance; best = unit; }
+    }
+  }
+  return best;
+}
+
+/** How far beside a man a touch still means him, the page's pixels: seen from over the field he is a dozen of them tall, and a fingertip forty across */
+const FINGER_REACH = 26;
+
+/** The unit nearest a point of the screen, within a finger's reach of it */
+function unitNearFinger(screenX: number, screenY: number): RuntimeUnit | null {
+  const scale = engine.getHardwareScalingLevel(), view = camCtrl.camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+  let best: RuntimeUnit | null = null, bestOff = FINGER_REACH;
+  for (const unit of placedUnits) {
+    if (unit.isDead) continue;
+    const { x, z } = unit.position;
+    const at = Vector3.Project(new Vector3(x, groundHeightAt(x, z) + unit.body.metrics.overallHeight / 2, z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), view);
+    const off = Math.hypot(at.x * scale - screenX, at.y * scale - screenY);
+    if (off < bestOff) { bestOff = off; best = unit; }
+  }
+  return best;
+}
+
+function tryRemoveUnit(screenX: number, screenY: number, finger = false): void {
   if (stateMachine.currentState !== GameState.Placement) return;
 
-  const pickResult = scene.pick(screenX, screenY);
-  if (!pickResult || !pickResult.hit || !pickResult.pickedMesh) return;
-
-  const meta = pickResult.pickedMesh.metadata;
-  if (!meta || !meta.runtimeUnit) return;
-
-  const ru = meta.runtimeUnit as RuntimeUnit;
-  const root = getCompositeRoot(ru);
+  const unit = unitDrawnAt(screenX, screenY) ?? unitUnderPointer(screenX, screenY) ?? (finger ? unitNearFinger(screenX, screenY) : null);
+  if (!unit) return;
+  const root = getCompositeRoot(unit);
   if (root.isDead) return;
   if (campaignSession && isCampaignUnitLocked(root)) {
     showStatus("Campaign units cannot be removed.");
@@ -2115,20 +2197,17 @@ function tryRemoveUnit(screenX: number, screenY: number): void {
 const GHOST_ALPHA = 0.85;
 const GHOST_BLOCKED_ALPHA = 0.22;
 // The figure alone is lost against the lawn from the placement camera, so it stands on a footprint: a low six-sided slab of its side's flat, unlit colour, cut from the
-// room the unit takes on the ground and never smaller than GHOST_TILE_MIN across. The slab is what marks the spot from above; it dims with the figure where the spot is refused.
+// room the unit takes on the ground and never smaller than GHOST_TILE_MIN across. The slab is what marks the spot from above, lying on the ground however that folds
+// (render/onGround.ts); it dims with the figure where the spot is refused.
 const GHOST_TILE_OF_BODY = 1.7;
 const GHOST_TILE_MIN = 1.2;
 const GHOST_TILE_HEIGHT = 0.22;
 const GHOST_TILE_BLOCKED_ALPHA = 0.3;
-let placementGhost: { unit: RuntimeUnit; tile: Mesh; unitId: string; team: number } | null = null;
+let placementGhost: { unit: RuntimeUnit; tile: GroundSlab; unitId: string; team: number } | null = null;
 const ghostTileMaterials = new Map<number, StandardMaterial>();
 
-function buildGhostTile(team: number, collisionRadius: number): Mesh {
-  const tile = MeshBuilder.CreateCylinder("placementGhostTile", {
-    height: GHOST_TILE_HEIGHT,
-    diameter: Math.max(GHOST_TILE_MIN, collisionRadius * 2 * GHOST_TILE_OF_BODY),
-    tessellation: 6,
-  }, scene);
+function buildGhostTile(team: number, collisionRadius: number): GroundSlab {
+  const tile = new GroundSlab(scene, "placementGhostTile", Math.max(GHOST_TILE_MIN / 2, collisionRadius * GHOST_TILE_OF_BODY), GHOST_TILE_HEIGHT);
   let material = ghostTileMaterials.get(team);
   if (!material) {
     material = new StandardMaterial(`placementGhostTile_${team}`, scene);
@@ -2136,16 +2215,15 @@ function buildGhostTile(team: number, collisionRadius: number): Mesh {
     material.emissiveColor = TEAM_COLORS[team] ?? new Color3(0.5, 0.5, 0.5);
     ghostTileMaterials.set(team, material);
   }
-  tile.material = material;
-  tile.isPickable = false;
-  scene.getGlowLayerByName("glow")?.addExcludedMesh(tile);
+  tile.mesh.material = material;
+  scene.getGlowLayerByName("glow")?.addExcludedMesh(tile.mesh);
   return tile;
 }
 
 function clearPlacementGhost(): void {
   if (!placementGhost) return;
   placementGhost.unit.dispose();
-  placementGhost.tile.dispose();
+  placementGhost.tile.mesh.dispose();
   placementGhost = null;
 }
 
@@ -2173,8 +2251,8 @@ function showPlacementGhost(groundPoint: Vector3 | null): void {
     mesh.visibility = blocked ? GHOST_BLOCKED_ALPHA : GHOST_ALPHA;
     mesh.isPickable = false;
   }
-  placementGhost.tile.position.set(point.x, GHOST_TILE_HEIGHT / 2, point.z);
-  placementGhost.tile.visibility = blocked ? GHOST_TILE_BLOCKED_ALPHA : 1;
+  placementGhost.tile.lay(point.x, point.z);
+  placementGhost.tile.mesh.visibility = blocked ? GHOST_TILE_BLOCKED_ALPHA : 1;
 }
 
 /** The ghost goes to the ground under this point of the screen, seen through any unit standing there. */
@@ -2195,6 +2273,7 @@ function startBattle(immediate = false): void {
     return;
   }
 
+  showSettings(false);
   stateMachine.setState(GameState.Countdown);
   if (mirrorAlways || !immediate) handToWorker();
   showStatus("Battle starting...");
@@ -2298,6 +2377,11 @@ let mirrored = false;
 /** Worker: the battle it was last given (0: none, and its loop idles), and whether the page wants the last fall slow */
 let workerBattleId = 0;
 let workerFinale = false;
+/**
+ * Worker: the result of the battle just over, until the page has been sent the step that ended it (runWorkerLoop). Sent ahead of that step it found the
+ * last man standing yet: the winners' shot was framed on a battle not over, and the highlights were picked without his fall.
+ */
+let workerResult: unknown = null;
 /** Worker: how fast the battle runs against the wall clock (a highlights replay races between its moments and slows at them) */
 let workerRate = 1;
 /** Worker: the page has paused the battle (Space) */
@@ -2518,9 +2602,9 @@ function mirrorApply(): void {
     if (m.type === "result") { result = m; continue; }
     // What the frame stands on, in the worker's order: the units it made (built here from the same calls), then the rest of what it made
     for (const s of m.spawns ?? []) {
-      const parent = s.options.linkedParent >= 0 ? unitMirror!.units[s.options.linkedParent] : undefined;
+      const unitAt = (i: number): RuntimeUnit | undefined => unitMirror!.unitAt(i) ?? undefined;
       Object.assign(boardsBuilt, s.boards);
-      buildRuntimeUnit(s.unitId, s.team, new Vector3(s.at[0], s.at[1], s.at[2]), { ...s.options, linkedParent: parent });
+      buildRuntimeUnit(s.unitId, s.team, new Vector3(s.at[0], s.at[1], s.at[2]), { ...s.options, linkedParent: unitAt(s.options.linkedParent), cameOff: unitAt(s.options.cameOff) });
     }
     if (m.spawns?.length) mirrorStats.summons = ((mirrorStats.summons as number) ?? 0) + unitMirror!.append(placedUnits);
     sceneMirrorSink!.events(m.scene);
@@ -2606,6 +2690,7 @@ if (mirrorRole === "worker") (self as any).mirrorMessage = onPageMessage;
 
 function stopWorkerBattle(): void {
   workerBattleId = 0;
+  workerResult = null;
   mirrorSpawns.length = 0;
   mirrorCues.length = 0;
   sceneMirrorSource?.stop();
@@ -2697,7 +2782,7 @@ function resetBattle(options: {
   lastBattleRecap = null;
   clearPendingCampaignResolution();
   if (campaignSession && !options.preserveCampaignSession) {
-    reloadCurrentCampaignScenario("Scenario reset.");
+    reloadCurrentCampaignScenario("Level cleared.");
     return;
   }
   if (countdownTimer) {
@@ -2722,8 +2807,7 @@ function resetBattle(options: {
     BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
   );
 
-  removeMode = false;
-  btnRemoveEl?.classList.remove("remove-active");
+  setRemoveMode(false);
   camCtrl.returnToPlacementView();
   bodyEl.classList.remove("in-battle");
   setPlacementGuidesVisible(scene, true);
@@ -2746,6 +2830,7 @@ function resetBattle(options: {
 function checkVictory(): void {
   if (stateMachine.currentState !== GameState.Simulation || !simulation.isRunning) return;
 
+  if (simulation.getLivingCount(0) === 0 || simulation.getLivingCount(1) === 0) simulation.letLastRidersOff();
   const teamALiving = simulation.getLivingCount(0);
   const teamBLiving = simulation.getLivingCount(1);
 
@@ -2773,8 +2858,8 @@ function checkVictory(): void {
 
   if (!galleryCaptureSession) frameSurvivorsForResult(isDraw ? null : winner);
   showResult(result);
-  // The worker's battle is over: the page shows its result (the recap is the worker's, from the battle it played)
-  if (mirrorRole === "worker") (self as unknown as { postMessage(m: unknown): void }).postMessage({ type: "result", id: workerBattleId, result, recap: lastBattleRecap });
+  // The worker's battle is over: the page shows its result (the recap is the worker's, from the battle it played) once it has the last step of it
+  if (mirrorRole === "worker") workerResult = { type: "result", id: workerBattleId, result, recap: lastBattleRecap };
 }
 
 /** Victory shot: turn the battle camera onto the winner's living units (both teams' on a draw). */
@@ -2948,7 +3033,7 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
   if (btnResultHighlightsEl) btnResultHighlightsEl.style.display = "none";
   if (btnResultPrimaryEl) {
     btnResultPrimaryEl.textContent = campaignSession
-      ? (!result.isDraw && result.winner === 0 ? "Next Scenario" : "Retry")
+      ? (!result.isDraw && result.winner === 0 ? "Play the next level" : "Retry")
       : "Continue";
   }
   if (btnResultSecondaryEl) {
@@ -2971,7 +3056,7 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
     // A win on the stage's budget is kept as cleared; an Unlimited win is not
     if (isPlayerVictory && !campaignSession.unlimited) markScenarioCleared(campaignSession.campaignId, campaignSession.scenarioId);
     const outcomeText = isPlayerVictory
-      ? "Click Next Scenario to continue, or Replay to run this battle again."
+      ? "Click Play the next level to continue, or Replay to run this battle again."
       : "Click Retry to replay this campaign battle.";
     resultDetailEl.textContent += `\n${outcomeText}`;
     clearPendingCampaignResolution();
@@ -3035,8 +3120,7 @@ function standAsPlaced(): void {
   battleMarks?.sync(NO_UNITS, false, true);
   blockDebris?.sync(worldTimeSeconds, false);
 
-  removeMode = false;
-  btnRemoveEl?.classList.remove("remove-active");
+  setRemoveMode(false);
   camCtrl.returnToPlacementView();
   bodyEl.classList.remove("in-battle");
   setPlacementGuidesVisible(scene, true);
@@ -3100,10 +3184,10 @@ function setCampaignUnlimited(enabled: boolean): void {
   buildUnitPanel();
   updateBudgetDisplay();
   if (!enabled) {
-    reloadCurrentCampaignScenario("Unlimited disabled. Scenario reloaded.");
+    reloadCurrentCampaignScenario("Unlimited off. Your men are cleared.");
     return;
   }
-  showStatus("Unlimited enabled.");
+  showStatus("Unlimited on: a level won this way is not ticked off.");
 }
 
 function leaveCampaignMode(): void {
@@ -5027,7 +5111,7 @@ scene.onPointerObservable.add((pointerInfo) => {
       tryRemoveUnit(scene.pointerX, scene.pointerY);
     } else if (evt.button === 0) {
       if (removeMode) {
-        tryRemoveUnit(scene.pointerX, scene.pointerY);
+        tryRemoveUnit(scene.pointerX, scene.pointerY, true);
       } else {
         tryPlaceUnit(scene.pointerX, scene.pointerY);
       }
@@ -5035,8 +5119,24 @@ scene.onPointerObservable.add((pointerInfo) => {
   }
 });
 
+/** The full page over the field (the maps, the levels), and how it is put away */
+function openPage(): (() => void) | null {
+  if (mapOverlayEl.classList.contains("visible")) return () => toggleMapPicker(false);
+  if (campaignOverlayEl.classList.contains("visible")) return () => toggleCampaignOverlay(false);
+  return null;
+}
+
 // Keyboard
 window.addEventListener("keydown", (e) => {
+  const closePage = openPage();
+  if (e.code === "Escape") {
+    if (closePage) closePage();
+    else showSettings(false);
+    return;
+  }
+  // The game's keys are for the field, not for one that a page hides: Space would begin its battle, R clear it
+  if (closePage) return;
+
   if (CAMERA_MOVEMENT_KEYS.has(e.code)) {
     if (isTextEntryTarget(e.target)) return;
     e.preventDefault();
@@ -5079,6 +5179,7 @@ window.addEventListener("keydown", (e) => {
     case "KeyM":
       if (isTextEntryTarget(e.target)) return;
       showStatus(sfx.toggleMuted() ? "Sound off (M)" : "Sound on (M)");
+      syncSoundSwitch();
       break;
   }
 });
@@ -5117,7 +5218,7 @@ const gameApi = {
   leaveCampaignMode,
   toggleCampaignUnlimited: () => {
     if (!campaignSession) {
-      showStatus("Load a campaign scenario first.");
+      showStatus("Choose a level first.");
       return;
     }
     setCampaignUnlimited(!campaignSession.unlimited);
@@ -5800,7 +5901,10 @@ function runWorkerLoop(): void {
       }
       loopStats.steps += stepped;
       stepMs += performance.now() - now;
-    } else { const slow = dt * finaleStep(dt); worldTimeSeconds += slow; stepDebt = 0; tick(slow, worldTimeSeconds); }
+    } else {
+      stepDebt = 0;
+      if (!workerResult) { const slow = dt * finaleStep(dt); worldTimeSeconds += slow; tick(slow, worldTimeSeconds); } // (the battle's last step is sent as it is)
+    }
     if ((stepped > 0 || stateMachine.currentState === GameState.Result) && !out && unitMirror && unitMirror.size > 0) {
       const t0 = performance.now();
       const spawns = mirrorSpawns.splice(0);
@@ -5824,6 +5928,7 @@ function runWorkerLoop(): void {
       const own = self as unknown as { msgMs?: number; dataMs?: number; msgN?: number };
       const timing = { stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: own.msgMs ?? 0, dataMs: own.dataMs ?? 0, msgN: own.msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks };
       post({ type: "frame", id: workerBattleId, spawns, cues: mirrorCues.splice(0), scene: made.events, nodes: made.nodes, mats: made.mats, ps: made.ps, state, hits, abilities, data, worldTime: worldTimeSeconds, steps: loopStats.steps, sent, busy: performance.now() - now, timing }, [data.buffer, state.buffer, ...made.transfer]);
+      if (workerResult) { post(workerResult); workerResult = null; }
     }
     turnEnd = performance.now();
     // Behind the clock, the next turn comes at once (a message to itself: a timer of 0 can wait several milliseconds); else at the next step's time
@@ -5878,10 +5983,7 @@ function tick(dt: number, nowSeconds: number): void {
   } else if (stateMachine.currentState === GameState.Result) {
     // The battle is over; the fallen still come to rest, and what was in the air or burning runs out (in the worker, if it was the worker's)
     if (mirrored) mirrorApply();
-    else {
-      ragdolls.settle(dt);
-      withOwnRandom(() => { projectileSystem.coast(dt); visualEffects.update(dt, true); }, afterRandom);
-    }
+    else withOwnRandom(() => { simulation.settleFallen(dt, nowSeconds); projectileSystem.coast(dt); visualEffects.update(dt, true); }, afterRandom);
   } else if (stateMachine.currentState === GameState.Placement) {
     // Still update units for idle animation if needed
     for (const unit of placedUnits) {

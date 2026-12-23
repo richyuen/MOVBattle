@@ -11,12 +11,15 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { TEAM_COLORS } from "../data/factionColors";
+import { groundHeightAt } from "../map/terrain";
 import { withOwnRandom, seededRandom } from "../physics/random";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 
 const STORAGE_KEY = "movbattle.healthBars";
 const SHOWN_MASK = 0x0fffffff; // Babylon's default layerMask, which the cameras see
 const BAR_HEIGHT = 0.07;
+/** A bar this near the lens is left out of the frame, m: from a held unit's eyes the bar of the man beside him lay right across the picture */
+const BY_LENS = 2;
 
 export class HealthBars {
   private _enabled = false;
@@ -48,6 +51,7 @@ export class HealthBars {
   sync(units: readonly RuntimeUnit[]): void {
     for (const unit of this._built) {
       if (!unit.healthBarMesh || unit.healthBarMesh.isDisposed()) this._built.delete(unit);
+      else if (this._enabled) this._applyMask(unit);
     }
     if (!this._enabled) return;
     for (const unit of units) {
@@ -102,8 +106,15 @@ export class HealthBars {
     this._applyMask(unit);
   }
 
+  private _byLens(unit: RuntimeUnit): boolean {
+    const eye = this._scene.activeCamera?.globalPosition, bar = unit.healthBarBg;
+    if (!eye || !bar) return false;
+    const { x, y, z } = unit.position;
+    return Math.hypot(eye.x - x, eye.y - (groundHeightAt(x, z) + y + bar.position.y), eye.z - z) < BY_LENS;
+  }
+
   private _applyMask(unit: RuntimeUnit): void {
-    const mask = this._enabled ? SHOWN_MASK : 0;
+    const mask = this._enabled && !this._byLens(unit) ? SHOWN_MASK : 0;
     if (unit.healthBarMesh) unit.healthBarMesh.layerMask = mask;
     if (unit.healthBarBg) unit.healthBarBg.layerMask = mask;
   }

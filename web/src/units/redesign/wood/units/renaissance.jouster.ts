@@ -1,6 +1,6 @@
 import { Color3, Matrix, Quaternion, Vector3, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
-import { type Pt, type Stain, type Geo, Profile, turn, coat, tube, plate, stroke, blob, at, Workshop, k, leaf, tail, sides, grid, facing, onSurface, spline, ballGeo } from "../shop";
+import { type Pt, type Stain, type Geo, Profile, turn, coat, tube, plate, stroke, blob, at, Workshop, k, leaf, tail, sides, grid, facing, onSurface, spline, ballGeo, heldAt } from "../shop";
 
 // The jouster: a carousel charger. A gilded fairground horse torn loose from the roundabout, its brass barley-twist pole
 // still run up through its withers, galloping off with a toy tournament rider: a fat rocking-horse barrel in cream
@@ -241,6 +241,7 @@ function build(ctx: DesignContext): void {
     const rest = Matrix.Compose(node.scaling, Quaternion.FromEulerAngles(node.rotation.x, node.rotation.y, node.rotation.z), node.position);
     const grip = Vector3.TransformCoordinates(Vector3.Zero(), Matrix.Invert(rest));
     LM = Matrix.Scaling(1 / (node.scaling.x || 1), 1 / (node.scaling.y || 1), 1 / (node.scaling.z || 1)).multiply(Matrix.Translation(grip.x, grip.y, grip.z));
+    heldAt(node, grip);
   }
   const back = 0.55, len = 2.7;
   const shaft = new Profile([[-back, 0.0], [-back + 0.02, 0.05], [-0.1, 0.065], [0.3, 0.075], [len * 0.55, 0.05], [len - 0.15, 0.03], [len - 0.12, 0.03]]);

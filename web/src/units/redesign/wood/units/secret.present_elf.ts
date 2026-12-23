@@ -1,6 +1,7 @@
 import { Color3, Matrix, Vector3, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
 import { type Pt, type Stain, Profile, turn, coat, tube, plate, stroke, blob, at, ballGeo, Workshop, k, leaf, roundRect, sides } from "../shop";
+import { withOwnRandom } from "../../../../physics/random";
 
 // The gift-bringer's helper: a little round fellow whose body is a glossy enamel tree bauble with a brass cap for a
 // collar, a giant ribbon bow tied on his head for a hat, pointed ears, candy-striped stockings and curl-toed slippers
@@ -29,6 +30,34 @@ function bowOn(w: Workshop, j: TransformNode, M: Matrix, s: number, ribbon: Stai
     w.put(j, ribbon, plate(loop.map(([lx, ly]): Pt => [x * lx * s, ly * s]), 0.22 * s, 0.07 * s), at(0, 0.18 * s, 0, 0, 0, -x * 0.35).multiply(M));
   }
   w.put(j, ribbon, ballGeo(0.2 * s, 8), at(0, 0.15 * s, 0, 0, 0, 0, 1, 0.8, 1).multiply(M));
+}
+
+/** A big box centred on M: paper, and a ribbon up each of its four sides, bw wide */
+function giftBox(w: Workshop, j: TransformNode, M: Matrix, W: number, H: number, D: number, bw: number, paper: Stain, ribbon: Stain, u: number): void {
+  const r = Math.min(0.02 * u, H * 0.2), e = 0.016 * u;
+  w.put(j, paper, plate(roundRect(W, H, r, 2), D, r * 0.6), M);
+  w.put(j, ribbon, plate(roundRect(bw, H + e, 0.004 * u, 1), D + e, 0.004 * u), M);
+  w.put(j, ribbon, plate(roundRect(W + e, H + e, r, 2), bw, 0.004 * u), M);
+}
+
+/**
+ * The present he throws. The game lets fly a copy of its own present, the one that stood before his chest in the old look, and pops the lid off it where
+ * it lands: this one is built on that, to its size, and is never drawn before his chest (his hands are full), only in flight and on the ground until it
+ * opens. Its pieces are more than the battle knows of, so they are made on random numbers of their own.
+ */
+function thrownPresent(ctx: DesignContext): void {
+  const held = ctx.body.torso.getChildTransformNodes(true).find((n) => n.name === "presentRoot"), old = held?.getChildMeshes(true) ?? [];
+  const floor = old.find((m) => m.name === "presentBox"), lid = old.find((m) => m.name === "presentLid");
+  if (!held || !floor || !lid) return;
+  const w = new Workshop(ctx), u = w.u, size = (m: typeof lid) => m.getBoundingInfo().boundingBox.extendSize.scale(2);
+  const F = size(floor), L = size(lid), foot = floor.position.y - F.y / 2, H = lid.position.y - L.y / 2 - foot, bw = F.x * 0.17;
+  giftBox(w, held, at(0, foot + H / 2, 0), F.x, H, F.z, bw, w.team, w.ivory, u);
+  // what is seen once the lid is off
+  w.put(held, w.ink, plate(roundRect(F.x * 0.88, F.z * 0.88, 0.02 * u, 2), 0.012 * u, 0.004 * u), at(0, foot + H + 0.006 * u, 0, Math.PI / 2));
+  giftBox(w, lid, Matrix.Identity(), L.x, L.y, L.z, bw, w.team, w.ivory, u);
+  bowOn(w, lid, Matrix.Translation(0, L.y / 2, 0), F.x * 0.36, w.ivory);
+  w.finish();
+  for (const m of held.getChildMeshes(false)) if (m.name === "wood") { m.layerMask = 0; m.metadata = { ...(m.metadata ?? {}), thrownOnly: true }; }
 }
 
 function helper(ctx: DesignContext): void {
@@ -138,6 +167,7 @@ function helper(ctx: DesignContext): void {
   for (const [x, y] of [[-0.014, 0.0], [0.014, 0.004], [0, 0.022]]) w.put(b.neck, w.rouge, ballGeo(0.016 * hu, 6), at(x * hu, (0.05 + y) * hu, 0.06 * hu).multiply(bh));
 
   w.finish();
+  withOwnRandom(() => thrownPresent(ctx));
 }
 
 const design: UnitDesign = { proportions: { scale: 0.8, bulk: 0.9, headSize: 1.2, legLength: 0.85 }, build: helper };

@@ -3,6 +3,7 @@ import {
   PBRMetallicRoughnessMaterial, ParticleSystem, StandardMaterial, Material, VertexData,
 } from "@babylonjs/core";
 import { getMaterialFactory } from "../units/materialFactory";
+import { groundHeightAt } from "../map/terrain";
 import { BURST, JET, WHIRL_END } from "../render/cotton";
 
 /**
@@ -2021,7 +2022,7 @@ export class VisualEffects {
    * ground. Laid at once, not flown: effects stop with the battle, and gear still in the air at the result hung there. Kept as litter, the oldest cleared past
    * GEAR_LITTER_CAP.
    */
-  spawnGearLitter(gear: TransformNode[]): void {
+  spawnGearLitter(gear: TransformNode[], were = gear.length): void {
     for (const node of gear) {
       const angle = Math.random() * Math.PI * 2;
       const reach = GEAR_TOSS_MIN + Math.random() * (GEAR_TOSS_MAX - GEAR_TOSS_MIN);
@@ -2035,10 +2036,12 @@ export class VisualEffects {
       for (const child of node.getChildMeshes()) child.computeWorldMatrix(true);
       const lowest = node.getHierarchyBoundingVectors(true).min.y;
       node.position.y -= lowest;
-      node.freezeWorldMatrix();
+      // (on raised ground it is lifted as it is drawn, as all else is: frozen, it lay under the hill)
+      if (groundHeightAt(node.position.x, node.position.z) === 0) node.freezeWorldMatrix();
       this._gearLitter.push(node);
       while (this._gearLitter.length > VisualEffects.GEAR_LITTER_CAP) this._gearLitter.shift()!.dispose();
     }
+    spend(4 * (were - gear.length));
   }
   private _gearLitter: TransformNode[] = [];
   private static readonly GEAR_LITTER_CAP = 60;

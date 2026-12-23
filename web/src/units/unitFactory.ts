@@ -1632,8 +1632,9 @@ export class UnitFactory {
     for (const mesh of [...body.allMeshes, ...propMeshes]) {
       // (380) a shield root keeps the hold's holeUp (propBuilder scutum): wiping it seated the scutum on his eyes, a head over him
       const holeUp = (mesh.metadata as { holeUp?: number } | null)?.holeUp;
-      // a design's thrown thing keeps its tag (wood/shop.ts Workshop.thrown), and so does one drawn only in flight (the wheelbarrow's apple)
-      const thrown = { ...(mesh.metadata?.thrown ? { thrown: true } : {}), ...(mesh.metadata?.thrownOnly ? { thrownOnly: true } : {}) };
+      // a design's thrown thing keeps its tag (wood/shop.ts Workshop.thrown), and so does one drawn only in flight (the wheelbarrow's apple), and a
+      // lance the place it is held at (wood/shop.ts heldAt)
+      const thrown = { ...(mesh.metadata?.thrown ? { thrown: true } : {}), ...(mesh.metadata?.thrownOnly ? { thrownOnly: true } : {}), ...(mesh.metadata?.grip ? { grip: mesh.metadata.grip } : {}) };
       mesh.metadata = holeUp === undefined ? { runtimeUnit: unit, ...thrown } : { runtimeUnit: unit, holeUp, ...thrown };
     }
 

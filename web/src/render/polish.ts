@@ -14,7 +14,7 @@
 //   sway         cloth, plumes and tails that lag behind a move (render/unitLife.ts)
 //   cheer        the winners' arms up and a hop once the result is in (render/unitLife.ts)
 //   nock         an arrow on the string while a bow is drawn (render/unitLife.ts)
-//   gear         what a man held falls from his hand when he dies (render/unitLife.ts)
+//   gear         what a man held falls from his hand when he dies, and a mounted knight's lance is in his fist (render/unitLife.ts)
 //   carry        long weapons carried upright out of a fight and lifted over a friend ahead (render/unitLife.ts)
 //   heads        a great beast turns its head aside at another big body (render/unitLife.ts)
 //   faces        painted eyes that blink, start wide at a blow and shut in death (render/unitLife.ts)

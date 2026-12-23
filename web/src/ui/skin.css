@@ -146,17 +146,20 @@ body.skin-wood .unit-empty { color: var(--ink-soft); font: 500 0.9rem var(--face
 
 /* ---- the settings, the held unit, the badges ---- */
 body.skin-wood #settingsPanel {
-  top: 3.9rem; right: 1rem; min-width: 21rem; padding: 1.1rem 1.25rem 1.2rem; border: 3px solid transparent; border-radius: 1.1rem; color: var(--ink); font: 0.95rem/1.5 var(--plain);
+  top: 3.9rem; right: 1rem; min-width: 21rem; max-height: calc(100vh - 4.6rem); padding: 1.1rem 1.25rem 1.2rem; border: 3px solid transparent; border-radius: 1.1rem; color: var(--ink); font: 0.95rem/1.5 var(--plain);
   background: var(--lit) padding-box, var(--maple) padding-box, var(--brass) border-box; box-shadow: var(--cut), var(--ply), 0 1.2rem 2.4rem rgba(22, 9, 0, 0.5);
 }
 body.skin-wood #settingsPanel.visible { animation: sign-in 0.2s cubic-bezier(0.2, 1.4, 0.5, 1); }
 body.skin-wood #settingsPanel .settings-title { font: 800 1.5rem/1 var(--face); margin-bottom: 0.9rem; text-shadow: var(--burnt); }
 body.skin-wood #settingsPanel fieldset { border: 0; border-radius: 0.7rem; padding: 0.55rem 0.8rem 0.6rem; margin-bottom: 0.8rem; background: rgba(255, 247, 222, 0.42); box-shadow: inset 0 1px 3px rgba(80, 40, 8, 0.45), 0 1px 0 rgba(255, 250, 232, 0.7); }
+body.skin-wood #settingsPanel fieldset.settings-row { display: flex; flex-wrap: wrap; column-gap: 1.8rem; }
+body.skin-wood #settingsPanel .settings-row label { margin: 0; }
 body.skin-wood #settingsPanel legend { float: left; width: 100%; padding: 0 0 0.35rem; font: 800 0.78rem/1.25 var(--face); letter-spacing: 0.02em; opacity: 1; color: var(--ink); }
 body.skin-wood #settingsPanel label { clear: both; display: flex; align-items: center; gap: 0.6rem; padding: 0.22rem 0; font-weight: 600; }
 body.skin-wood #settingsPanel input[type="radio"] { appearance: none; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; cursor: pointer; background: radial-gradient(circle, #6b4018, #48280c); box-shadow: 0 0 0 2px #dcae58, 0 0 0 3px #7d5218, inset 0 2px 3px rgba(0, 0, 0, 0.55); }
 body.skin-wood #settingsPanel input[type="radio"]:checked { background: radial-gradient(circle at 34% 26%, #fff 0 12%, rgba(255, 255, 255, 0) 34%), radial-gradient(circle, #ea4322 0 52%, #8f1406 62%, #48280c 66%); }
-body.skin-wood #settingsPanel .settings-keys { font-size: 0.88rem; font-weight: 600; opacity: 1; color: var(--ink); margin-bottom: 0.9rem; max-width: 24rem; text-wrap: balance; }
+body.skin-wood #settingsPanel .settings-keys { font-size: 0.88rem; font-weight: 600; opacity: 1; color: var(--ink); margin-bottom: 0.9rem; max-width: 24rem; }
+body.skin-wood #settingsPanel .settings-keys p { margin: 0 0 0.4rem; line-height: 1.38; }
 
 body.skin-wood #manualHud {
   bottom: 1.8rem; min-width: 20rem; padding: 0.75rem 1.2rem 0.7rem; border: 3px solid transparent; border-radius: 1rem; color: var(--cream); font: 500 0.86rem/1.2 var(--face); letter-spacing: 0.02em;
@@ -314,6 +317,7 @@ body.skin-wood .touch-arrow-btn::before { filter: none; border-bottom-color: var
 body.skin-wood .touch-arrow-btn.down::before { border-top: 14px solid var(--ink); }
 body.skin-wood .touch-arrow-btn:active::before, body.skin-wood .touch-arrow-btn.is-active::before { border-bottom-color: #c4301a; border-top-color: #c4301a; }
 body.skin-wood .touch-camera-btn:active, body.skin-wood .touch-camera-btn.is-active { filter: brightness(1.12); }
+body.skin-wood #btnRemove { min-height: 3.6rem; padding: 0 1.1rem; font-size: 1rem; border-radius: 1.2rem; }
 /* the stick: a turned maple knob in a walnut dish with a brass rim, the way it goes burnt into the dish */
 body.skin-wood #touchStick {
   border: 0; opacity: 0.86;
@@ -384,6 +388,15 @@ body.skin-wood.in-battle .touch-arrow-btn.down::before { border-top-width: 18px;
   body.skin-wood .campaign-item-face { --s: 2.8rem; }
   body.skin-wood .campaign-item-number { width: 1.35rem; height: 1.35rem; font-size: 0.75rem; }
   body.skin-wood .campaign-item-title { font-size: 0.62rem; padding: 0.24rem 0.4rem 0.2rem; }
+}
+/* a phone held sideways: the card's photograph left a sliver of the levels under it, so the levels have the card */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  body.skin-wood .campaign-card { right: 0.6rem; top: 0.6rem; bottom: 0.6rem; width: 24.4rem; padding: 0.7rem 0.8rem; }
+  body.skin-wood #campaignCardPhoto { display: none; }
+  body.skin-wood .campaign-header { font-size: 1.45rem; }
+  body.skin-wood .campaign-subtitle { margin-top: 0.4rem; font-size: 0.88rem; line-height: 1.25; }
+  body.skin-wood .campaign-scenario-list { margin-top: 0.55rem; }
+  body.skin-wood .campaign-card .campaign-actions { margin-top: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.skin-wood #resultOverlay.visible .result-band-top, body.skin-wood #statusText:not(:empty), body.skin-wood #mapOverlay.visible, body.skin-wood #campaignOverlay.visible { animation: none; }

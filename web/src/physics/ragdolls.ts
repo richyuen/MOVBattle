@@ -320,8 +320,14 @@ export class Ragdolls {
     }
   }
 
+  /** He is drawn from a ragdoll: down, dead, or not quite up again */
+  holds(unit: RuntimeUnit): boolean { return this.byUnit.has(unit); }
+
   private wantOf(unit: RuntimeUnit): Want {
     if (!unit.body.root.isEnabled() || unit.body.root.isDisposed()) return "none";
+    // A living man in the saddle stays in it whatever holds him (the Lasso's rope, the Ballooner, the Reaper's tendril): his ragdoll hung by its
+    // middle, and his horse with it, turned over and over
+    if (!unit.isDead && unit.inSaddle) return "none";
     if (unit.isHung) return "tied";
     if (unit.isDead) return "free";
     if (unit.isLimp) return "tied";
@@ -342,85 +348,15 @@ export class Ragdolls {
       if (doll) { doll.seen = this.stepCount; continue; }
       const want = this.wantOf(unit);
       if (want !== "free" && want !== "tied") { this.pending.delete(unit); continue; }
-      const rig = this.rigOf(unit);
-      if (!rig) continue;
-      this.animatedPoints(unit, rig, pts);
-      const before = this.pending.get(unit);
-      if (!before) {
-        // Handed over a step later, so the body starts at the speed the animation was moving it (a topple's tip or a death throw)
-        this.pending.set(unit, { unit, points: pts.slice(), at: now });
-        continue;
-      }
-      this.pending.delete(unit);
-      this.handOver(unit, rig, before, pts, now);
+      this.takeUp(unit, pts, now);
     }
     for (const unit of [...this.pending.keys()]) if (!units.includes(unit)) this.pending.delete(unit);
     // Wants, targets and leaving
     const keep: Doll[] = [];
     for (const doll of this.dolls) {
       if (doll.fade && (doll.fade.left -= dt) <= 0) doll.fade = undefined;
-      const unit = doll.unit;
-      if (doll.seen !== this.stepCount || unit.body.root.isDisposed()) { this.drop(doll); continue; }
-      // Wanting nothing more, a man is brought back into his pose before he is let go
-      const raw = this.wantOf(unit);
-      const want: Want = raw === "none" ? "rise" : raw;
-      if (want !== doll.want) { doll.want = want; doll.since = now; doll.landed = false; }
-      if (doll.baked) {
-        // Out of the world and alive again (a reset in place): the animation has him back
-        if (want !== "free") { this.drop(doll); this.stats.released++; continue; }
-        keep.push(doll);
-        continue;
-      }
-      if (want === "free") {
-        this.animatedPoints(unit, doll.rig, pts);
-        const pulls = new Float64Array(POINT_COUNT);
-        // Killed in flight, the battle flies his root on (a blast's arc): the body is tied to it until it lands, or it falls short, into a
-        // wall the battle carried him over, and lies there for good. On the ground, the gentle pull across it alone; a dead root bounces as
-        // it lands, and that pull on a 2 m gap threw the body through the fence it had caught on
-        if (unit.body.root.position.y <= AIRBORNE) doll.landed = true;
-        const flying = !doll.landed;
-        pulls[0] = flying ? PELVIS_PULL : CORPSE_PULL;
-        this.world.setTargets(doll.slot, pts, pulls, !flying);
-        // Asleep away from where the battle has him (his root slid on): wake him to be drawn over; settled there, freeze him
-        this.world.readPoints(doll.slot, this.points);
-        const gap = Math.hypot(this.points[0] - pts[0], this.points[2] - pts[2]);
-        if (gap > CORPSE_GAP && !this.world.isFrozen(doll.slot)) this.world.wake(doll.slot);
-        else if (!this.world.isFrozen(doll.slot) && this.world.isAsleep(doll.slot) && this.world.calmSteps(doll.slot) >= FREEZE_AFTER) {
-          this.world.freeze(doll.slot);
-          this.stats.frozen++;
-        }
-      } else {
-        const t = (now - doll.since) / RISE_TIME;
-        if (raw === "none" && t >= 1) { this.drop(doll); this.stats.released++; continue; }
-        this.animatedPoints(unit, doll.rig, pts);
-        doll.animX = pts[0];
-        doll.animZ = pts[2];
-        const freed = this.freeFallen && want === "tied" && !unit.isHung && unit.body.root.position.y <= AIRBORNE;
-        this.setFreed(doll, freed);
-        if (freed) {
-          this.world.setTargets(doll.slot, null);
-          // What the battle did to him since (his slide from a blow or a charge, the crowd's shoves, a wall) carries his body with him as it
-          // lies. Not as speed: the ragdolls' ground holds a sliding body far harder than the battle's friction, and a charge moved a clubber
-          // 0.19 m, not the 1.1 it does; and machines and beasts, not in the ragdolls' world, would pass through him
-          const root = unit.body.root.position;
-          if (Number.isFinite(doll.rootX)) {
-            const dx = root.x - doll.rootX, dz = root.z - doll.rootZ;
-            if (dx !== 0 || dz !== 0) {
-              this.world.translate(doll.slot, dx, dz);
-              if (Number.isFinite(doll.lastX)) { doll.lastX += dx; doll.lastZ += dz; }
-              this.stats.slid += Math.hypot(dx, dz);
-            }
-          }
-          this.decideRise(doll, now, dt);
-        } else {
-          const pulls = new Float64Array(POINT_COUNT);
-          if (want === "tied") pulls[0] = PELVIS_PULL;
-          else pulls.fill(RISE_PULL * Math.min(1, Math.max(0.05, t)));
-          this.world.setTargets(doll.slot, pts, pulls);
-        }
-      }
-      if (want === "free") this.setFreed(doll, false);
-      keep.push(doll);
+      if (doll.seen !== this.stepCount || doll.unit.body.root.isDisposed()) { this.drop(doll); continue; }
+      if (this.carry(doll, pts, dt, now)) keep.push(doll);
     }
     this.dolls = keep;
     this.capBodies();
@@ -430,6 +366,88 @@ export class Ragdolls {
     this.runSubsteps(dt);
     if (this.freeFallen) this.followBodies();
     if (this.traceFalls > 0) this.traceStep(dt, now);
+  }
+
+  /** A man who falls or has died and is no ragdoll yet: handed over a step later, so the body starts at the speed the animation was moving it (a topple's tip or a death throw) */
+  private takeUp(unit: RuntimeUnit, pts: Float64Array, now: number): void {
+    const rig = this.rigOf(unit);
+    if (!rig) return;
+    this.animatedPoints(unit, rig, pts);
+    const before = this.pending.get(unit);
+    if (!before) { this.pending.set(unit, { unit, points: pts.slice(), at: now }); return; }
+    this.pending.delete(unit);
+    this.handOver(unit, rig, before, pts, now);
+  }
+
+  /** A ragdoll's step before the world's own: what it is drawn toward, by how its man stands with the battle. False once he is back in his pose and it is let go */
+  private carry(doll: Doll, pts: Float64Array, dt: number, now: number): boolean {
+    const unit = doll.unit;
+    // Wanting nothing more, a man is brought back into his pose before he is let go
+    const raw = this.wantOf(unit);
+    const want: Want = raw === "none" ? "rise" : raw;
+    if (want !== doll.want) { doll.want = want; doll.since = now; doll.landed = false; }
+    if (doll.baked) {
+      if (want === "free") return true;
+      // Out of the world and alive again (a reset in place): the animation has him back
+      this.drop(doll); this.stats.released++;
+      return false;
+    }
+    if (want === "free") {
+      this.drawCorpse(doll, pts);
+      this.setFreed(doll, false);
+      return true;
+    }
+    const t = (now - doll.since) / RISE_TIME;
+    if (raw === "none" && t >= 1) { this.drop(doll); this.stats.released++; return false; }
+    this.animatedPoints(unit, doll.rig, pts);
+    doll.animX = pts[0];
+    doll.animZ = pts[2];
+    const freed = this.freeFallen && want === "tied" && !unit.isHung && unit.body.root.position.y <= AIRBORNE;
+    this.setFreed(doll, freed);
+    if (freed) {
+      this.world.setTargets(doll.slot, null);
+      // What the battle did to him since (his slide from a blow or a charge, the crowd's shoves, a wall) carries his body with him as it
+      // lies. Not as speed: the ragdolls' ground holds a sliding body far harder than the battle's friction, and a charge moved a clubber
+      // 0.19 m, not the 1.1 it does; and machines and beasts, not in the ragdolls' world, would pass through him
+      const root = unit.body.root.position;
+      if (Number.isFinite(doll.rootX)) {
+        const dx = root.x - doll.rootX, dz = root.z - doll.rootZ;
+        if (dx !== 0 || dz !== 0) {
+          this.world.translate(doll.slot, dx, dz);
+          if (Number.isFinite(doll.lastX)) { doll.lastX += dx; doll.lastZ += dz; }
+          this.stats.slid += Math.hypot(dx, dz);
+        }
+      }
+      this.decideRise(doll, now, dt);
+    } else {
+      const pulls = new Float64Array(POINT_COUNT);
+      if (want === "tied") pulls[0] = PELVIS_PULL;
+      else pulls.fill(RISE_PULL * Math.min(1, Math.max(0.05, t)));
+      this.world.setTargets(doll.slot, pts, pulls);
+    }
+    return true;
+  }
+
+  /** A dead man's body this step: drawn along after his root, and frozen once it has lain still */
+  private drawCorpse(doll: Doll, pts: Float64Array): void {
+    const root = doll.unit.body.root.position;
+    this.animatedPoints(doll.unit, doll.rig, pts);
+    const pulls = new Float64Array(POINT_COUNT);
+    // Killed in flight, the battle flies his root on (a blast's arc): the body is tied to it until it lands, or it falls short, into a
+    // wall the battle carried him over, and lies there for good. On the ground, the gentle pull across it alone; a dead root bounces as
+    // it lands, and that pull on a 2 m gap threw the body through the fence it had caught on
+    if (root.y <= AIRBORNE) doll.landed = true;
+    const flying = !doll.landed;
+    pulls[0] = flying ? PELVIS_PULL : CORPSE_PULL;
+    this.world.setTargets(doll.slot, pts, pulls, !flying);
+    // Asleep away from where the battle has him (his root slid on): wake him to be drawn over; settled there, freeze him
+    this.world.readPoints(doll.slot, this.points);
+    const gap = Math.hypot(this.points[0] - pts[0], this.points[2] - pts[2]);
+    if (gap > CORPSE_GAP && !this.world.isFrozen(doll.slot)) this.world.wake(doll.slot);
+    else if (!this.world.isFrozen(doll.slot) && this.world.isAsleep(doll.slot) && this.world.calmSteps(doll.slot) >= FREEZE_AFTER) {
+      this.world.freeze(doll.slot);
+      this.stats.frozen++;
+    }
   }
 
   /** A free man still moving when his clock would stand him up is held down, a step at a time, at most RISE_LATE past his scripted time */
@@ -799,10 +817,35 @@ export class Ragdolls {
     this.stats.mostAwake = Math.max(this.stats.mostAwake, this.world.awakeBodies());
   }
 
-  /** After the battle: the bodies settle where they are, tied ones to where they were last pulled */
-  settle(dt: number): void {
-    if (!this.enabled || this.dolls.length === 0) return;
-    this.runSubsteps(dt);
+  /**
+   * After the battle: the bodies settle where they are. Those still off their feet (`falling`, SimulationSystem settleFallen) are taken up and drawn along as in the battle,
+   * the dead till they lie and the living till they stand: whoever falls in its last step is no ragdoll when it ends
+   */
+  settle(falling: readonly RuntimeUnit[], dt: number, now: number): void {
+    if (!this.enabled) return;
+    this.now = now;
+    this.reader.invalidate();
+    const pts = new Float64Array(POINT_COUNT * 3);
+    const moved = new Set(falling), had = new Set(this.byUnit.keys());
+    for (const unit of falling) {
+      const want = this.wantOf(unit);
+      if (!had.has(unit)) {
+        if (want === "free" || want === "tied") this.takeUp(unit, pts, now);
+        else this.pending.delete(unit);
+      }
+      // (his soft body stopped as the battle did, where he then stood)
+      const soft = this.byUnit.has(unit) || (want !== "free" && want !== "tied") ? this.softDolls.get(unit) : undefined;
+      if (soft) { this.softWorld.remove(soft.slot); this.softDolls.delete(unit); }
+    }
+    const keep: Doll[] = [];
+    for (const doll of this.dolls) {
+      if (doll.fade && (doll.fade.left -= dt) <= 0) doll.fade = undefined;
+      if (moved.has(doll.unit) && had.has(doll.unit) && !this.carry(doll, pts, dt, now)) continue;
+      keep.push(doll);
+    }
+    this.dolls = keep;
+    if (this.dolls.length > 0) this.runSubsteps(dt);
+    if (this.freeFallen) this.followBodies();
   }
 
   private handOver(unit: RuntimeUnit, rig: Rig, before: Pending, pts: Float64Array, now: number): void {

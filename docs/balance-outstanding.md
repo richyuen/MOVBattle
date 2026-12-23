@@ -14,6 +14,7 @@ Margins below come from spend-matched fights against the eight reference units (
 ## Units
 
 3. **Kit work for 9 units: done (2026-12-17, 04829e22).** Bomb on a Stick, Mad Mechanic, Ullr, Chu Ko Nu, Barrel Roller, Swordcaster, Ice Mage, Hwacha and Halfling had their kits fixed and were fitted to 0; a 3-seed rescore puts all nine within ±0.04.
+3b. **Cavalry refitted (2026-12-23).** He can be knocked off his horse at last, as the rule of 2026-12-18 meant, and no longer topples and is back in the saddle at once; health and damage x0.7 keep him worth 1800. The five stages whose enemies ride were fought again with their best armies at the budget less 10%, and no budget moves: four are won clearly, and `dynasty.viking_army`, which has no Cavalry, is as close as it was (over 8 seeds 30 Monks come out the same before and after, -0.02; the 15 Monks and 27 Samurai its budget was set by, +0.02). Details in `docs/kit-audit.md` (Unhorsing).
 4. **Supports, auras and summoners: priced (2026-12-16, 8bf74912)** by `support-score.mjs` and `support-price.mjs`, added to an army; the Cheerleader heals six times slower. Units: Cheerleader, Healer, Banner Bearer, Flag Bearer, Present Elf, Clams, Scarecrow.
 5. **Dark Puppetmaster.** Slower summoning in exchange for a sturdier body was offered. Not decided.
 6. **Loose ends:**

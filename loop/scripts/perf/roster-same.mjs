@@ -1,8 +1,11 @@
 // Is a change drawn only? Every unit type's battle fought on two builds of the game, sixteen types at a time against a mixed line, and compared after
-// every step: the random numbers taken so far, who stands, and each one's place and health. Compare built copies, not the dev server: the bundler
+// every step till one side is gone (after that the fallen only come to rest: SimulationSystem settleFallen): the random numbers taken so far, who stands, and each
+// one's place and health. Compare built copies, not the dev server: the bundler
 // deletes a Math.random() whose result goes nowhere, so a draw kept only to keep the count is there on the dev server and gone from the built game.
 //   node loop/scripts/perf/roster-same.mjs [seconds] [id filter, a regex]
 //     A=url B=url    two builds being served; without them the last commit (or REF=<commit>) and the working tree are built and served here
+//     DEAL=n         the types dealt out in another order, on another seed: other neighbours, other blows. One deal proves little of what happens seldom (a
+//                    Vampire struck in his swoop came up in one of three), so run several, side by side: PART=1/4 is the first quarter of a deal's battles
 import { createRequire } from "node:module";
 import { execSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -13,6 +16,13 @@ import path from "node:path";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const seconds = +(process.argv[2] ?? 8), filter = new RegExp(process.argv[3] ?? ".");
+const deal = +(process.env.DEAL ?? 0), [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
+/** The types in the order of a deal (0: as the roster lists them) */
+function dealt(ids) {
+  if (!deal) return ids;
+  const key = (id) => { let h = Math.imul(deal, 0x9e3779b1) >>> 0; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; return h ^ (h >>> 15); };
+  return [...ids].sort((p, q) => key(p) - key(q) || (p < q ? -1 : 1));
+}
 const vite = path.join(root, "web/node_modules/vite/bin/vite.js");
 const temp = [], servers = [];
 
@@ -65,8 +75,8 @@ const fight = (page, batch, n) => page.evaluate(([batch, n, seconds]) => {
     g.spawnUnit(line[i % 4], 1, { x: 5 + Math.floor(i / 8) * 2, z: -9 + (i % 8) * 2.4 });
   });
   g.resetClock(); g.startBattleImmediate();
-  const out = [];
-  for (let k = 0; k < seconds * 60; k++) {
+  const out = [], result = document.getElementById("resultOverlay").classList;
+  for (let k = 0; k < seconds * 60 && !result.contains("visible"); k++) {
     window.advanceTime(1000 / 60);
     let h = 0;
     const add = (v) => { h = Math.imul(h ^ Math.round(v * 1e6), 0x01000193) >>> 0; }, men = g.listLiveUnits();
@@ -83,15 +93,19 @@ try {
   const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--disable-background-timer-throttling", "--disable-renderer-backgrounding"] });
   const [a, b] = await Promise.all([open(browser, A), open(browser, B)]);
   const list = (page) => page.evaluate(() => window.game.listUnitDefinitions().map((d) => d.id));
-  const here = await list(b), ids = (await list(a)).filter((id) => filter.test(id) && here.includes(id));
+  const here = await list(b), ids = dealt((await list(a)).filter((id) => filter.test(id) && here.includes(id)));
+  let fought = 0;
   for (let n = 0; n * 16 < ids.length; n++) {
-    const batch = ids.slice(n * 16, n * 16 + 16);
-    const [x, y] = await Promise.all([fight(a, batch, n), fight(b, batch, n)]);
-    const k = x.findIndex((v, i) => String(v) !== String(y[i]));
+    if (n % parts !== part - 1) continue;
+    const batch = ids.slice(n * 16, n * 16 + 16), seed = n + deal * 101;
+    fought += batch.length;
+    const [x, y] = await Promise.all([fight(a, batch, seed), fight(b, batch, seed)]);
+    let k = x.findIndex((v, i) => String(v) !== String(y[i]));
+    if (k < 0 && x.length !== y.length) k = Math.min(x.length, y.length); // one of them was over sooner
     if (k >= 0) bad++;
-    console.log(`${k < 0 ? "same" : `DIFFERS at step ${k} (draws, standing, digest: ${x[k]} against ${y[k]}; before it ${x[k - 1]})`}  ${batch[0]} .. ${batch.at(-1)}  ${x.at(-1)[1]} standing`);
+    console.log(`${k < 0 ? "same" : `DIFFERS at step ${k} (draws, standing, digest: ${x[k]} against ${y[k]}; before it ${x[k - 1]})`}  ${batch[0]} .. ${batch.at(-1)}  ${x.at(-1)[1]} standing${x.length < seconds * 60 ? `, over at step ${x.length - 1}` : ""}`);
   }
-  console.log(`${ids.length} types, ${bad ? `${bad} battles differ` : "every battle the same"}`);
+  console.log(`${fought} types, ${bad ? `${bad} battles differ` : "every battle the same"}`);
   await browser.close();
 } finally {
   for (const s of servers) try { execSync(`taskkill /pid ${s.pid} /T /F`, { stdio: "ignore" }); } catch { /* gone */ }

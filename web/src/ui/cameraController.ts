@@ -58,6 +58,11 @@ function shotOf(view: CameraViewState, bodies: readonly ShotBody[]): Body[] {
 
 /** The placement view's zoom: the key pan's pace is in proportion to the zoom from here out, and to its square root closer in */
 const PAN_REF_RADIUS = 88;
+/**
+ * How a battlefield is first seen: steep, near top-down, the far rim at the top of the frame (beta, the pitch), and from as far off as has the island
+ * fill the frame, its end rims at the left and right edges (radius)
+ */
+const OPENING_VIEW: CameraViewState = { alpha: -Math.PI / 2, beta: Math.PI / 6, radius: 88, target: { x: 0, y: 0, z: 0 } };
 
 export class CameraController {
   readonly camera: ArcRotateCamera;
@@ -98,14 +103,7 @@ export class CameraController {
   constructor(scene: Scene, canvas: HTMLCanvasElement) {
     this.isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
 
-    this.camera = new ArcRotateCamera(
-      "camera",
-      -Math.PI / 2,   // alpha (yaw)
-      Math.PI / 6,     // beta (pitch): steep, near top-down placement view with the far rim at the top of the frame
-      88,              // radius (zoom): the island fills the frame, its end rims at the left and right edges
-      Vector3.Zero(),  // target
-      scene,
-    );
+    this.camera = new ArcRotateCamera("camera", OPENING_VIEW.alpha, OPENING_VIEW.beta, OPENING_VIEW.radius, Vector3.Zero(), scene);
 
     this.camera.lowerRadiusLimit = 8;
     this.camera.upperRadiusLimit = 120;
@@ -674,6 +672,11 @@ export class CameraController {
     cam.target.x += dx * step;
     cam.target.z += dz * step;
     this.markOwn();
+  }
+
+  /** The view of a battlefield as it is first seen, whatever the player last made of another's */
+  lookFromOpening(): void {
+    this.restoreViewState(OPENING_VIEW);
   }
 
   /** Undo the battle swoop: restore the placement view, its pitch limits and its zoom floor. */

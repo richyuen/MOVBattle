@@ -29,11 +29,14 @@ const inland = (x: number, z: number): number => ISLETS.reduce((d, [a, b, r]) =>
 /** The paint its doors are cut from: a mesh of their own, for a level that has them open (relief/levels/high_ground.ts) */
 export const DOORS = "doors";
 
-/** The gate: an arch cut from one block, courses over it, a crown with teeth where no one stands */
+/**
+ * The gate: an arch cut from one block, courses over it, a crown with teeth where no one stands. Its pillars keep behind x 27.6, where the walls' faces stop a man: they stood
+ * out before them, and one could be set down inside a pillar. (The doors stay before x 27.5: behind it the ground is the crown's, and a click on them put a man up there)
+ */
 function gate(shop: ReliefShop, wood: Paint, doors: Paint, floor: number, crown: number): void {
   const m = at((KEEP.x0 + KEEP.x1) / 2, floor, 0, -90 * DEG), deep = KEEP.x1 - KEEP.x0, r = 4.1, head = KEEP.under - 0.15;
   const round = Array.from({ length: 19 }, (_, k): Pt => { const a = (k / 18) * Math.PI; return [Math.cos(a) * r, Math.sin(a) * head]; });
-  prism(shop, wood, m, [[-5, 0], [-r, 0], ...round.slice(1, -1).reverse(), [r, 0], [5, 0], [5, 6.6], [-5, 6.6]], deep - 0.4, tone(BLOCKS.honey, 4, 0.1), { pick: true });
+  prism(shop, wood, m, [[-5, 0], [-r, 0], ...round.slice(1, -1).reverse(), [r, 0], [5, 0], [5, 6.6], [-5, 6.6]], deep - 0.7, tone(BLOCKS.honey, 4, 0.1), { pick: true });
   blockWall(shop, wood, by(m, 0, 6.6, 0), 11, crown - floor - 7.1, deep, 12, { course: 1.65, long: 3.2, pick: true });
   // shut: men stand on it, and none goes through. A leaf of planks in either mouth, two bars across
   for (const out of [-1, 1]) {
@@ -48,9 +51,9 @@ function gate(shop: ReliefShop, wood: Paint, doors: Paint, floor: number, crown:
     for (let k = 0; k < 5; k++) shop.put(wood, eased(1.15, 1.1, 0.8), by(m, (k - 2) * 2.6, crown - floor, s * (deep / 2 + 0.05)), { tint: k % 2 ? BLOCKS.white : BLOCKS.blue });
     for (let k = 0; k < 3; k++) shop.put(wood, eased(0.8, 1.1, 1.15), by(m, s * 5.6, crown - floor, (k - 1) * 2.7), { tint: k % 2 ? BLOCKS.blue : BLOCKS.white });
   }
-  // a turned pillar let into either jamb
+  // a turned pillar let into the wall beside either jamb
   for (const s of [-1, 1]) for (const out of [-1, 1]) {
-    shop.put(wood, turn(new Profile([[0, 0.95], [0.5, 0.95], [0.6, 0.72], [5.6, 0.68], [5.75, 0.95], [6.4, 0.95]]), 20, 1), by(m, s * 4.95, 0, out * (deep / 2 - 0.35)), { tint: BLOCKS.red });
+    shop.put(wood, turn(new Profile([[0, 0.42], [0.45, 0.42], [0.55, 0.32], [5.4, 0.3], [5.5, 0.42], [6.05, 0.42]]), 20, 1), by(m, s * 5.44, 0, out * (deep / 2 - 1.04)), { tint: BLOCKS.red });
   }
 }
 

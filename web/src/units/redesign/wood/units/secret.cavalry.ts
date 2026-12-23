@@ -1,6 +1,6 @@
 import { Matrix, Vector3, type TransformNode } from "@babylonjs/core";
 import type { DesignContext, UnitDesign } from "../../kit";
-import { type Pt, type Geo, type Stain, Profile, turn, coat, tube, plate, stroke, blob, at, Workshop, k, leaf, sides, grid, facing, spline } from "../shop";
+import { type Pt, type Geo, type Stain, Profile, turn, coat, tube, plate, stroke, blob, at, Workshop, k, leaf, sides, grid, facing, spline, heldAt } from "../shop";
 
 // The champion: the tournament's grand prize come to life and riding out to win itself again. The knight is a brass
 // loving cup, a deep trophy bowl on a knopped stem with two great looping handles for arms' ears and a broad team
@@ -227,6 +227,7 @@ function rider(w: Workshop, ctx: DesignContext): void {
     const fist = Vector3.TransformCoordinates(RH.getAbsolutePosition(), inv);
     LJ = LN;
     LM = Matrix.RotationZ(-0.3).multiply(Matrix.RotationX(-0.1)).multiply(Matrix.Scaling(1 / s, 1 / s, 1 / s)).multiply(Matrix.Translation(0, fist.y, 0));
+    heldAt(LN, V(0, fist.y, 0));
   }
   const back = 0.25, len = 2.25;
   const shaft = new Profile([[-back, 0], [-back + 0.03, 0.05], [-0.08, 0.06], [0.25, 0.08], [len * 0.5, 0.058], [len - 0.2, 0.035], [len - 0.17, 0.03]]);

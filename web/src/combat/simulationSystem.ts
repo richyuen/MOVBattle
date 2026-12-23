@@ -2,6 +2,7 @@ import { lookId } from "../data/unitDefinitions";
 import { AbstractMesh, Color3, Mesh, Node, Quaternion, TransformNode, Vector3, type Material } from "@babylonjs/core";
 import { CREW_FIGHT, flyLongshipHull, heaveLongshipCrew, isVehicleUnit, landedOarsmenAt, landLongshipCrew, longshipOarsmen, poseWheelbarrowCrew, swingLongshipCrew, wheelbarrowCrew } from "../units/vehicleBuilder";
 import { RuntimeUnit } from "../units/runtimeUnit";
+import { drawApart } from "../units/drawBatch";
 import { AnimState } from "../units/proceduralAnimation";
 import {
   AttackType, TargetPriority,
@@ -76,6 +77,8 @@ export interface SpawnUnitOptions {
   suppressDecorativeOperators?: boolean;
   forceArticulatedBody?: boolean;
   expireAfterSeconds?: number;
+  /** The mount he has just come off, knocked from the saddle (UNHORSE) or stepping off it as it fell (RIDER_SPLIT) */
+  cameOff?: RuntimeUnit;
 }
 
 function hasAbility(unit: RuntimeUnit, ability: string): boolean {
@@ -669,6 +672,10 @@ const CHEER = { lasts: 0.5, kind: "cheer" };
  * cone .reach m long and .half rad either side of the man it aims at; every foe in it takes the blow's damage and burns (applyBurn). Logged .kind.
  */
 const BARROW_FLAME = { reach: 5.5, half: Math.PI / 8, kind: "flame_cone" };
+/** How long after he died a man can still be on his way down as the battle ends, s: a blast throws one for two or three (settleFallen) */
+const FALL_SECONDS = 6;
+/** How long a man who was off his feet as the battle ended is stepped on once he is up again, s: until he stands straight (settleFallen) */
+const RISE_SECONDS = 1.2;
 /**
  * Riders who fight on (kit audit S8, user 2026-12-18; the TABS cards: the Jouster "is able to walk and fight if the horse is killed", the Raptor Rider
  * "will dismount and fight on foot", the Dragon's carriers "drop the dragon and begin punching and kicking once the Dragon itself is dead", the
@@ -702,6 +709,8 @@ const UNHORSE: { from: number; span: number; most: number; lance: number; throw:
     "secret.cavalry": { rider: "secret.cavalry_rider", own: true },
   },
 };
+/** Whether men step off this mount and fight on when it falls (RIDER_SPLIT) */
+export function ridersStepOff(mountId: string): boolean { return mountId in RIDER_SPLIT; }
 const ICE_CHILL = { id: "viking.ice_archer", perHit: 0.34, ref: 300, melt: 0.1, slow: 0.7, seconds: 3, hold: 1.2, after: 0.5, corpse: 6 };
 const QUICK_FAN = { units: new Set(["wild_west.quick_draw"]), shots: 6, every: 0.2, flash: 0.6, damage: 1.18, push: 1.2 };
 const VAMPIRE_LATCH = { round: 0.7, off: 0.75, up: 0.2, first: 0.3, every: 0.35, afterDeath: 0.5, blood: 12 };
@@ -1183,6 +1192,8 @@ export class SimulationSystem {
   private _chargePosed = new Set<RuntimeUnit>();
   // Big Headbutt (BIG_HEADBUTT): each minotaur's butt under way (blow and end times) and when the next is ready
   // [S] 474 the Super Peasant's flights under way (SUPER_FLIGHT)
+  /** Until when those who were off their feet as the battle ended are stepped on (settleFallen) */
+  private _rising = new Map<RuntimeUnit, number>();
   private _superFlights = new Map<RuntimeUnit, { from: Vector3; to: Vector3; t0: number; dur: number; logged: boolean }>();
   // [S] 479 Superboxer Punch: a committed 2 m back-dash (.22 s), then a .24 s
   // forward dash to fist reach and the ordinary splash punch, logged separately.
@@ -1439,7 +1450,7 @@ export class SimulationSystem {
 
   /** What earlier battles noted of a man who stands here again: he begins this one as he began his first */
   private _forgetMen(): void {
-    for (const notes of [this._chargeDustAt, this._chargeDustKick, this._chargePosed, this._superFlights, this._crewFights, this._dodgeBack, this._cavalryPull,
+    for (const notes of [this._rising, this._chargeDustAt, this._chargeDustKick, this._chargePosed, this._superFlights, this._crewFights, this._dodgeBack, this._cavalryPull,
       this._shieldSlots, this._shieldRanks, this._presentTurn, this._barrageReady, this._lunged, this._blockReadyAt, this._implodeAt, this._graveReady,
       this._barrelOut]) notes.clear();
     for (const unit of this._units) this._nextDecisionAt.set(unit, 0);
@@ -1575,6 +1586,30 @@ export class SimulationSystem {
     this._pathStates.clear();
   }
 
+  /**
+   * The battle is over and only those off their feet are still on their way (main.ts, on random numbers of its own). A man's fall is played out in the steps after the one he
+   * dies in, and the last man killed had none: he stood as he died among the men who had killed him, for as long as the result was up; and a winner the last blast had thrown
+   * hung in the air over them. The dead come down and lie; the living come down and get up. No one who stands is moved, and no one is hurt
+   */
+  settleFallen(dt: number, now: number): void {
+    for (const unit of this._units) {
+      if (!unit.isDead && !unit.isAnchoredActor && !unit.hasLeft && (unit.offHisFeet || this.ragdolls?.holds(unit))) this._rising.set(unit, now + RISE_SECONDS);
+    }
+    const rising = (unit: RuntimeUnit): boolean => now < (this._rising.get(unit) ?? -1);
+    const falling = this._units.filter((unit) => {
+      if (unit.isDead) return now - unit.diedAt < FALL_SECONDS;
+      const on = unit.isAnchoredActor ? unit.linkedParent : unit;
+      return !!on && (on.isDead || rising(on));
+    });
+    for (const unit of falling) {
+      if (!unit.isDead && !unit.isAnchoredActor) unit.standDown();
+      unit.update(dt, now);
+    }
+    this.ragdolls?.settle(falling, dt, now);
+    if (this._impales.size > 0) this._holdImpales(now, true);
+    if (this._lassos.size > 0) this._haulLassos(now, true);
+  }
+
   update(dt: number, now: number): void {
     if (!this._isRunning) return;
     this._now = now;
@@ -1684,7 +1719,8 @@ export class SimulationSystem {
     this._crewsFight(now);
     this._holdShieldFrames();
 
-    if (this.manual && (this.manual.unit.isDead || this.manual.unit.hasLeft)) this.manual = null;
+    // (a horse that has thrown its rider bolts whoever held him: the player's hold goes on with the man, main.ts steerManual)
+    if (this.manual && (this.manual.unit.isDead || this.manual.unit.hasLeft || this.manual.unit.isBolting)) this.manual = null;
     for (const unit of this._units) {
       if (unit.isDead || unit.isAnchoredActor) continue;
       if (this.manual?.unit === unit) { this._steerManual(unit, this.manual, now); continue; }
@@ -2215,6 +2251,7 @@ export class SimulationSystem {
     flying.rotation.set(0, lead.body.root.rotation.y, 0);
     const glow = flying.getScene().getGlowLayerByName("glow");
     for (const m of [flying, ...flying.getChildMeshes(false)]) { glow?.addExcludedMesh(m as Mesh); m.setEnabled(true); }
+    drawApart(flying);
     safe.setEnabled(false);
     const half = safe.getBoundingInfo().boundingBox.extendSize.y * scale.y;
     const to = new Vector3(target.position.x, half, target.position.z);
@@ -2309,6 +2346,7 @@ export class SimulationSystem {
     node.rotation.set(0, attacker.body.root.rotation.y, 0);
     const glow = attacker.body.root.getScene().getGlowLayerByName("glow");
     for (const m of node.getChildMeshes(false)) glow?.addExcludedMesh(m as Mesh);
+    drawApart(node);
     node.setEnabled(true);
     held.setEnabled(false);
     this._presentsAway.set(held, now + P.rearm);
@@ -2405,12 +2443,14 @@ export class SimulationSystem {
     l.loop.position.copyFrom(chest);
   }
 
-  /** Hauls each lassoed man in and drags him (hits); the horse runs him over once he is under it or the haul runs long (spec at LASSO_DRAG). */
-  private _haulLassos(now: number): void {
+  /** Hauls each lassoed man in and drags him (hits); the horse runs him over once he is under it or the haul runs long (spec at LASSO_DRAG). Once the battle is `over`, the dead and a dead man's catch are let go and no one else is touched. */
+  private _haulLassos(now: number, over = false): void {
     const D = LASSO_DRAG;
     for (const [man, l] of this._lassos) {
+      if (over && !man.isDead && !l.rider.isDead) continue;
       const h = l.rider;
-      const gone = h.isDead || !this._units.includes(h) || man.body.root.isDisposed() || man.isDead;
+      // (a Lasso knocked off his horse has let go of the rope: what bolts is the horse, UNHORSE)
+      const gone = h.isDead || h.isBolting || !this._units.includes(h) || man.body.root.isDisposed() || man.isDead;
       const close = Vector3.Distance(new Vector3(h.position.x, 0, h.position.z), new Vector3(l.at.x, 0, l.at.z)) <= h.collisionBodyRadius * D.under;
       if (gone || close || now >= l.end) {
         l.rope.dispose();
@@ -2748,10 +2788,11 @@ export class SimulationSystem {
     imp.spear.scaling.set(1, len, 1);
   }
 
-  /** Keeps each impaled man hung and stabbed; drops him .afterDeath s after he dies, or when his Reaper dies (spec at REAPER_IMPALE). */
-  private _holdImpales(now: number): void {
+  /** Keeps each impaled man hung and stabbed; drops him .afterDeath s after he dies, or when his Reaper dies (spec at REAPER_IMPALE). Once the battle is `over`, the dead alone. */
+  private _holdImpales(now: number, over = false): void {
     const I = REAPER_IMPALE;
     for (const [man, imp] of this._impales) {
+      if (over && !man.isDead && !imp.holder.isDead) continue;
       const gone = imp.holder.isDead || !this._units.includes(imp.holder) || man.body.root.isDisposed();
       if (!gone && man.isDead && imp.until === Infinity) imp.until = now + I.afterDeath;
       if (gone || now >= imp.until) {
@@ -3158,7 +3199,9 @@ export class SimulationSystem {
     // bounces on between enemies (ProjectileSystem RADIANT_BOUNCE); the held one is gone from the fist until it would be back.
     if (unit.definition.id === "good.radiant_glaive") {
       const held = unit.body.rightHand.getChildMeshes(false).find((m) => m.name === "radiantGlaive");
-      if (held && !held.isEnabled() && now >= (this._glaiveBack.get(unit) ?? 0)) held.setEnabled(true);
+      // (a design's own hangs on the hand beside the old look's, on a node that says by which frame it is held)
+      const own = unit.body.rightHand.getChildren().find((n) => n.metadata?.frame) as TransformNode | undefined;
+      if (now >= (this._glaiveBack.get(unit) ?? 0)) for (const n of [held, own]) if (n && !n.isEnabled()) n.setEnabled(true);
       unit.faceTarget(enemy.position);
       if (distance > 12) { if (canMove) this._moveUnitToward(unit, enemy.position, 12, now); return; }
       unit.stopMoving(); this._clearPathState(unit);
@@ -3167,8 +3210,9 @@ export class SimulationSystem {
         worldMatrixChain(unit.body.rightHand);
         const from = unit.body.rightHand.getAbsolutePosition().clone();
         const dir = enemy.position.subtract(unit.position); dir.y = 0; dir.normalize();
-        this.projectileSystem.spawnProjectile("radiant_glaive", from, enemy, attackProfile.damage * (unit.definition.damageMultiplier ?? 1), dir.scale(6), 0, unit.team, this._units, undefined, 0, { originLift: 0, targetLift: 1, arc: .05, bounces: 3 });
-        if (held) { held.setEnabled(false); this._glaiveBack.set(unit, now + 1); }
+        this.projectileSystem.spawnProjectile("radiant_glaive", from, enemy, attackProfile.damage * (unit.definition.damageMultiplier ?? 1), dir.scale(6), 0, unit.team, this._units, undefined, 0, { originLift: 0, targetLift: 1, arc: .05, bounces: 3, asHeld: own });
+        for (const n of [held, own]) n?.setEnabled(false);
+        this._glaiveBack.set(unit, now + 1);
         this._logAbility(unit, "throw_glaive", now, enemy.position);
       }
       return;
@@ -6995,7 +7039,7 @@ export class SimulationSystem {
       const facing = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
       const out = new Vector3(blow.x, 0, blow.z);
       const dir = out.lengthSquared() > 1e-4 ? out.normalize() : facing.scale(-1);
-      const man = this.spawnUnitById(U.rider, unit.team, unit.position.add(dir.scale(unit.collisionBodyRadius)), { role: "summoned" });
+      const man = this.spawnUnitById(U.rider, unit.team, unit.position.add(dir.scale(unit.collisionBodyRadius)), { role: "summoned", cameOff: unit });
       if (man) {
         man.body.root.rotation.y = yaw;
         man.setHealthShare(unit.currentHealth / unit.maxHealth);
@@ -7008,6 +7052,14 @@ export class SimulationSystem {
       this._bolting.set(unit, { until: now + UNHORSE.bolt, dir: dir.lengthSquared() > 0 ? dir : facing });
       this._logAbility(unit, "unhorsed", now, unit.position);
     }
+  }
+
+  /**
+   * A side has no one left: a mount killed in this very step, by a missile or a blow that landed after the step's riders had stepped off, lets its own off before the battle
+   * is judged over (main.ts checkVictory). Killed last by an arrow, the Jouster lost with his rider still in the saddle; killed by a sword, his rider fought on
+   */
+  letLastRidersOff(): void {
+    this._stepRiderSplits(this._now);
   }
 
   /** Each mounted unit that has fallen this step lets its riders step off (RIDER_SPLIT) */
@@ -7038,7 +7090,7 @@ export class SimulationSystem {
       R.riders.forEach((id, i) => {
         const k = i - (R.riders.length - 1) / 2;
         const at = mid.add(across.scale(k * R.spread)).add(fwd.scale((i % 2 ? -0.3 : 0.3) * (R.riders.length > 2 ? 1 : 0)));
-        const man = this.spawnUnitById!(id, unit.team, at, { role: "summoned" });
+        const man = this.spawnUnitById!(id, unit.team, at, { role: "summoned", cameOff: unit });
         if (man) man.body.root.rotation.y = yaw;
       });
       this._logAbility(unit, "dismount", now, unit.position);
@@ -7983,7 +8035,7 @@ export class SimulationSystem {
   private _clearSnakes(): void {
     for (const { s } of this._snakes) if (!s.root.isDisposed()) s.root.dispose();
     this._snakes = [];
-    for (const g of this._tossed) this._hideTossed(g.node);
+    for (const g of this._tossed) g.node.setEnabled(false);
   }
 
   /** [S] 426 The world mouths of the pistols in a man's fists (propBuilder "flintlock": its "musketMuzzle" node at the bell), world matrices settled. */
@@ -8076,17 +8128,11 @@ export class SimulationSystem {
     this._logAbility(unit, "drop", now);
   }
 
-  /** Out of sight, and each thing on it by itself: the page is told of what is drawn, not of the old look's mesh that it hangs on (mirror/unitMirror.ts) */
-  private _hideTossed(node: TransformNode): void {
-    node.setEnabled(false);
-    for (const n of node.getDescendants(false)) n.setEnabled(false);
-  }
-
   private _stepTossedGuns(dt: number): void {
     for (const g of this._tossed) {
       if (g.left <= 0) continue;
       g.left -= dt;
-      if (g.left <= 0) { this._hideTossed(g.node); continue; }
+      if (g.left <= 0) { g.node.setEnabled(false); continue; }
       if (g.vel.lengthSquared() === 0) continue;
       g.vel.y -= 9.81 * dt;
       g.node.position.addInPlace(g.vel.scale(dt));

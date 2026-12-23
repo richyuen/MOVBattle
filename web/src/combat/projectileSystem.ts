@@ -1,5 +1,5 @@
 import {
-  Scene, Vector3, MeshBuilder, Color3, Mesh, TransformNode, Node,
+  Scene, Vector3, Matrix, MeshBuilder, Color3, Mesh, TransformNode, Node,
   PBRMetallicRoughnessMaterial, ParticleSystem, VertexBuffer, Ray,
   Quaternion,
 } from "@babylonjs/core";
@@ -14,6 +14,7 @@ import { createTrail } from "./particleFactory";
 import { buildFlyingSword, buildFacetedBoulder } from "../units/propBuilder";
 import { CATAPULT_BOULDER } from "../units/vehicleBuilder";
 import { activeDesign } from "../units/redesign/kit";
+import { drawApart } from "../units/drawBatch";
 import { thrownPieces } from "../units/proceduralAnimation";
 import { withOwnRandom } from "../physics/random";
 import { buildSnake } from "../units/ancientDress";
@@ -167,6 +168,7 @@ interface ActiveProjectile {
   snake?: boolean;
   bounces?: number;
   bounced?: RuntimeUnit[];
+  asHeld?: TransformNode;
   suck?: string;
   /** Dodged (Painter Dodge): it no longer follows its man and comes down where he stood; it strikes him only if he is still there. */
   loose?: boolean;
@@ -282,6 +284,8 @@ interface ProjectileSpawnOptions {
   /** [S] 485 A radiant glaive: hops left after this hit, and the men it has already struck (RADIANT_BOUNCE). */
   bounces?: number;
   bounced?: RuntimeUnit[];
+  /** The design's own glaive in her hand, which flies in place of the gold ring (_flyAsHeld) */
+  asHeld?: TransformNode;
   /** [S] 485 A sucking spear, carrying its thrower's unit id: where it lands it pulls the men round it in (SPEAR_SUCK). */
   suck?: string;
   /** Seconds of flight in place of the shape's own speed (a slow lob). */
@@ -582,6 +586,7 @@ export class ProjectileSystem {
     const held = prop ? this._buildHeldMissile(prop, shape) : null;
     if (held && unseen) withOwnRandom(() => { this._buildProjectileMesh(shape, palette, attackerTeam).parent = held.root; });
     const mesh = held?.root ?? this._buildProjectileMesh(shape, palette, attackerTeam);
+    if (options.asHeld) this._flyAsHeld(mesh, options.asHeld);
     mesh.position = launchOrigin.clone();
     mesh.position.y += options.originLift ?? 1.0;
     if (options.size) mesh.scaling.setAll(options.size);
@@ -650,7 +655,7 @@ export class ProjectileSystem {
       targetLift: options.targetLift ?? 0.5,
       balloons: options.balloons, fireArrow: options.fireArrow && shape === "arrow", heartArrow: options.heartArrow && shape === "arrow" && !held, drunk: options.drunk, snake: options.snake && shape === "arrow" && !held,
       trailSystem, trailStarted,
-      half: held?.half, bounces: options.bounces, bounced: options.bounced, suck: options.suck,
+      half: held?.half, bounces: options.bounces, bounced: options.bounced, asHeld: options.asHeld, suck: options.suck,
       rope: options.tether ? this._buildRope() : undefined,
       tether: options.tether,
       hover: options.hover,
@@ -1177,7 +1182,7 @@ export class ProjectileSystem {
     if (!next) return;
     const dir = next.position.subtract(p.targetPos); dir.y = 0; if (dir.lengthSquared() > 1e-6) dir.normalize();
     this.spawnProjectile("radiant_glaive", p.targetPos.clone(), next, p.damage, dir.scale(p.knockback.length()), 0, p.attackerTeam, p.allUnits, undefined, 0,
-      { originLift: p.targetLift, targetLift: 1, arc: .05, bounces: left, bounced: struck });
+      { originLift: p.targetLift, targetLift: 1, arc: .05, bounces: left, bounced: struck, asHeld: p.asHeld });
     this.abilityHook?.("good.radiant_glaive", "glaive_bounce", p.targetPos);
   }
 
@@ -2283,12 +2288,9 @@ export class ProjectileSystem {
       // (a design's spear built blade down the node's -y, state "pointsOut", is laid the other way round: blade first)
       copy.rotation.set(prop.state === "pointsOut" ? -Math.PI / 2 : Math.PI / 2, 0, 0);
       copy.scaling.copyFrom(scale);
-      for (const m of copy.getChildMeshes(false)) {
-        m.setEnabled(true);
-        // a design's piece built on the prop's node (the Bomb Thrower's grenade) may stand on the layer of pieces joined into a batch, which no camera draws
-        // (and a piece a design keeps undrawn in the hand and shows only in flight: the wheelbarrow's apple)
-        if (m.layerMask === 0x10000000 || m.metadata?.thrownOnly) m.layerMask = 0x0fffffff;
-      }
+      for (const m of copy.getChildMeshes(false)) m.setEnabled(true);
+      // (a design's piece built on the prop's node: the Bomb Thrower's grenade, or the wheelbarrow's apple, which is seen only in flight)
+      drawApart(copy);
       if (copy instanceof Mesh) {
         copy.refreshBoundingInfo();
         half = copy.getBoundingInfo().boundingBox.extendSize.y * scale.y;
@@ -2299,6 +2301,28 @@ export class ProjectileSystem {
     // camera, not face-first along its flight as the rod-like copies are laid
     if (shape === "shuriken" && copy) copy.rotation.set(0, 0, SENSEI_STAR.tilt);
     return { root, half };
+  }
+
+  /**
+   * A design's own glaive in place of the gold ring: copies of the pieces she holds on their node, turned back by the frame they are held in (built face on to
+   * +z) and laid face up on the node that spins. The ring has been made and is thrown out: its making takes the battle's random numbers, and these take none.
+   */
+  private _flyAsHeld(root: TransformNode, held: TransformNode): void {
+    const spin = root.getChildren().find((n) => n.name === "glaiveSpin") as TransformNode | undefined;
+    const pieces = held.getChildMeshes(true).filter((m): m is Mesh => m instanceof Mesh);
+    if (!spin || !pieces.length) return;
+    for (const m of spin.getChildMeshes(false)) m.dispose();
+    const flat = new TransformNode("glaiveHeld", this._scene), back = Matrix.Invert(held.metadata.frame), q = new Quaternion();
+    flat.parent = spin;
+    flat.rotation.x = Math.PI / 2;
+    flat.scaling.copyFrom(held.absoluteScaling);
+    for (const piece of pieces) {
+      const part = piece.clone(`${piece.name}_piece`, flat);
+      back.decompose(part.scaling, q, part.position);
+      part.rotationQuaternion = q.clone();
+      part.setEnabled(true);
+      drawApart(part);
+    }
   }
 
   private _addStreak(root: TransformNode, shaftHalf: number, length: number, width = 0.02): void {

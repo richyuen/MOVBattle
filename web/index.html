@@ -28,11 +28,11 @@
     .wait-bar::before { content: ""; display: block; width: 44%; height: 100%; background: linear-gradient(90deg, rgba(222, 166, 76, 0), #e3ad55 22%, #fff3c8 52%, #e3ad55 80%, rgba(222, 166, 76, 0)); animation: wait-run 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate; will-change: transform; }
     @keyframes wait-run { to { transform: translateX(127.3%); } }
     /* The interface waits for the title and comes in from its own edges */
-    .hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls { transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 1.15, 0.35, 1); }
+    .hud-topbar, #hudInfo, #unitPanel, #touchCameraControls, #btnRemove { transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 1.15, 0.35, 1); }
     body.title-showing .hud-topbar { translate: 0 -90px; }
     body.title-showing #unitPanel { translate: 0 160px; }
-    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls) { opacity: 0; pointer-events: none; }
-    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #controls-help, #touchCameraControls) * { pointer-events: none; }
+    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #touchCameraControls, #btnRemove) { opacity: 0; pointer-events: none; }
+    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #touchCameraControls) * { pointer-events: none; }
 
     #hud {
       position: absolute; top: 0; left: 0; width: 100%; pointer-events: none;
@@ -218,7 +218,9 @@
     #settingsPanel fieldset { border: 1px solid rgba(246,231,200,0.25); border-radius: 8px; margin: 0 0 10px; padding: 6px 10px 8px; }
     #settingsPanel legend { padding: 0 4px; font-size: 12px; opacity: 0.8; }
     #settingsPanel label { display: block; cursor: pointer; padding: 2px 0; }
+    #settingsPanel .settings-row label { display: inline-block; margin-right: 18px; }
     #settingsPanel .settings-keys { font-size: 12px; opacity: 0.75; margin-bottom: 10px; max-width: 300px; }
+    #settingsPanel .settings-keys p { margin: 0 0 6px; }
     #settingsPanel .for-touch { display: none; }
     body.capture-mode #settingsPanel { display: none; }
     /* the held unit's panel and the mark that flashes as his blow lands (main.ts updateManualHud) */
@@ -469,12 +471,6 @@
     }
     .result-actions .btn:hover { color: #ffd54f; }
 
-    #controls-help {
-      position: absolute; bottom: 150px; right: 10px; color: rgba(255,255,255,0.4);
-      font-size: 11px; line-height: 1.5; text-align: right; pointer-events: none;
-      display: none;
-    }
-
     #touchCameraControls {
       position: absolute;
       right: 12px;
@@ -485,6 +481,11 @@
       gap: 10px;
       pointer-events: none;
       z-index: 12;
+    }
+    /* A finger has no right button to take a man off with: this turns its taps to that, and stands across from the camera's */
+    #btnRemove {
+      position: absolute; left: 12px; bottom: calc(var(--tray-h, 200px) + 36px + var(--badge-lift, 0px)); display: none; z-index: 12;
+      align-items: center; justify-content: center; min-height: 48px; touch-action: manipulation;
     }
     .touch-camera-btn {
       border: 1px solid rgba(255,255,255,0.28);
@@ -571,7 +572,7 @@
     body.capture-mode #mapOverlay,
     body.capture-mode #touchCameraControls,
     body.capture-mode #touchStick,
-    body.capture-mode #controls-help,
+    body.capture-mode #btnRemove,
     body.capture-mode #btnStopBattle,
     body.capture-mode #btnPauseBattle,
     body.capture-mode #titleIntro {
@@ -581,7 +582,7 @@
     /* Placement HUD is hidden for the fight and the result bands, as in TABS. */
     body.in-battle #hud,
     body.in-battle #unitPanel,
-    body.in-battle #controls-help {
+    body.in-battle #btnRemove {
       display: none !important;
     }
 
@@ -589,6 +590,7 @@
       body.touch-device #touchCameraControls.enabled {
         display: grid;
       }
+      body.touch-device #btnRemove { display: inline-flex; }
       body.touch-device.in-battle #touchStick { display: block; }
       #settingsPanel .for-touch { display: block; }
       #settingsPanel .for-keys { display: none; }
@@ -646,8 +648,6 @@
         min-height: 40px;
       }
 
-      #controls-help { display: none; }
-
       #resultTitle { font-size: 24px; }
 
       .campaign-card { left: 16px; right: 16px; bottom: 16px; width: auto; }
@@ -666,6 +666,7 @@
         bottom: calc(var(--tray-h, 180px) + 28px + var(--badge-lift, 0px));
         gap: 6px;
       }
+      #btnRemove { left: 8px; bottom: calc(var(--tray-h, 180px) + 28px + var(--badge-lift, 0px)); }
       .touch-rotate-btn {
         width: 46px;
         height: 46px;
@@ -691,7 +692,7 @@
     <div class="hud-topbar">
       <div class="hud-side left">
         <button type="button" id="mapName" title="Choose a map"></button>
-        <button class="btn btn-corner" id="btnUnlimited" disabled>Unlimited: Off</button>
+        <button class="btn btn-corner" id="btnUnlimited" title="In a level: any unit, at no price. A level won this way is not ticked off." disabled>Unlimited: Off</button>
       </div>
       <div class="hud-center">
         <div class="hud-start-group">
@@ -726,6 +727,11 @@
 
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <div class="settings-title">Settings</div>
+    <fieldset class="settings-row">
+      <legend>Sound</legend>
+      <label><input type="radio" name="sound" value="on" /> On</label>
+      <label><input type="radio" name="sound" value="off" /> Off</label>
+    </fieldset>
     <fieldset class="for-keys">
       <legend>Controlling a unit (click one in the battle)</legend>
       <label><input type="radio" name="manualView" value="first" /> First-person</label>
@@ -735,10 +741,18 @@
       <legend>Picture</legend>
       <label><input type="radio" name="picture" value="auto" /> Automatic</label>
       <label><input type="radio" name="picture" value="full" /> Full</label>
-      <label><input type="radio" name="picture" value="light" /> Light, for a slower computer</label>
+      <label><input type="radio" name="picture" value="light" /> Light, if the game runs slowly</label>
     </fieldset>
-    <div class="settings-keys for-touch">Drag to move the field, pinch to zoom, twist to turn it. In the battle a drag looks round and the stick moves you.</div>
-    <div class="settings-keys for-keys">Space starts or pauses &middot; Tab starts or stops the battle, or lets a unit go</div>
+    <div class="settings-keys for-touch">
+      <p>Tap to place a unit; with Remove lit, tap one to take it off. Drag to move the field, pinch to zoom, twist to turn it.</p>
+      <p>In the battle a drag looks round and the stick moves you.</p>
+    </div>
+    <div class="settings-keys for-keys">
+      <p>Click or drag to place units, right-click one to take it off. N and B step through the units, R clears the field.</p>
+      <p>WASD or a right drag moves the view, Q and E or a middle drag turns it, Z and C lower and raise it, the wheel zooms.</p>
+      <p>Tab starts and stops the battle, Space pauses it. Click a unit in the battle to fight as him, Tab to let him go.</p>
+      <p>H shows health bars, M turns the sound off.</p>
+    </div>
     <button class="btn" id="btnSettingsClose" type="button">Close</button>
   </div>
 
@@ -795,6 +809,7 @@
     </div>
   </div>
 
+  <button class="btn" id="btnRemove" type="button" aria-pressed="false">Remove</button>
   <div id="touchCameraControls" aria-label="Camera controls">
     <button class="touch-camera-btn touch-rotate-btn" id="btnTouchRotateLeft" type="button" aria-label="Rotate camera left">↺</button>
     <div class="touch-arrow-stack">
@@ -804,14 +819,6 @@
     <button class="touch-camera-btn touch-rotate-btn" id="btnTouchRotateRight" type="button" aria-label="Rotate camera right">↻</button>
   </div>
   <div id="touchStick" role="application" aria-label="Move the camera"><i></i></div>
-
-  <div id="controls-help">
-    LClick/Drag: Place (red zone = red, blue zone = blue)<br>
-    RClick: Remove | N/B: Cycle Unit<br>
-    Space/Tab: Start/Stop | R: Reset<br>
-    MWheel: Zoom | RMB: Pan | MMB: Rotate | WASD: Pan<br>
-    Q/E: Rotate | Z/C: Lower/Raise
-  </div>
 
   <script type="module" src="/src/main.ts"></script>
 </body>

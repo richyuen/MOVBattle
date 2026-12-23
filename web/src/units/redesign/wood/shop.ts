@@ -237,6 +237,15 @@ export function withPartsMerged<T>(build: () => T): T {
   try { return build(); } finally { partsMerged = before; }
 }
 
+/**
+ * A lance built on the old look's own node, which the animator couches: `grip` is where in that node's space the fist belongs. The node turns about the old lance's
+ * grip, which lies off a design's fist, and a limp arm leaves it no turn at all, so each drawn frame sets this one in the fist (render/unitLife.ts), standing in a
+ * limp hand as it was built to. The node itself stays where the battle has it: a missile may meet the lance (physics/hits.ts).
+ */
+export function heldAt(node: TransformNode, grip: Vector3): void {
+  node.metadata = { ...(node.metadata ?? {}), grip: { at: grip, turn: Quaternion.FromEulerAngles(node.rotation.x, node.rotation.y, node.rotation.z) } };
+}
+
 export class Workshop {
   readonly u: number;
   readonly maple: Stain;
@@ -301,12 +310,13 @@ export class Workshop {
   /**
    * A part that moves on its own when the unit is drawn (render/unitLife.ts): a wheel that turns with the ground covered ({ radius } m),
    * cloth, a plume or a tail lifted by the unit's speed and sprung ("sway": hangs { droop } rad low at rest, rises { give } rad per m/s up
-   * to { limit } rad; { side } -1/1 splays it as it swings; a cape hanging down the back has droop 0 and billows out), or painted eyes
-   * that blink, start wide at a blow and shut in death ("eyes": squashed and stretched up and down about the pivot's height).
+   * to { limit } rad; { side } -1/1 splays it as it swings; a cape hanging down the back has droop 0 and billows out), painted eyes
+   * that blink, start wide at a blow and shut in death ("eyes": squashed and stretched up and down about the pivot's height), or a wing
+   * ("wing", rooted at the pivot, on the { side } it is) that beats while the man flies.
    * What `build` puts on `joint` goes on a node of the part's own at `pivot` (the axle, the hem's top), in the same joint coordinates as
    * before, so a design moves a part out by wrapping the lines that draw it. A wheel turns about the joint's X.
    */
-  part(joint: TransformNode, kind: "wheel" | "sway" | "eyes", pivot: Vector3, data: { radius?: number; give?: number; limit?: number; side?: number; droop?: number }, build: () => void): TransformNode {
+  part(joint: TransformNode, kind: "wheel" | "sway" | "eyes" | "wing", pivot: Vector3, data: { radius?: number; give?: number; limit?: number; side?: number; droop?: number }, build: () => void): TransformNode {
     // The copy the collision shapes are fitted to keeps the part in its joint's own pieces, as it was drawn before it moved
     if (partsMerged) { build(); return joint; }
     const node = new TransformNode(`life_${kind}`, this.ctx.scene);

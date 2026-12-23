@@ -98,6 +98,11 @@ function slopeTurn(field: HeightField, x: number, z: number): Quaternion | null 
   return Math.abs(gx) + Math.abs(gz) < 1e-3 ? null : Quaternion.FromUnitVectorsToRef(UP, new Vector3(-gx, 1, -gz).normalize(), new Quaternion());
 }
 
+/** The ground now in force, to tell whether what was worked out of it still holds */
+export function groundInForce(): HeightField | null {
+  return active;
+}
+
 /** Whether the ground rolls (`HeightField.rolls`), and what lies on it is to lie with the slope */
 export function groundRolls(): boolean {
   return active?.rolls === true;

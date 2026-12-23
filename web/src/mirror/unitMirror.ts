@@ -13,9 +13,9 @@ const PER_NODE = 12;
 const ENABLED = 1, VISIBLE = 2;
 /** Per unit: health, flags, how far the bow is drawn */
 export const PER_STATE = 3;
-const DEAD = 1, TOPPLED = 2, DOWNED = 4, LEFT = 8, BOLTING = 16, STRIKING = 32, COUNTS = 64;
-/** A node the battle hung elsewhere (a weapon thrown from the hand) or a piece it painted over (a gilded man) */
-export interface UnitChange { ref: [number, number]; parent?: Node | null; material?: Material | null }
+const DEAD = 1, TOPPLED = 2, DOWNED = 4, LEFT = 8, BOLTING = 16, STRIKING = 32, COUNTS = 64, FISTS = 128;
+/** A node the battle hung elsewhere (a weapon thrown from the hand) or a piece it painted over (a gilded man), or gave its own paint back (`own`) */
+export interface UnitChange { ref: [number, number]; parent?: Node | null; material?: Material | null; own?: boolean }
 
 interface Mirrored {
   unit: RuntimeUnit;
@@ -23,19 +23,24 @@ interface Mirrored {
   hidden: TransformNode[];
   /** Which of the nodes are meshes (they carry shown and visibility) */
   meshes: boolean[];
-  /** What each hung on and was painted with when last looked at */
+  /** What each hung on and was painted with when last looked at, and its own paint */
   parents: (Node | null)[];
   materials: (Material | null)[];
+  own: (Material | null)[];
 }
 
 /**
  * A unit's nodes as both sides list them: the root and every node under it, but for meshes on layer 0, the old look a design hides (redesign/kit.ts),
- * which no camera draws (a unit under a design carries about as many of those as it has drawn pieces). Their children are kept.
+ * which no camera draws (a unit under a design carries about as many of those as it has drawn pieces). Of those, the ones that carry something
+ * drawn are listed with the rest: a design hangs its sword on the old one, and what the battle does to a weapon (aims it, puts it away, throws
+ * it) it does to the old one.
  */
 interface UnitNodes { nodes: TransformNode[]; hidden: TransformNode[] }
 function nodesOf(unit: RuntimeUnit): UnitNodes {
-  const root = unit.body.root, nodes: TransformNode[] = [root], hidden: TransformNode[] = [];
-  for (const n of root.getDescendants(false)) if (n instanceof TransformNode) (n instanceof Mesh && n.layerMask === 0 ? hidden : nodes).push(n);
+  const root = unit.body.root, nodes: TransformNode[] = [root], hidden: TransformNode[] = [], below = root.getDescendants(false);
+  const carries = new Set<Node>();
+  for (const n of below) if (n instanceof Mesh && n.layerMask !== 0) for (let p = n.parent; p && p !== root && !carries.has(p); p = p.parent) carries.add(p);
+  for (const n of below) if (n instanceof TransformNode) (n instanceof Mesh && n.layerMask === 0 && !carries.has(n) ? hidden : nodes).push(n);
   // The hidden ones ride their joints and are not sent, but flames and frost hang on them: they are numbered after the rest
   return { nodes, hidden };
 }
@@ -115,7 +120,8 @@ export class UnitMirror {
       if (this._units.has(unit) || unit.body.root.isDisposed()) continue;
       const { nodes, hidden } = noted.get(unit) ?? nodesOf(unit);
       const i = this._list.length;
-      this._list.push({ unit, nodes, hidden, meshes: nodes.map((n) => n instanceof Mesh), parents: nodes.map((n) => n.parent), materials: nodes.map((n) => (n instanceof Mesh ? n.material : null)) });
+      const own = nodes.map((n) => (n instanceof Mesh ? n.material : null));
+      this._list.push({ unit, nodes, hidden, meshes: nodes.map((n) => n instanceof Mesh), parents: nodes.map((n) => n.parent), materials: [...own], own });
       this._units.add(unit);
       nodes.forEach((n, k) => this._ref.set(n, [i, k]));
       hidden.forEach((n, k) => this._ref.set(n, [i, nodes.length + k]));
@@ -135,6 +141,12 @@ export class UnitMirror {
     return (m && (m.nodes[ref[1]] ?? m.hidden[ref[1] - m.nodes.length])) ?? null;
   }
 
+  /** Worker: what the page has the piece at a place in the lists painted with */
+  paintAt(ref: [number, number]): Material | null {
+    const m = this._list[ref[0]];
+    return (m && (ref[1] < m.nodes.length ? m.materials[ref[1]] : (m.hidden[ref[1] - m.nodes.length] as Mesh | undefined)?.material)) ?? null;
+  }
+
   /** The listed units, in order */
   get units(): RuntimeUnit[] {
     return this._list.map((m) => m.unit);
@@ -150,7 +162,7 @@ export class UnitMirror {
     let o = 0;
     for (const { unit: u } of this._list) {
       out[o++] = u.currentHealth;
-      out[o++] = (u.isDead ? DEAD : 0) | (u.isToppled ? TOPPLED : 0) | (u.isDowned ? DOWNED : 0) | (u.hasLeft ? LEFT : 0) | (u.isBolting ? BOLTING : 0) | (u.isStriking ? STRIKING : 0) | (u.countsTowardVictory ? COUNTS : 0);
+      out[o++] = (u.isDead ? DEAD : 0) | (u.isToppled ? TOPPLED : 0) | (u.isDowned ? DOWNED : 0) | (u.hasLeft ? LEFT : 0) | (u.isBolting ? BOLTING : 0) | (u.isStriking ? STRIKING : 0) | (u.countsTowardVictory ? COUNTS : 0) | (u.fistsOnly ? FISTS : 0);
       out[o++] = u.isDead ? 0 : u.bowDraw;
     }
     return out;
@@ -159,9 +171,9 @@ export class UnitMirror {
   applyState(state: Float32Array): void {
     for (let i = 0, o = 0; i < this._list.length && o < state.length; i++, o += PER_STATE) {
       const u = this._list[i].unit, f = state[o + 1];
-      const s = (u.mirrored ??= { toppled: false, downed: false, left: false, bolting: false, striking: false, counts: true, bow: 0 });
+      const s = (u.mirrored ??= { toppled: false, downed: false, left: false, bolting: false, striking: false, counts: true, fists: false, bow: 0 });
       s.toppled = (f & TOPPLED) !== 0; s.downed = (f & DOWNED) !== 0; s.left = (f & LEFT) !== 0; s.bolting = (f & BOLTING) !== 0;
-      s.striking = (f & STRIKING) !== 0; s.counts = (f & COUNTS) !== 0; s.bow = state[o + 2];
+      s.striking = (f & STRIKING) !== 0; s.counts = (f & COUNTS) !== 0; s.fists = (f & FISTS) !== 0; s.bow = state[o + 2];
       u.setMirroredHealth(state[o], (f & DEAD) !== 0);
     }
   }
@@ -175,7 +187,7 @@ export class UnitMirror {
         const n = m.nodes[k];
         if (n.isDisposed()) continue;
         if (n.parent !== m.parents[k]) { m.parents[k] = n.parent; out.push({ ref: [i, k], parent: n.parent }); }
-        if (m.meshes[k] && (n as Mesh).material !== m.materials[k]) { m.materials[k] = (n as Mesh).material; out.push({ ref: [i, k], material: (n as Mesh).material }); }
+        if (m.meshes[k] && (n as Mesh).material !== m.materials[k]) { const material = (m.materials[k] = (n as Mesh).material); out.push({ ref: [i, k], material, own: material === m.own[k] }); }
       }
     });
     return out;

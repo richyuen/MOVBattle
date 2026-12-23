@@ -1,7 +1,9 @@
 // The shop's unit portraits (main.ts portraitOf): every unit the shop offers, cut out of its ground, from the front and a little to its right, a man
 // from the knees up and a beast or a machine whole, packed into one sheet. Re-run it after changing a unit's look.
-//   node loop/scripts/unit-portraits.mjs [--url <game url>] [--out <folder>] [ids,...]  -> web/public/units/portraits.webp and portraits.json
-// With ids, only those are drawn again and the rest kept from the sheet as it is.
+//   node loop/scripts/unit-portraits.mjs [--url <game url>] [--out <folder>] [--from <sheet>] [ids,...]  -> web/public/units/portraits.webp and portraits.json
+// With ids, only those are drawn again and the rest kept from the sheet as it is; id@2200 draws him 2200 ms after he was set down (600 without), which is
+// another stance. The sheet is written with some loss, and every writing takes a little off all of them: draw all that changed in one go, and for a second try
+// start again from the sheet of the last commit (git show HEAD:web/public/units/portraits.webp > <sheet>, and --from <sheet>).
 // Each is drawn on black and on white: where the two agree there is a unit, and how far they differ is how much of the ground shows through.
 import fs from "node:fs";
 import path from "node:path";
@@ -13,8 +15,9 @@ const require = createRequire(path.join(here, "package.json"));
 const { chromium } = require("playwright");
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const v = argv[i + 1]; argv.splice(i, 2); return v; };
-const urlArg = flag("--url"), outArg = flag("--out");
-const only = argv[0] ? new Set(argv[0].split(",")) : null;
+const urlArg = flag("--url"), outArg = flag("--out"), fromArg = flag("--from");
+/** The ids asked for, each with how long he has stood there (ms) */
+const only = argv[0] ? new Map(argv[0].split(",").map((s) => { const [id, ms] = s.split("@"); return [id, +(ms ?? 600)]; })) : null;
 const outDir = outArg ? path.resolve(outArg) : path.resolve(here, "..", "..", "web", "public", "units");
 const CELL = 144, SHOT = 432;
 const server = await designServer(urlArg);
@@ -57,9 +60,9 @@ await page.evaluate(async () => {
   window.__empty = [window.__shot(0).data, window.__shot(1).data];
 });
 for (const id of ids) {
-  const cut = await page.evaluate(async ([u, cell]) => {
+  const cut = await page.evaluate(async ([u, cell, after]) => {
     const g = window.game;
-    g.resetBattle(); g.resetClock?.(); window.__reseed(0x5eed); g.spawnUnit(u, 0, { x: 0, z: 0 }); window.advanceTime(600);
+    g.resetBattle(); g.resetClock?.(); window.__reseed(0x5eed); g.spawnUnit(u, 0, { x: 0, z: 0 }); window.advanceTime(after);
     const unit = g.listLiveUnits()[0];
     if (!unit) return null;
     const scene = unit.body.root.getScene(), canvas = scene.getEngine().getRenderingCanvas(), body = unit.body;
@@ -115,7 +118,7 @@ for (const id of ids) {
     const out = document.createElement("canvas"); out.width = out.height = cell;
     const x = out.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(from, 0, 0, cell, cell);
     return out.toDataURL("image/png").split(",")[1];
-  }, [id, CELL]);
+  }, [id, CELL, only?.get(id) ?? 600]);
   if (!cut) { console.log("no unit:", id); continue; }
   shots[id] = cut;
 }
@@ -125,7 +128,8 @@ const old = only && fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPat
 const allIds = [...new Set([...(old?.ids ?? []), ...Object.keys(shots)])];
 const cols = Math.ceil(Math.sqrt(allIds.length));
 const packer = await browser.newPage();
-const oldSheet = old && fs.existsSync(sheetPath) ? `data:image/webp;base64,${fs.readFileSync(sheetPath).toString("base64")}` : null;
+const from = fromArg ? path.resolve(fromArg) : sheetPath;
+const oldSheet = old && fs.existsSync(from) ? `data:image/webp;base64,${fs.readFileSync(from).toString("base64")}` : null;
 const webp = await packer.evaluate(async ([allIds, shots, cols, cell, old, oldSheet]) => {
   const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = src; });
   const c = document.createElement("canvas"); c.width = cols * cell; c.height = Math.ceil(allIds.length / cols) * cell;
