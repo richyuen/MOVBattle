@@ -4969,7 +4969,8 @@ scene.onPointerObservable.add((pointerInfo) => {
     return;
   }
 
-  if (pointerInfo.type === PointerEventTypes.POINTERTAP) {
+  // Of taps quicker than three a second the engine calls every other one the second half of a double: to us each is a tap of its own
+  if (pointerInfo.type === PointerEventTypes.POINTERTAP || pointerInfo.type === PointerEventTypes.POINTERDOUBLETAP) {
     if (isMouse && evt.button === 0) return; // the stroke already placed it
     if (evt.button === 2) {
       // Right-click always removes (desktop)
