@@ -217,8 +217,11 @@ function tiled(w: number, h: number, nx: number, ny: number, seed: number): (x: 
   };
 }
 
-/** Sawn timber as a tile that repeats both ways, white with its rings and fibres darker, the grain along x: laid over flat colours. `thin`: fainter rings inside each, as the campaign's map has them */
+const tiles = new Map<string, HTMLCanvasElement>();
+/** Sawn timber as a tile that repeats both ways, white with its rings and fibres darker, the grain along x: laid over flat colours. `thin`: fainter rings inside each, as the campaign's map has them. Every map asks for the same three, so they are kept: not to be drawn on */
 export function grainTile(rings: number, wild: number, seed: number, w = 512, h = 256, thin = 0): HTMLCanvasElement {
+  const kept = `${rings},${wild},${seed},${w},${h},${thin}`, had = tiles.get(kept);
+  if (had) return had;
   const c = document.createElement("canvas"), ctx = c.getContext("2d")!, img = ctx.createImageData(w, h);
   c.width = w; c.height = h;
   const bend = tiled(w, h, 2, 1, seed), sway = tiled(w, h, 3, 3, seed + 1), shake = tiled(w, h, 9, 9, seed + 2), fibre = tiled(w, h, 9, 75, seed + 4);
@@ -231,5 +234,6 @@ export function grainTile(rings: number, wild: number, seed: number, w = 512, h 
     img.data[o] = l; img.data[o + 1] = l * (1 - 0.05 * dark); img.data[o + 2] = l * (1 - 0.12 * dark); img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
+  tiles.set(kept, c);
   return c;
 }

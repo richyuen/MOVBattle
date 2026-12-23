@@ -7,6 +7,7 @@
 // Limits, on purpose: no high-ground advantage, no slope slowdown, no falls off ledges; units stand upright on slopes; a cliff a unit could walk
 // into must be a wall or obstacle in the MapBuildResult, or he is drawn sliding up its face.
 import { Camera, Light, Mesh, Node, ParticleSystem, Quaternion, Scene, TransformNode, Vector3, VertexData, type AbstractMesh, type Material } from "@babylonjs/core";
+import { mapUnseen } from "./redesign/kit";
 
 export interface HeightField {
   (x: number, z: number): number;
@@ -192,7 +193,8 @@ export function terrainMesh(
   height: HeightField,
   opts: { width: number; depth: number; cx?: number; cz?: number; step?: number; skirt?: number; material?: Material },
 ): Mesh {
-  const cx = opts.cx ?? 0, cz = opts.cz ?? 0, step = opts.step ?? 2;
+  // (where no one will look at it a sheet of a few squares does: a map's height is asked at every corner of this one, a sixth of a second on the dearest)
+  const cx = opts.cx ?? 0, cz = opts.cz ?? 0, step = mapUnseen() ? Math.max(opts.width, opts.depth) / 8 : opts.step ?? 2;
   const nx = Math.max(1, Math.round(opts.width / step)), nz = Math.max(1, Math.round(opts.depth / step));
   const x0 = cx - opts.width / 2, z0 = cz - opts.depth / 2;
   const sx = opts.width / nx, sz = opts.depth / nz;

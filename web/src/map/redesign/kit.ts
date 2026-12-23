@@ -3,7 +3,7 @@
 // returns every zone, obstacle, hazard and height the battle uses, its meshes are hidden, and the style's design draws new scenery over the same
 // layout. So a style can never change a battle. The carved relief is the default; `?mapart=<file in styles/>` picks another (`wood`), `?mapart=none` the old look.
 // (One thing of a battle a style may shape: how high the ground stands. See `MapStyle.grounds`.)
-import { Color3, Mesh, MeshBuilder, NullEngine, Vector3, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
+import { Color3, Mesh, MeshBuilder, NullEngine, Vector3, VertexData, type AbstractMesh, type LinesMesh, type Scene } from "@babylonjs/core";
 import type { MapBuildResult } from "../mapBuilder";
 import type { RuntimeUnit } from "../../units/runtimeUnit";
 import { drape, groundHeightAt, markStatic, type HeightField } from "../terrain";
@@ -94,13 +94,41 @@ let unseen = false;
  */
 export const mapUnseen = (): boolean => unseen;
 
+/**
+ * A shape on a map no one will look at: of all its corners the six that lie farthest out, with whatever was known of them. How large it is and where it ends,
+ * which is all a builder reads back of its shapes, stays as it was, and the card is spared the rest: a third of the time a map took to be put up went on it.
+ */
+function outermost(shape: VertexData): VertexData {
+  const p = shape.positions, n = p ? p.length / 3 : 0;
+  // (a box has 24, and is not worth the looking)
+  if (!p || n <= 32) return shape;
+  const far = [0, 0, 0, 0, 0, 0];
+  for (let k = 1; k < n; k++) for (let a = 0; a < 3; a++) {
+    const v = p[k * 3 + a];
+    if (v < p[far[a] * 3 + a]) far[a] = k;
+    if (v > p[far[a + 3] * 3 + a]) far[a + 3] = k;
+  }
+  const few = new VertexData(), from = shape as unknown as Record<string, ArrayLike<number> | undefined>, to = few as unknown as Record<string, number[]>;
+  // (positions, normals, uvs, colours and so on: so many numbers to a corner)
+  for (const kind in shape) {
+    const all = from[kind], each = all?.length ? all.length / n : 0;
+    if (kind === "indices" || !all || !each || !Number.isInteger(each) || typeof all[0] !== "number") continue;
+    const kept: number[] = (to[kind] = []);
+    for (const k of far) for (let j = 0; j < each; j++) kept.push(all[k * each + j]);
+  }
+  few.indices = [0, 1, 2, 3, 4, 5];
+  return few;
+}
+
 /** Builds a map, and when the active style has a design for it, hides the build's meshes and draws the design over the same layout. */
 export function dressMap(scene: Scene, mapId: string, build: () => MapBuildResult): MapBuildResult {
   const design = active?.maps[mapId];
   const prior = new Set(scene.meshes);
   let layout: MapBuildResult;
   unseen = !!design || scene.getEngine() instanceof NullEngine;
-  try { layout = build(); } finally { unseen = false; }
+  const lay = VertexData.prototype.applyToMesh;
+  if (unseen) VertexData.prototype.applyToMesh = function (this: VertexData, mesh, updatable) { return lay.call(GUIDES.test(mesh.name) ? this : outermost(this), mesh, updatable); };
+  try { layout = build(); } finally { unseen = false; VertexData.prototype.applyToMesh = lay; }
   const own = grounds[mapId] as HeightField | undefined;
   if (own) layout = { ...layout, height: own };
   if (!design) return layout;
