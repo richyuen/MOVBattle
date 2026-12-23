@@ -6,10 +6,70 @@ import type { Color3, Matrix } from "@babylonjs/core";
 import { DEG, Profile, at, ballGeo, box, cap, hash, turn, type Geo, type Paint, type Pt } from "../wood/set";
 import { CREAM, PANE, by, ribbed, standing, strata, strut, tone } from "./joinery";
 import { BARK, BURNT, ballTree, sawnBoard, sawnRound } from "./scenery";
-import { ReliefShop, between, sawn, stain } from "./veneer";
+import { ReliefShop, Sheet, between, sawn, stain } from "./veneer";
 
 /** Lacquer, a brown one beside the red army's enamel; glazed tiles; gilding */
 export const LACQUER = stain(0.74, 0.3, 0.2), JADE = stain(0.2, 0.5, 0.45), GILT = stain(0.9, 0.67, 0.28);
+
+// ---- underfoot, printed on the land's sheet -------------------------------------------------------------------------------------------
+
+const within = ({ ctx }: Sheet, loops: Pt[][], print: () => void): void => {
+  ctx.save();
+  ctx.beginPath();
+  for (const l of loops) { l.forEach(([x, z], k) => ctx[k ? "lineTo" : "moveTo"](x, z)); ctx.closePath(); }
+  ctx.clip();
+  print();
+  ctx.restore();
+};
+
+/** The joints of a path's flags: across its lines a metre or so apart, and one down the middle of every other pair */
+export function flagged(sheet: Sheet, loops: Pt[][], lines: Pt[][], ink = "rgba(92,66,40,0.5)"): void {
+  const { ctx } = sheet;
+  within(sheet, loops, () => {
+    ctx.strokeStyle = ink; ctx.lineWidth = 0.12;
+    ctx.beginPath();
+    for (const run of lines) {
+      let gone = 0, next = 0, n = 0;
+      for (let k = 1; k < run.length; k++) {
+        const [a, b] = run[k - 1], [c, e] = run[k], l = Math.hypot(c - a, e - b), u = (c - a) / l, v = (e - b) / l;
+        for (; next < gone + l; next += 0.95 + 0.5 * hash(n, 71), n++) { const t = next - gone, x = a + u * t, z = b + v * t, w = 0.7 * (hash(n, 72) - 0.5); ctx.moveTo(x - v * 2.4, z + u * 2.4); ctx.lineTo(x + v * 2.4, z - u * 2.4); if (n % 2) { ctx.moveTo(x - v * w, z + u * w); ctx.lineTo(x - v * w + u * 1.15, z + u * w + v * 1.15); } }
+        gone += l;
+      }
+    }
+    ctx.stroke();
+  });
+}
+
+/** Gravel as it is raked: straight across each bed (its middle, and how far it reaches along x and z), and in rings about each rock (its middle, and half of it across) */
+export function raked(sheet: Sheet, loops: Pt[][], beds: Array<readonly [number, number, number, number]>, rocks: Array<readonly [number, number, number]>, bare = "rgb(219,219,219)"): void {
+  const { ctx } = sheet, rake = (path: () => void): void => { for (const [dx, colour] of [[0, "rgba(120,100,74,0.42)"], [0.13, "rgba(255,255,255,0.5)"]] as const) { ctx.save(); ctx.translate(dx * 0.7, -dx); ctx.strokeStyle = colour; ctx.lineWidth = 0.13; ctx.beginPath(); path(); ctx.stroke(); ctx.restore(); } };
+  within(sheet, loops, () => {
+    for (const [x, z, u, v] of beds) rake(() => { for (let k = -v - 3; k < v + 3; k += 0.46) { ctx.moveTo(x - u - 3, z + k); ctx.lineTo(x + u + 3, z + k); } });
+    ctx.fillStyle = bare;
+    for (const [x, z, r] of rocks) { ctx.beginPath(); ctx.arc(x, z, r + 1.75, 0, Math.PI * 2); ctx.fill(); }
+    for (const [x, z, r] of rocks) rake(() => { for (let k = 0; k < 4; k++) { ctx.moveTo(x + r + 0.4 + k * 0.45, z); ctx.arc(x, z, r + 0.4 + k * 0.45, 0, Math.PI * 2); } });
+  });
+}
+
+/** A band of flags round a square: how far out it begins and ends, m, how many flags to a side, and what each is stained */
+export type Band = [from: number, to: number, many: number, stain: (k: number) => Color3];
+
+/** A square court of flags in bands about a well `pit` m across the half, level with the ground, their joints running in to its middle, and the well's kerb */
+export function court(shop: ReliefShop, wood: Paint, bands: Band[], pit: number, kerb: (seed: number) => Color3): void {
+  const half = bands[0][0], under = (x0: number, x1: number, z0: number, z1: number) => shop.put(wood, cap([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], -0.03), undefined, { tint: BURNT, pick: true });
+  under(-half, half, -half, -pit); under(-half, half, pit, half); under(-half, -pit, -pit, pit); under(pit, half, -pit, pit);
+  for (let s = 0; s < 4; s++) {
+    const m = at(0, 0, 0, s * 90 * DEG);
+    bands.forEach(([a, b, n, paint], j) => {
+      for (let k = 0; k < n; k++) {
+        const u = -1 + (2 * k) / n, v = -1 + (2 * (k + 1)) / n, g = 0.025;
+        shop.put(wood, cap([[u * b + g, b + g], [v * b - g, b + g], [v * a - g, a - g], [u * a + g, a - g]], 0), m, { tint: paint(s * 20 + j * 7 + k), pick: true });
+      }
+    });
+    const n = Math.round(pit * 1.34), long = ((pit + 0.44) * 2) / n;
+    for (let k = 0; k < n; k++) shop.put(wood, box(long, 0.14, 0.44), at((k - (n - 1) / 2) * long, 0, pit + 0.2).multiply(m), { tint: kerb(s * 7 + k), pick: true });
+  }
+}
 
 // ---- roofs ---------------------------------------------------------------------------------------------------------------------------
 

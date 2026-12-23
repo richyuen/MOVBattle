@@ -74,6 +74,19 @@ export function starTree(shop: ReliefShop, wood: Paint, x: number, y: number, z:
   }
 }
 
+/** A thicket of briars over a heap of dead leaf, as far as `hx` and `hz` m either way: canes as thick as an arm that arch out of it and in again, thorns all along them, a bud alight here and there */
+export function briars(shop: ReliefShop, satin: Paint, bud: Paint, foot: (x: number, z: number) => number, x: number, z: number, hx: number, hz: number, seed: number, canes = 44): void {
+  const some = (k: number, j: number, r: number): Pt => [x + (hash(seed + k, j) - 0.5) * 2 * (hx - r), z + (hash(seed + k, j + 1) - 0.5) * 2 * (hz - r)];
+  for (let k = 0; k < hx * hz * 0.6; k++) { const r = 1.1 + 0.8 * hash(seed + k, 1), [a, b] = some(k, 2, r); shop.put(satin, ballGeo(r, 14), at(a, foot(a, b), b, k, 1, 0.5 + 0.4 * hash(seed + k, 4), 1), { tint: tone(between(SOOT, stain(0.25, 0.29, 0.28), hash(seed + k, 5)), k, 0.2) }); }
+  for (let k = 0; k < canes; k++) {
+    const s = k + 40, [a, b] = some(s, 6, 0.4), [c, d] = some(s, 8, 0.4), long = Math.hypot(c - a, d - b), up = 1.3 + 0.28 * long + 1.3 * hash(seed + s, 10), side = (hash(seed + s, 11) - 0.5) * 2.4, n = 9, r = 0.11 + 0.08 * hash(seed + s, 12), dark = tone(between(SOOT, stain(0.4, 0.2, 0.3), hash(seed + s, 13)), s, 0.2);
+    const run = Array.from({ length: n }, (_, j): Vector3 => { const t = j / (n - 1), bow = Math.sin(t * Math.PI), u = a + (c - a) * t - ((d - b) / (long + 0.1)) * side * bow, w = b + (d - b) * t + ((c - a) / (long + 0.1)) * side * bow; return new Vector3(u, foot(u, w) - 0.2 + up * bow ** 0.8, w); });
+    shop.put(satin, tube(run, (t) => r * (1.2 - 0.6 * t), 6), undefined, { tint: dark });
+    for (let j = 1; j < n - 1; j++) for (const e of [0, 0.5]) { const p = run[j].scale(1 - e).add(run[j + 1].scale(e)), g = s * 9 + j * 2 + e * 2; shop.put(satin, turn(new Profile([[0, r * 0.62], [r * 2.6, 0]]), 5, 1), at(p.x, p.y, p.z, hash(seed + g, 14) * 6.3, 1, 1, 1, 0.5 + 1.3 * hash(seed + g, 15)), { tint: dark }); }
+    if (k % 4 === 0) shop.put(bud, ballGeo(0.13 + 0.05 * hash(seed + s, 16), 8), at(run[4].x, run[4].y + r + 0.06, run[4].z));
+  }
+}
+
 // ---- graves ------------------------------------------------------------------------------------------------------------------------
 
 const CROSS: Pt[] = [[-0.13, 0], [0.13, 0], [0.13, 0.86], [0.46, 0.86], [0.46, 1.12], [0.13, 1.12], [0.13, 1.5], [-0.13, 1.5], [-0.13, 1.12], [-0.46, 1.12], [-0.46, 0.86], [-0.13, 0.86]];

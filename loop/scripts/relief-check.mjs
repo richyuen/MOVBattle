@@ -55,10 +55,11 @@ async function served(url) {
 function tools() {
   window.__world = (m) => { const p = m.getVerticesData("position"), w = m.computeWorldMatrix(true).m; return (v) => { const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2]; return [x * w[0] + y * w[4] + z * w[8] + w[12], x * w[1] + y * w[5] + z * w[9] + w[13], x * w[2] + y * w[6] + z * w[10] + w[14]]; }; };
   window.__drawn = () => window.__scene.meshes.filter((m) => m.isVisible && m.isEnabled() && m.layerMask !== 0 && !m.metadata?.runtimeUnit && m.getTotalIndices());
-  window.__ground = (all) => {
+  window.__ground = (all, solid) => {
     const B = 2, N = 130, grid = Array.from({ length: N * N }, () => []), cell = (v) => Math.floor(v / B + N / 2);
     for (const m of window.__drawn()) {
       if (!all && !m.isPickable) continue;
+      if (solid && (m.visibility < 1 || m.material?.needAlphaBlendingForMesh?.(m))) continue;
       const at = window.__world(m), ix = m.getIndices();
       for (let i = 0; i < ix.length; i += 3) {
         const a = at(ix[i]), b = at(ix[i + 1]), c = at(ix[i + 2]);
@@ -84,10 +85,11 @@ function tools() {
 }
 /** (in the old look's page) Where its ground lies, spot by spot: some zones reach far past every ground there is */
 function oldGround() {
-  const { W, D, spot } = window.__spots(window.game.describeMapLayout()), over = window.__ground();
-  let text = "";
-  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) text += over(...spot(i, j)).length ? 1 : 0;
-  return text;
+  const g = window.game, l = g.describeMapLayout(), zones = l.placementZones.length ? l.placementZones : l.zones, { W, D, spot } = window.__spots(l);
+  const lies = (over, near) => { let text = "", n = 0, of = 0; for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const [x, z] = spot(i, j), y = near ? g.groundHeight(x, z) : 0, on = over(x, z).some((h) => !near || Math.abs(h - y) < 0.35); text += on ? 1 : 0; if (zones.some((q) => Math.abs(x - q.x) <= q.w / 2 && Math.abs(z - q.z) <= q.d / 2)) { of++; n += on ? 1 : 0; } } return { text, share: n / of }; };
+  // (a builder that lays a floor of its own over the one that can be clicked, as Spooky 2's does, leaves next to nothing to click on: then what it draws at a man's feet, if it is no haze)
+  const clicked = lies(window.__ground());
+  return clicked.share > 0.15 ? clicked.text : lies(window.__ground(true, true), true).text;
 }
 
 /** (in the page) The map's drawn ground, asked point by point, and what stands about on it; `old` is where the old look's lies. Kept on the window for the questions after it */

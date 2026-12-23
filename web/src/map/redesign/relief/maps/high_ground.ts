@@ -29,8 +29,11 @@ const sheetAt = (x: number, z: number): number => -outside(x - (SHEET.x0 + SHEET
 const ISLETS: Array<[number, number, number, number]> = [[-76, 26, 7, 1], [-36, 46, 8.5, 1.4], [10, 50, 7, 1], [66, 40, 9, 1.8], [80, 2, 6, 0.8], [66, -40, 7.5, 1.2], [-80, -22, 5.5, 0.8]];
 const inland = (x: number, z: number): number => ISLETS.reduce((d, [a, b, r]) => Math.max(d, r - Math.hypot(x - a, z - b) - 1.1 * (noise(x * 0.2, z * 0.2, 611) - 0.5)), sheetAt(x, z));
 
+/** The paint its doors are cut from: a mesh of their own, for a level that has them open (relief/levels/high_ground.ts) */
+export const DOORS = "doors";
+
 /** The gate: an arch cut from one block, courses over it, a crown with teeth where no one stands */
-function gate(shop: ReliefShop, wood: Paint, floor: number, crown: number): void {
+function gate(shop: ReliefShop, wood: Paint, doors: Paint, floor: number, crown: number): void {
   const m = at((KEEP.x0 + KEEP.x1) / 2, floor, 0, -90 * DEG), deep = KEEP.x1 - KEEP.x0, r = 4.1, head = KEEP.under - 0.15;
   const round = Array.from({ length: 19 }, (_, k): Pt => { const a = (k / 18) * Math.PI; return [Math.cos(a) * r, Math.sin(a) * head]; });
   prism(shop, wood, m, [[-5, 0], [-r, 0], ...round.slice(1, -1).reverse(), [r, 0], [5, 0], [5, 6.6], [-5, 6.6]], deep - 0.4, tone(BLOCKS.honey, 4, 0.1), { pick: true });
@@ -38,9 +41,9 @@ function gate(shop: ReliefShop, wood: Paint, floor: number, crown: number): void
   // shut: men stand on it, and none goes through. A leaf of planks in either mouth, two bars across
   for (const out of [-1, 1]) {
     const leaf = by(m, 0, 0, out * (deep / 2 - 0.75)), n = 8, w = (r * 2) / n;
-    prism(shop, wood, leaf, [[-r, 0], ...round.slice(1, -1).reverse(), [r, 0]], 0.2, tone(BLOCKS.blue, 3, 0.1).scale(0.6), { pick: true });
-    for (let k = 0; k < n; k++) { const u = -r + (k + 0.5) * w, far = Math.abs(u) + w / 2; shop.put(wood, eased(w - 0.07, Math.max(0.6, head * Math.sqrt(Math.max(0, 1 - (far / r) ** 2)) - 0.1), 0.22, 0.05), by(leaf, u, 0, out * 0.16), { tint: tone(BLOCKS.blue, k + 40, 0.2), pick: true }); }
-    for (const y of [1, 3.1]) shop.put(wood, eased(r * 1.62, 0.42, 0.16, 0.05), by(leaf, 0, y, out * 0.33), { tint: BLOCKS.honey });
+    prism(shop, doors, leaf, [[-r, 0], ...round.slice(1, -1).reverse(), [r, 0]], 0.2, tone(BLOCKS.blue, 3, 0.1).scale(0.6), { pick: true });
+    for (let k = 0; k < n; k++) { const u = -r + (k + 0.5) * w, far = Math.abs(u) + w / 2; shop.put(doors, eased(w - 0.07, Math.max(0.6, head * Math.sqrt(Math.max(0, 1 - (far / r) ** 2)) - 0.1), 0.22, 0.05), by(leaf, u, 0, out * 0.16), { tint: tone(BLOCKS.blue, k + 40, 0.2), pick: true }); }
+    for (const y of [1, 3.1]) shop.put(doors, eased(r * 1.62, 0.42, 0.16, 0.05), by(leaf, 0, y, out * 0.33), { tint: BLOCKS.honey });
   }
   // the crown's slab, and its teeth along the rim
   shop.put(wood, eased(12, 0.5, deep + 1, 0.12), by(m, 0, crown - floor - 0.5, 0), { tint: BLOCKS.cream, pick: true });
@@ -114,7 +117,7 @@ const design: MapDesign = {
       for (let j = 1; j < 10; j++) shop.put(wood, eased(0.24, 0.07, WEDGE.z1 - WEDGE.z0 - 1, 0.03), at(-rise / 2 + (j * rise) / 10, -0.02, 0).multiply(at((WALL.x1 + WEDGE.x1) / 2, (top + floor) / 2, zc, 0, 1, 1, 1, 0, -lean)), { tint: BLOCKS.cream });
       pennant(shop, wood, at(WALL.x0 - 0.5, top, s * (WALL.z1 - 0.2), Math.PI + 0.2), 4.4, 2.4, s < 0 ? BLOCKS.honey : stain(0.62, 0.44, 0.66));
     }
-    gate(shop, wood, floor, crown);
+    gate(shop, wood, shop.stained(DOORS, 0.3, 0.42), floor, crown);
 
     // ---- the sea, the table, and blocks for a skyline
     seaAndTable(shop, house, wood, inland, SEA, {

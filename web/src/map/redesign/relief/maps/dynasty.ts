@@ -11,7 +11,7 @@ import { RIGHT, by, strut, tone } from "../joinery";
 import { COURT, CROSSINGS, FALL, GRAVEL, GRID, LEVEL, LINES, OUTLETS, PAGODA, PIT, STAIR, inland, land } from "../land/dynasty";
 import { Lay, noise, within } from "../lay";
 import { courses, stones } from "../masonry";
-import { GILT, JADE, LACQUER, bamboo, barge, blossom, carp, cascade, cloudPine, lanternFence, lotus, pagoda, pillar, stoneLantern, torii } from "../pavilion";
+import { GILT, JADE, LACQUER, bamboo, barge, blossom, carp, cascade, cloudPine, court, flagged, lanternFence, lotus, pagoda, pillar, raked, stoneLantern, torii } from "../pavilion";
 import { BURNT, ballTree, boardRock, sawnBoard, sawnRound } from "../scenery";
 import { boardBridge, eased, heap, oblong, prism, steps } from "../storeys";
 import { GRAIN, SPAN, cut, dugEdge, finishSet, fleet, footing, landGrain, rolledEdge, seaAndTable, seaRose } from "../table";
@@ -29,24 +29,11 @@ const PINE = stain(0.2, 0.47, 0.35), LEAF = stain(0.4, 0.66, 0.38), LIME = stain
 
 // ---- the court and its well ------------------------------------------------------------------------------------------------------------
 
-/** The court: flags in bands about the well, their joints running in to its middle, and the well itself, sunk dark into the board */
-function court(shop: ReliefShop, wood: Paint): void {
-  const bands: Array<[number, number, number, (k: number) => Color3]> = [
+/** The court, and the well in it, sunk dark into the board */
+function middle(shop: ReliefShop, wood: Paint): void {
+  court(shop, wood, [
     [COURT, 6.45, 10, (k) => tone(stain(0.66, 0.65, 0.62), k, 0.2)], [6.45, 6.2, 1, () => LACQUER], [6.2, 5.1, 9, (k) => tone(stain(0.93, 0.88, 0.77), k, 0.16)], [5.1, 4.86, 1, () => JADE], [4.86, 3.7, 7, (k) => tone(k % 2 ? stain(0.9, 0.82, 0.67) : stain(0.82, 0.8, 0.73), k + 40, 0.12)], [3.7, 3.44, 1, () => GILT],
-  ];
-  shop.put(wood, cap(oblong(-COURT, COURT, -COURT, -PIT, 0.01), -0.03), undefined, { tint: BURNT, pick: true });
-  for (const [x0, x1, z0, z1] of [[-COURT, COURT, PIT, COURT], [-COURT, -PIT, -PIT, PIT], [PIT, COURT, -PIT, PIT]]) shop.put(wood, cap(oblong(x0, x1, z0, z1, 0.01), -0.03), undefined, { tint: BURNT, pick: true });
-  for (let s = 0; s < 4; s++) {
-    const m = at(0, 0, 0, s * 90 * DEG);
-    bands.forEach(([a, b, n, paint], j) => {
-      for (let k = 0; k < n; k++) {
-        const u = -1 + (2 * k) / n, v = -1 + (2 * (k + 1)) / n, g = 0.025;
-        shop.put(wood, cap([[u * b + g, b + g], [v * b - g, b + g], [v * a - g, a - g], [u * a + g, a - g]], 0), m, { tint: paint(s * 20 + j * 7 + k), pick: true });
-      }
-    });
-    // the well's kerb
-    for (let k = 0; k < 4; k++) shop.put(wood, box(1.72, 0.14, 0.44), at((k - 1.5) * 1.72, 0, PIT + 0.2).multiply(m), { tint: ASHLAR(s * 7 + k), pick: true });
-  }
+  ], PIT, ASHLAR);
   shop.put(wood, sawn(oblong(-COURT, COURT, -COURT, COURT, 0.02), 0, LEVEL.water - 0.1), undefined, { tint: stain(0.6, 0.56, 0.5), pick: true });
   const well = [oblong(-PIT, PIT, -PIT, PIT, 0.05)], deep = LEVEL.sea + 0.12;
   heap(shop, wood, well, 0.12, deep, { colour: (k) => between(INK, stain(0.62, 0.62, 0.6), Math.min(1, 0.06 + (k / 5) ** 1.6)), bed: 0.52, proud: 0.05, seed: 1605, hole: true });
@@ -109,34 +96,11 @@ const design: MapDesign = {
     const shore = lie.shore.over(0), paths = lie.path.over(0), beds = lie.gravel.over(-0.3), foot = LEVEL.water - 0.1, hole = (l: Pt[]) => l.slice().reverse();
     // (what shows of it, and what lies under a crack between two boards; well back from a canal's walls, but where the outlets are cut through the bare rock)
     const ledge = new Lay(hx, hz, step, (_x, z, o) => Math.min(lie.shore.at[o], -lie.dug.at[o] + (z < FALL + 5 ? 0.05 : -0.5), 1.3 - Math.max(lie.turf.at[o], lie.path.at[o], lie.gravel.at[o])));
-    const sheet = new Sheet(scene, "dyrel_landSheet", SPAN.land, 2048), print = landGrain(), { ctx } = sheet, trace = (loops: Pt[][]): void => { ctx.beginPath(); for (const l of loops) { l.forEach(([x, z], k) => ctx[k ? "lineTo" : "moveTo"](x, z)); ctx.closePath(); } };
+    const sheet = new Sheet(scene, "dyrel_landSheet", SPAN.land, 2048), print = landGrain();
     sheet.grain([...shore, ...paths.map(hole), ...beds.map(hole)], print, ROCK.cut.run, GRAIN.long, GRAIN.across, GRAIN.much);
     sheet.grain(paths, print, PATH.cut.run, GRAIN.long, GRAIN.across, GRAIN.much, [31, 17]);
-    // the paths' flags: joints across them, and one along the middle of every other pair
-    ctx.save();
-    trace(paths); ctx.clip();
-    ctx.strokeStyle = "rgba(92,66,40,0.5)"; ctx.lineWidth = 0.12;
-    ctx.beginPath();
-    for (const run of LINES) {
-      let gone = 0, next = 0, n = 0;
-      for (let k = 1; k < run.length; k++) {
-        const [a, b] = run[k - 1], [c, e] = run[k], l = Math.hypot(c - a, e - b), u = (c - a) / l, v = (e - b) / l;
-        for (; next < gone + l; next += 0.95 + 0.5 * hash(n, 71), n++) { const t = next - gone, x = a + u * t, z = b + v * t, w = 0.7 * (hash(n, 72) - 0.5); ctx.moveTo(x - v * 2.4, z + u * 2.4); ctx.lineTo(x + v * 2.4, z - u * 2.4); if (n % 2) { ctx.moveTo(x - v * w, z + u * w); ctx.lineTo(x - v * w + u * 1.15, z + u * w + v * 1.15); } }
-        gone += l;
-      }
-    }
-    ctx.stroke();
-    ctx.restore();
-    // the gravel as it is raked: in rings about each rock, straight across elsewhere
-    const rocks = layout.obstacles.filter((o) => o.type === "cylinder" && o.radius > 1).map((o) => [o.center.x, o.center.z, (o as { radius: number }).radius] as const).filter(([x, z]) => lie.gravel.read(x, z) > -0.5);
-    const rake = (path: () => void): void => { for (const [dx, colour] of [[0, "rgba(120,100,74,0.42)"], [0.13, "rgba(255,255,255,0.5)"]] as const) { ctx.save(); ctx.translate(dx * 0.7, -dx); ctx.strokeStyle = colour; ctx.lineWidth = 0.13; ctx.beginPath(); path(); ctx.stroke(); ctx.restore(); } };
-    ctx.save();
-    trace(beds); ctx.clip();
-    for (const [x, z, u, v] of GRAVEL) rake(() => { for (let k = -v - 3; k < v + 3; k += 0.46) { ctx.moveTo(x - u - 3, z + k); ctx.lineTo(x + u + 3, z + k); } });
-    ctx.fillStyle = "rgb(219,219,219)";
-    for (const [x, z, r] of rocks) { ctx.beginPath(); ctx.arc(x, z, r + 1.75, 0, Math.PI * 2); ctx.fill(); }
-    for (const [x, z, r] of rocks) rake(() => { for (let k = 0; k < 4; k++) { ctx.moveTo(x + r + 0.4 + k * 0.45, z); ctx.arc(x, z, r + 0.4 + k * 0.45, 0, Math.PI * 2); } });
-    ctx.restore();
+    flagged(sheet, paths, LINES);
+    raked(sheet, beds, GRAVEL, layout.obstacles.filter((o) => o.type === "cylinder" && o.radius > 1).map((o) => [o.center.x, o.center.z, (o as { radius: number }).radius] as const).filter(([x, z]) => lie.gravel.read(x, z) > -0.5));
     sheet.burn(shore, 0.36);
     const ground = shop.sheeted("ground", sheet.done(), SPAN.land, { rings: 0.4, rough: 0.8, shine: 0.35, pick: true }), rock = under(ROCK.stain, GRAIN.light);
     shop.drape(ground, ledge.surface(0, () => LEVEL.rock), ROCK.cut, rock);
@@ -173,7 +137,7 @@ const design: MapDesign = {
     for (const x of OUTLETS) cascade(shop, satin, satin, at(x, LEVEL.water + 0.02, FALL + 0.15, FRONT), 2.7, LEVEL.water - LEVEL.sea, CANAL, 1640 + x);
 
     // ---- what the men walk on beside the ground
-    court(shop, wood);
+    middle(shop, wood);
     tower(shop, wood, lit);
     CROSSINGS.forEach((c, k) => {
       const flat = c.half < 3, a = c.deck(-c.half), b = c.deck(c.half);

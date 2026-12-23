@@ -36,8 +36,8 @@ export interface LevelContext {
   units: readonly RuntimeUnit[];
 }
 
-/** Draws what a level stands on its map besides the set (its meshes and materials are disposed for it) */
-export type LevelDesign = (ctx: LevelContext) => void;
+/** Draws what a level stands on its map besides the set (its meshes and materials are disposed for it); returns what undoes anything else it did there */
+export type LevelDesign = (ctx: LevelContext) => void | (() => void);
 
 export interface MapStyle {
   name: string;
@@ -154,11 +154,11 @@ export function dressLevel(scene: Scene, level: string, units: readonly RuntimeU
   if (!design) return () => {};
   for (const mesh of scene.meshes) if (!prior.has(mesh)) { mesh.setEnabled(false); mesh.isReady = () => true; }
   const meshes = new Set(scene.meshes), materials = new Set(scene.materials), battleRandom = Math.random;
-  let lift: () => void;
+  let lift: () => void, undo: void | (() => void);
   Math.random = sceneryRandom;
   amendFloor(groundHeightAt);
   try {
-    design({ scene, height: groundHeightAt, base: base ?? (() => 0), units });
+    undo = design({ scene, height: groundHeightAt, base: base ?? (() => 0), units });
   } finally {
     Math.random = battleRandom;
     lift = endFloor();
@@ -167,6 +167,7 @@ export function dressLevel(scene: Scene, level: string, units: readonly RuntimeU
   markStatic(drawn);
   return () => {
     lift();
+    undo?.();
     for (const mesh of drawn) if (!mesh.isDisposed()) mesh.dispose();
     for (const material of painted) material.dispose(true, true);
   };

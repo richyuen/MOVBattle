@@ -137,6 +137,8 @@ export interface BridgeLook {
   way?: number; board?: Color3; beam?: Color3;
   /** Posts on either side, and how high its rail stands; 0 for none */
   posts?: number; rail?: number; seed?: number; pick?: boolean;
+  /** The arch under it closed with a board of this stain, let in a little: where the ground goes on under it, a click that found its way in there would put a man on the bridge */
+  dark?: Color3;
 }
 
 /** A bridge of boards laid across two beams cut to an arch, a rail either side, its middle at x, z */
@@ -157,7 +159,8 @@ export function boardBridge(shop: ReliefShop, wood: Paint, x: number, z: number,
     const side = at(0, 0, 0, s < 0 ? Math.PI : 0).multiply(m), out = wide + 0.2;
     // (seen from its own side the frame's right is -x, or x: the deck is asked by the place it lies over)
     const deckAt = (u: number) => deck(s < 0 ? u : -u);
-    standing(shop, wood, [...over.map(([u]): Pt => [u, deckAt(u) + 0.05]), [half, o.foot - 0.1], ...below, [-half, o.foot - 0.1]], 0.26, beam, by(side, 0, 0, out), { back: true });
+    standing(shop, wood, [...over.map(([u]): Pt => [u, deckAt(u) + 0.05]), [half, o.foot - 0.1], ...below, [-half, o.foot - 0.1]], 0.26, beam, by(side, 0, 0, out), { back: true, pick: o.pick });
+    if (o.dark) standing(shop, wood, [...below].reverse(), 0.1, o.dark, by(side, 0, 0, out - 0.3), { back: true, pick: o.pick });
     if (!rail) continue;
     const place = Array.from({ length: posts }, (_, k) => (k / (posts - 1) - 0.5) * 2 * (half - 0.35));
     place.forEach((u, k) => {
