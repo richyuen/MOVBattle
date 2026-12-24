@@ -3,6 +3,7 @@ import type { RuntimeUnit } from "../units/runtimeUnit";
 import type { ArticulatedBody } from "../units/bodyBuilder";
 import { getMaterialFactory } from "../units/materialFactory";
 import { isVehicleUnit } from "../units/vehicleBuilder";
+import { acting } from "./tally";
 import type { ProjectileShape, ProjectileSystem } from "./projectileSystem";
 import type { VisualEffects } from "./visualEffects";
 
@@ -147,6 +148,7 @@ export class DarkPeasantKit {
       const s = this._state(unit, now);
       if (!s) continue;
       if (unit.isDead) { for (const h of s.hands) h.node.setEnabled(false); continue; }
+      acting.unit = unit;
       this._repulse(s, now);
       for (let i = 0; i < s.hands.length; i++) this._stepHand(s, s.hands[i], i, now);
       this._place(s);
@@ -312,6 +314,7 @@ export class DarkPeasantKit {
     const g = this._guard(at, team, now);
     if (!g) return false;
     this._block(g.s, g.hand, at, now);
+    acting.unit = g.s.unit;
     const shooter = this._shooter(origin, team);
     if (shooter && BULLETS.has(shape)) {
       shooter.applyDamage(damage, Vector3.Zero());
@@ -332,7 +335,9 @@ export class DarkPeasantKit {
     if (!hand) return false;
     const at = this._centre(target).add(flat(shooter.position.subtract(target.position)).normalize().scale(1.2));
     this._block(s, hand, at, now);
+    acting.unit = target;
     shooter.applyDamage(damage, Vector3.Zero());
+    acting.unit = shooter;
     this.host.projectiles()?.spawnPistolShot([at], shooter.position.add(new Vector3(0, 1.1, 0)));
     this.host.log(target, "dark_return_bullet", now, at);
     return true;

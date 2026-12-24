@@ -19,7 +19,8 @@ import { dressRaptorBody, dressRaptorSpots, dressRaptorTeeth } from "./raptorBod
 import { isVehicleUnit, buildVehicleBody, dressCannonCrew, wheelbarrowCrew, type WheelbarrowCrew } from "./vehicleBuilder";
 import { RuntimeUnit } from "./runtimeUnit";
 import { activeDesign, applyDesign } from "./redesign/kit";
-import { pinNonUniformScaling, type ShadowProxies } from "./shadowProxy";
+import type { ShadowProxies } from "./shadowProxy";
+import { pinNonUniformScaling } from "./unitRig";
 import { restWhileUndrawn, type DrawBatches } from "./drawBatch";
 import { getMaterialFactory } from "./materialFactory";
 import { mechanicHair } from "./evilDress";

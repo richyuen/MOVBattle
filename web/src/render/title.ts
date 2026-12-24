@@ -14,6 +14,7 @@ import { groundHeightAt, markStatic } from "../map/terrain";
 import { rgb, SetShop } from "../map/redesign/wood/set";
 import { seededRandom, withOwnRandom } from "../physics/random";
 import { WOOD_AT, cutsWood, woodAt } from "./wood";
+import { OPENING } from "../ui/openingView";
 
 // ---- the letters: each a shape 1 high standing on 0, given by how far a point lies outside its outline -------------------------------------------
 
@@ -248,10 +249,10 @@ export class Title {
   private _stage(stage: TitleStage, ends: Array<{ x: number; z: number }>): number {
     const lamp = Math.atan2(stage.lamp.z, stage.lamp.x), near = this._reach(), c = this._camera;
     const half = Math.atan(Math.tan(c.fov / 2) * Math.max(STILL_ASPECT, c.getEngine().getAspectRatio(c))) + 0.03;
-    let best = this._home.alpha, most = -Infinity;
+    let best = OPENING.alpha, most = -Infinity; // (not the home view's: that one is another in an upright window, and the title is filmed from one place in all)
     for (let k = 0; k < 48; k++) {
       const a = (k / 48) * TAU, cos = Math.cos(a), sin = Math.sin(a), off = (q: number) => Math.abs(Math.atan2(Math.sin(q), Math.cos(q)));
-      let score = -Math.abs(off(a - lamp) - 0.85) * 1.1 - off(a - this._home.alpha) * 0.5;
+      let score = -Math.abs(off(a - lamp) - 0.85) * 1.1 - off(a - OPENING.alpha) * 0.5;
       for (const o of stage.solids) {
         const ahead = o.x * cos + o.z * sin, aside = Math.abs(-o.x * sin + o.z * cos), wide = ((near - ahead) / near) * (this._wide / 2) + 1;
         // on the spot itself, between it and the lens, or crowding the lens

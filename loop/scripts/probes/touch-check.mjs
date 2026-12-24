@@ -103,9 +103,14 @@ async function open({ url = URL_, touch = true, title = false } = {}) {
   };
   const shot = async (name) => { if (pictures) await page.screenshot({ path: `${pictures}/${size}_${name}.jpg`, type: "jpeg", quality: 86 }); };
   const men = () => page.evaluate(() => JSON.parse(window.render_game_to_text()).units?.length ?? -1);
+  /** Whether the field is seen as it was opened (ui/openingView.ts), and the lens stands where it did then; `loose`: a finger has been moving it since */
+  const opened = (loose = false) => page.evaluate((loose) => {
+    const o = window.game.openingView(), c = window.__scene.activeCamera;
+    return loose ? Math.abs(c.radius - o.radius) < 0.1 && Math.abs(c.beta - o.beta) < 1e-3 : o.now;
+  }, loose);
   /** The page stands still for so many ms as the next fingers play */
   const stumble = (ms) => { stands = ms; };
-  return { page, cdp, at, ray, spot, under, play, stumble, shot, men, close: () => context.close() };
+  return { page, cdp, at, ray, spot, under, play, stumble, shot, men, opened, close: () => context.close() };
 }
 
 const arc = (r, from, to, x = CX, y = CY) => Array.from({ length: 25 }, (_, i) => { const a = from + ((to - from) * i) / 24; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
@@ -144,7 +149,8 @@ const PARTS = {
     };
     await grab("dragged right", [CX - 60, CY - 20], [CX + 60, CY - 20]);
     const [a, b] = await grab("dragged up", [CX, CY + 40 * s], [CX, CY - 60 * s]);
-    must(b.z < a.z - 4, "dragged up, the lens goes back over the field", `z ${n(a.z)} to ${n(b.z)}`);
+    const went = (b.x - a.x) * Math.cos(a.alpha) + (b.z - a.z) * Math.sin(a.alpha); // (away from what it looks at)
+    must(went > 4, "dragged up, the lens goes back over the field", `${n(went)} m`);
     await grab("dragged slantwise back", [CX + 50, CY - 60 * s], [CX - 40, CY + 40 * s]);
     // a phone stumbles now and then, and a finger may have come and gone by its next frame
     const before = await p.men();
@@ -166,7 +172,8 @@ const PARTS = {
     v1 = await p.at();
     const c1 = await p.under(CX, CY), f1 = await p.under(...arc(r, 0, Math.PI / 3, CX, CY).at(-1));
     const turned = Math.atan2(f0[1] - c0[1], f0[0] - c0[0]) - Math.atan2(f1[1] - c1[1], f1[0] - c1[0]);
-    must(Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned))) * DEG < 14 && Math.abs(v1.alpha - v0.alpha) * DEG > 35, "twisted, the field turns with the fingers", `the lens ${n((v1.alpha - v0.alpha) * DEG)} deg for 60 of the fingers', the ground ${n(turned * DEG)} deg behind them`);
+    // (seen from 42 degrees off the vertical a circle on the glass is an oval on the ground: the two agree again after a half turn)
+    must(Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned))) * DEG < 20 && Math.abs(v1.alpha - v0.alpha) * DEG > 35, "twisted, the field turns with the fingers", `the lens ${n((v1.alpha - v0.alpha) * DEG)} deg for 60 of the fingers', the ground ${n(turned * DEG)} deg behind them`);
     must(off(c0, c1) < 1.5, "...about the spot between them", `${n(off(c0, c1), 2)} m off`);
     must(far.turn < 12, "...without a jump", `${n(far.turn)} deg at most in a frame`);
 
@@ -297,8 +304,7 @@ const PARTS = {
     must(Math.hypot(v1.x - v0.x, v1.y - v0.y, v1.z - v0.z) < 0.9, "the battle goes on and leaves the lens where the player put it", `${n(Math.hypot(v1.x - v0.x, v1.y - v0.y, v1.z - v0.z), 2)} m off (with the blows' shaking)`);
     await p.page.evaluate(() => window.game.stopBattle());
     await p.page.waitForTimeout(400);
-    v1 = await p.at();
-    must(Math.abs(v1.radius - 88) < 0.1 && Math.abs(v1.beta - Math.PI / 6) < 1e-3 && (await p.page.evaluate(() => getComputedStyle(document.getElementById("touchStick")).display)) === "none", "stopped, the placement view is as it was and the stick is gone");
+    must((await p.opened()) && (await p.page.evaluate(() => getComputedStyle(document.getElementById("touchStick")).display)) === "none", "stopped, the placement view is as it was and the stick is gone");
     await p.close();
   },
 
@@ -338,7 +344,7 @@ const PARTS = {
     await p.page.waitForFunction(() => !document.body.classList.contains("title-showing"));
     await p.page.waitForTimeout(400);
     v0 = await p.at();
-    must(Math.abs(v0.radius - 88) < 0.5 && Math.hypot(v0.x, v0.z + 44) < 1, "...leaves the placement view as it is", `${n(v0.radius)} m off at ${n(v0.x)}, ${n(v0.z)}`);
+    must(await p.opened(), "...leaves the placement view as it is", `${n(v0.radius)} m off at ${n(v0.x)}, ${n(v0.z)}`);
     // a finger down as the battle opens, moving all through the swoop
     await p.page.evaluate(() => { const g = window.game; for (const z of [-3, 0, 3]) { g.spawnUnit("tribal.clubber", 0, { x: -5, z }); g.spawnUnit("tribal.clubber", 1, { x: 5, z }); } g.spawnUnit("tribal.clubber", 0, { x: -7, z: 1 }); g.spawnUnit("tribal.clubber", 0, { x: -7, z: -1 }); g.startBattle(); });
     await p.page.waitForFunction(() => document.body.classList.contains("in-battle"));
@@ -365,7 +371,7 @@ const PARTS = {
     must(!left.length, "the result has the screen to itself", left.join(", "));
     await p.page.evaluate(() => document.getElementById("btnResultPrimary").click());
     await p.page.waitForTimeout(500);
-    must(Math.abs((await p.at()).radius - 88) < 0.1, "played again, the placement view is back");
+    must(await p.opened(), "played again, the placement view is back");
     // stopped with a finger on it
     await p.page.evaluate(() => window.game.startBattle());
     await p.page.waitForFunction(() => document.body.classList.contains("in-battle"));
@@ -374,8 +380,7 @@ const PARTS = {
     await p.page.waitForTimeout(450);
     await p.page.evaluate(() => window.game.stopBattle());
     await drag;
-    v1 = await p.at();
-    must(Math.abs(v1.radius - 88) < 0.1 && Math.abs(v1.beta - Math.PI / 6) < 1e-3, "stopped under a finger, the placement view is back and the finger goes on over the field", `aim ${n(Math.hypot(v1.x, v1.z + 44))} m from where it was`);
+    must(await p.opened(true), "stopped under a finger, the placement view is back and the finger goes on over the field");
     await p.close();
   },
 

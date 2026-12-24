@@ -5,8 +5,9 @@ import {
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
-import { UnitMirror, mirrorOrder } from "./mirror/unitMirror";
-import { SceneMirrorSink, SceneMirrorSource } from "./mirror/sceneMirror";
+import { LEAP, UnitMirror, mirrorOrder } from "./mirror/unitMirror";
+import { SceneMirrorSink, SceneMirrorSource, hungBy } from "./mirror/sceneMirror";
+import { Playout } from "./mirror/playout";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
@@ -19,13 +20,19 @@ import { GroundSlab } from "./render/onGround";
 import { Ambient, setAmbientClock } from "./render/ambient";
 import { BURST, Cotton } from "./render/cotton";
 import { Spells } from "./render/spells";
+import { glowWhereItShows } from "./render/glowPass";
 import { BattleView, Scout, type Body } from "./ui/battleView";
 import { Sightlines } from "./ui/sightlines";
 import { bindStick } from "./ui/touchCamera";
 import { Title } from "./render/title";
 import { CASCADES } from "./render/shadowLookup";
 import { lampSide } from "./render/surfaces";
+import { FirstSteps, type Half } from "./ui/firstSteps";
+import { KeptBattles, showBattles, type BattleHost } from "./ui/keptBattles";
+import { battleCode, LINK, readBattle, type Battle } from "./core/battleCode";
+import { READY_BATTLES } from "./data/readyBattles";
 import { BattleMarks } from "./render/battleMarks";
+import { Yards } from "./render/yards";
 import { GRASS, Grass } from "./render/grass";
 import { BlockDebris } from "./render/blockDebris";
 import { HighlightRecorder, Director, type Moment } from "./render/highlights";
@@ -77,10 +84,11 @@ import { swingsFor } from "./physics/mode";
 swings.mode = swingsFor(physicsMode);
 // (every man, unless ?swings=body asks for the four prototype types alone)
 swings.everyone = new URLSearchParams(location.search).get("swings") !== "body";
-import { ShadowProxies, pieceWorld } from "./units/shadowProxy";
+import { ShadowProxies } from "./units/shadowProxy";
+import { UnitRigs, pieceWorld } from "./units/unitRig";
 import { DrawBatches, walkOnlyDrawn } from "./units/drawBatch";
 import { keepAsPlaced } from "./units/asPlaced";
-import { markMaterialsByOwnMeshes } from "./units/materialDirty";
+import { askOnlyWhenMarked, markMaterialsByOwnMeshes } from "./units/materialDirty";
 import { RuntimeUnit } from "./units/runtimeUnit";
 import { boardsBuilt } from "./units/propBuilder";
 import { balanceFor, crowdPartsFor, freeFallenOn, impactFor, livingInWorld, partHitsOn, physicsMode, ragdollsOn, softLiving } from "./physics/mode";
@@ -121,7 +129,7 @@ import { TABS_MAPS } from "./map/tabsMaps";
 import type { Obstacle } from "./map/obstacles";
 import { isPointInsideHazard } from "./map/hazards";
 import { FieldEdge } from "./map/fieldEdge";
-import { PlacementValidator } from "./map/placementValidator";
+import { PLACE, PlacementValidator } from "./map/placementValidator";
 import { UnitLife } from "./render/unitLife";
 import { groundHeightAt, installTerrainLift, setActiveHeightField, setShutGround } from "./map/terrain";
 import { applyStagePresentation, clearStagePresentation, seatOf } from "./campaign/stagePresentation";
@@ -138,6 +146,10 @@ import {
   CameraController,
   type CameraViewState,
 } from "./ui/cameraController";
+import { isUpright, type Frame, type Spot } from "./ui/openingView";
+import { UnitBoard, money } from "./ui/unitBoard";
+import { FieldEdits, manKey, type Man } from "./ui/fieldEdits";
+import { showTally } from "./ui/resultBoard";
 
 // ─── DOM references ───
 const canvas = document.getElementById("renderCanvas") as HTMLCanvasElement;
@@ -188,6 +200,7 @@ const btnCloseCampaignEl = document.getElementById("btnCloseCampaign") as HTMLBu
 const btnResetProgressEl = document.getElementById("btnResetProgress") as HTMLButtonElement | null;
 const touchCameraControlsEl = document.getElementById("touchCameraControls");
 const btnRemoveEl = document.getElementById("btnRemove") as HTMLButtonElement | null;
+const undoTabs = [document.getElementById("btnUndo"), document.getElementById("btnUndoTouch")];
 const btnTouchRotateLeftEl = document.getElementById("btnTouchRotateLeft") as HTMLButtonElement | null;
 const btnTouchRotateRightEl = document.getElementById("btnTouchRotateRight") as HTMLButtonElement | null;
 const btnTouchCameraDownEl = document.getElementById("btnTouchCameraDown") as HTMLButtonElement | null;
@@ -217,6 +230,7 @@ const BASE_SCALE = engine.getHardwareScalingLevel();
 // Each material keeps the list of its own meshes: a change to one is told to those, not looked for among every mesh in the scene (materialDirty.ts)
 const scene = new Scene(engine, { useMaterialMeshMap: true });
 markMaterialsByOwnMeshes();
+askOnlyWhenMarked();
 walkOnlyDrawn(scene);
 drawInTurn(scene);
 scene.clearColor = new Color4(0.14, 0.62, 0.46, 1);
@@ -477,6 +491,7 @@ glowLayer.customEmissiveColorSelector = (mesh, _subMesh, material, result) => {
   const k = level * t * t * (3 - 2 * t);
   result.set(e.r * k, e.g * k, e.b * k, m.alpha);
 };
+const glowPass = glowWhereItShows(scene, glowLayer);
 // The bloom is merged after rendering group 0 (not at the camera's end), so a mesh drawn in group 1 sits over the bloom of things beside it while still
 // depth-tested against the scene (group 1 keeps the depth buffer, above): flung bodies, and small flat emblems that a nearby glow would veil (zeus 405)
 glowLayer.renderingGroupId = 0;
@@ -595,10 +610,23 @@ const fieldEdge = new FieldEdge(scene, () => ({
   hazards: activeMapInstance.hazards,
   obstacles: RuntimeUnit.obstacles,
 }));
+/** Where each side may set its men down, drawn on the ground while the field is laid out (render/yards.ts) */
+const yards = polishOn("yards") ? new Yards(scene, () => ({
+  zones: activeMapInstance.placementZones ?? activeMapInstance.zones,
+  hazards: activeMapInstance.hazards,
+  obstacles: activeMapInstance.obstacles,
+}), fieldEdge) : null;
+/** Whether what shows where to place is to be seen now: the yards, or without them the guides of the map's old build */
+let guidesOn = true;
+function showGuides(on: boolean): void {
+  guidesOn = on;
+  setPlacementGuidesVisible(scene, on && !yards);
+}
 /** What stands on the field has changed, and what was worked out of its meshes no longer holds */
 function forgetField(): void {
   scout?.sight.forget();
   fieldEdge.forget();
+  yards?.forget();
 }
 /** The living as the camera sees them, on the drawn ground */
 function bodiesToSee(): Body[] {
@@ -609,10 +637,23 @@ function bodiesToSee(): Body[] {
   }
   return out;
 }
+/** The beasts, machines and mounts that lie dead (render/keelOver.ts), looked up once a frame */
+function bodiesLying(): readonly Body[] {
+  if (lyingSeen.frame === scene.getFrameId()) return lyingSeen.bodies;
+  lyingSeen.frame = scene.getFrameId();
+  lyingSeen.bodies = [];
+  for (const u of placedUnits) {
+    const lies = u.isDead && !u.hasLeft ? unitLife?.keel.lying(u) : null;
+    if (lies) lyingSeen.bodies.push({ ...lies, y: groundHeightAt(lies.x, lies.z), team: u.team === 0 ? 0 : 1 });
+  }
+  return lyingSeen.bodies;
+}
+const lyingSeen = { frame: -1, bodies: [] as Body[] };
 camCtrl.bodies = bodiesToSee;
 camCtrl.directed = () => director.active;
 if (scout) {
   camCtrl.scout = director.scout = scout;
+  scout.fallen = bodiesLying;
   camCtrl.lamp = () => Math.atan2(-dir.direction.z, -dir.direction.x);
   camCtrl.view = new BattleView(scout, bodiesToSee, () => 0.65);
   director.bodies = bodiesToSee;
@@ -637,6 +678,11 @@ if (mirrorRole === "page") document.body.appendChild(replayBadge);
 // mouse (or Q and E) turns him, the left button strikes at the man in front of him, and Tab lets him go (SimulationSystem.manual). The camera
 // is his eyes, or behind him, as the settings say (manualView). A battle in the worker is sent the hold as it changes.
 let battlePaused = false;
+/** How fast the player has the battle run (the tab beside Stop, the keys 1 to 4). It only sets how many steps a second there are, so it is the same battle
+ * at any; and each begins at its own speed */
+interface BattlePace { rate: number; tab: string; says: string }
+const PACES: readonly BattlePace[] = [{ rate: 0.3, tab: "Slow", says: "Slow motion" }, { rate: 1, tab: "Speed 1x", says: "" }, { rate: 2, tab: "Speed 2x", says: "Speed 2x" }, { rate: 4, tab: "Speed 4x", says: "Speed 4x" }];
+let battlePace = PACES[1];
 const hudBadge = document.createElement("div");
 hudBadge.id = "hudBadge";
 hudBadge.style.cssText = replayBadge.style.cssText;
@@ -678,16 +724,80 @@ function showSettings(open: boolean): void {
 
 function syncSoundSwitch(): void {
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=sound]")) input.checked = (input.value === "off") === sfx.muted;
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=volume]")) { input.value = String(Math.round(sfx.volume * 100)); input.classList.toggle("off", sfx.muted); }
+}
+
+/** Whoever has never fought a battle here is told what to do next (ui/firstSteps.ts); made below, with what is kept of earlier visits */
+let firstSteps: FirstSteps | null = null;
+let firstBattle = false, takeSaid = false;
+/** Where red's half of the field and blue's lie in the picture, however the field has been turned */
+function halvesNow(): Half[] {
+  const { alpha } = camCtrl.camera, aside = Math.sin(alpha), on = Math.cos(alpha);
+  return [1, -1].map((k) => (Math.abs(aside) >= Math.abs(on) ? (k * aside < 0 ? "left" : "right") : k * on < 0 ? "near" : "far"));
+}
+/** In a level: whether what is left to spend buys no one any more */
+function buysNoOne(): boolean {
+  if (!campaignSession || campaignSession.unlimited) return false;
+  return !getActiveCampaignScenarioDefinition()?.restrictions.allowedUnitIds.some((id) => budgetSystem.canAfford(0, getUnit(id)?.cost ?? Infinity));
+}
+function syncFirstSteps(): void {
+  if (!firstSteps?.on) return;
+  const state = stateMachine.currentState;
+  if (state === GameState.Simulation) firstBattle = true;
+  else if (firstBattle && state !== GameState.Countdown) { firstBattle = false; firstSteps.over(); return; }
+  const here = state === GameState.Placement && !openPage() && !setCover && !bodyEl.classList.contains("title-showing") && !bodyEl.classList.contains("capture-mode");
+  const count = (team: number): number => placedUnits.reduce((n, unit) => n + (unit.team === team && !unit.linkedParent ? 1 : 0), 0);
+  firstSteps.sync(here ? { red: count(0), blue: count(1), level: campaignSession ? { budget: campaignSession.unlimited ? null : budgetSystem.getRemaining(0), broke: buysNoOne() } : null, touch: camCtrl.isTouchDevice, halves: halvesNow() } : null);
+  const at = firstSteps.points();
+  if (at) yards?.ask(at.seconds, at.team, true);
 }
 
 function syncHud(): void {
-  const parts: string[] = [];
+  const parts: string[] = [], on = stateMachine.currentState === GameState.Simulation;
+  if (on && timeLeft >= 0) parts.push(`0:${String(timeLeft).padStart(2, "0")} left`);
   if (battlePaused) parts.push(camCtrl.isTouchDevice ? "Paused" : "PAUSED \u00B7 Space to resume");
   if (manual.unit) parts.push(`${manual.unit.definition.displayName} \u00B7 WASD move \u00B7 mouse aim \u00B7 click to strike \u00B7 Tab to let go`);
+  else if (on && !battlePaused && !director.active) {
+    if (battlePace.says) parts.push(battlePace.says);
+    if (takeSaid) parts.push("Click a fighter to fight as him");
+  }
   hudBadge.textContent = parts.join("   \u2014   ");
   hudBadge.style.display = parts.length ? "" : "none";
-  const pauseTab = document.getElementById("btnPauseBattle");
+  bodyEl.classList.toggle("paused", on && battlePaused);
+  bodyEl.classList.toggle("holding", on && manual.unit !== null);
+  const pauseTab = document.getElementById("btnPauseBattle"), paceTab = document.getElementById("btnPaceBattle");
   if (pauseTab) pauseTab.textContent = battlePaused ? "Resume" : "Pause";
+  if (paceTab) paceTab.textContent = battlePace.tab;
+}
+
+/** The last half minute of a battle, counted out (-1 before it): at the end of it whoever has more men left has won (checkVictory) */
+let timeLeft = -1;
+function countOut(): void {
+  const most = BATTLE_CONFIG.optionalTimeLimitSeconds, on = stateMachine.currentState === GameState.Simulation && !director.active && most > 0;
+  const at = mirrored ? playout.at : simulation.battleDuration, left = on ? Math.max(0, Math.ceil(most - at)) : Infinity, says = left <= 30 ? left : -1;
+  const take = on && !manual.used && Boolean(firstSteps?.saysTake(at, camCtrl.isTouchDevice));
+  if (says === timeLeft && take === takeSaid) return;
+  timeLeft = says;
+  takeSaid = take;
+  syncHud();
+}
+
+/** How fast the battle runs against the clock on the wall: as the player has it, or a replay as its director has it */
+function battleRate(): number {
+  return director.active ? replayRate : battlePace.rate;
+}
+
+// The engine's own particles go by the clock on the wall: in a battle they keep its pace, and hang still while it is paused
+{
+  const ratio = scene.getAnimationRatio.bind(scene);
+  scene.getAnimationRatio = () => ratio() * (stateMachine.currentState !== GameState.Simulation ? 1 : battlePaused ? 1e-6 : battleRate());
+}
+
+function setBattlePace(pace: BattlePace): void {
+  if (stateMachine.currentState !== GameState.Simulation || director.active || pace === battlePace) return;
+  battlePace = pace;
+  if (mirrored && handed) battleWorker?.postMessage({ type: "rate", id: handed.id, rate: pace.rate });
+  syncHud();
 }
 
 function setBattlePaused(paused: boolean): void {
@@ -898,10 +1008,29 @@ if (mirrorRole !== "worker") {
   }
   // The sound: the M key's, and all a finger has for it
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=sound]")) {
-    input.addEventListener("change", () => { if (input.checked) sfx.setMuted(input.value === "off"); });
+    input.addEventListener("change", () => { if (input.checked) { sfx.setMuted(input.value === "off"); syncSoundSwitch(); } });
   }
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=volume]")) {
+    input.addEventListener("input", () => { sfx.setVolume(Number(input.value) / 100); if (sfx.muted) sfx.setMuted(false); syncSoundSwitch(); });
+    // (let go, it is heard as loud as it now is)
+    input.addEventListener("change", () => sfx.place(camCtrl.camera.target, 4));
+  }
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=healthBars]")) {
+    input.addEventListener("change", () => { if (input.checked) setHealthBarsShown(input.value === "on"); });
+  }
+  for (const tab of undoTabs) tab?.addEventListener("click", () => undoEdit());
   document.getElementById("btnSettings")?.addEventListener("click", () => showSettings(!settingsPanelEl?.classList.contains("visible")));
   document.getElementById("btnSettingsClose")?.addEventListener("click", () => showSettings(false));
+  const steps = document.getElementById("firstSteps");
+  if (steps) firstSteps = new FirstSteps(steps, clearedScenarioCount() > 0, () => battleHost.lay(READY_BATTLES[0]));
+  document.getElementById("btnFirstSteps")?.addEventListener("click", () => { firstBattle = false; firstSteps?.again(); showSettings(false); });
+  // The whole screen, where the browser gives a page that (an iPhone does not, but a game put on its home screen opens so: public/app.webmanifest)
+  const full = document.getElementById("btnFullScreen");
+  if (full && document.fullscreenEnabled) {
+    full.hidden = false;
+    full.addEventListener("click", () => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" })).catch(() => {}); showSettings(false); });
+    document.addEventListener("fullscreenchange", () => { full.textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"; });
+  }
   // A press beside the open settings puts them away, and on the field that is all it does: it would set a man down there besides
   window.addEventListener("pointerdown", (e) => {
     const at = e.target;
@@ -910,6 +1039,23 @@ if (mirrorRole !== "worker") {
     if (at === canvas) e.stopImmediatePropagation();
   }, { capture: true });
   document.getElementById("btnPauseBattle")?.addEventListener("click", () => setBattlePaused(!battlePaused));
+  document.getElementById("btnPaceBattle")?.addEventListener("click", () => setBattlePace(PACES[(PACES.indexOf(battlePace) + 1) % PACES.length]));
+  // The battle's tabs come with the mouse and go when it rests, unless it rests on them (as it was left by the click on Start it does not count). They show
+  // themselves for a while as a battle opens
+  let barTimer: ReturnType<typeof setTimeout> | undefined, mouseMoved = false;
+  const wakeBar = (ms: number): void => {
+    bodyEl.classList.add("bar-up");
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => { if (mouseMoved && document.querySelector("#battleBar:hover")) wakeBar(1000); else bodyEl.classList.remove("bar-up"); }, ms);
+  };
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || manual.unit || !bodyEl.classList.contains("in-battle") || (e.movementX === 0 && e.movementY === 0)) return;
+    mouseMoved = true;
+    wakeBar(2500);
+  });
+  stateMachine.onStateChanged((state) => { if (state === GameState.Simulation) { mouseMoved = false; wakeBar(4000); } syncHud(); });
+  // A button clicked is done with: left in its hands, the next Space would press it again
+  document.addEventListener("click", (e) => { if (e.detail > 0 && e.target instanceof Element) e.target.closest("button")?.blur(); });
   // Chrome's first move after the pointer locks can carry the jump from where the cursor stood (hundreds of pixels): it and any move that
   // large are dropped, so taking a unit does not throw his aim at the sky
   let freshLock = false;
@@ -938,6 +1084,7 @@ function syncPolish(): void {
   const shot = bodyEl.classList.contains("capture-mode");
   unitLife?.sync(placedUnits, worldTimeSeconds, shot || stateMachine.currentState !== GameState.Result ? null : lifeWinner());
   teamBases?.sync(shot ? NO_UNITS : placedUnits, seatOf);
+  yards?.sync(engine.getDeltaTime() / 1000, guidesOn && !shot && stateMachine.currentState === GameState.Placement, { red: true, blue: !campaignSession }, getUnit(selectedUnitId)?.collisionRadius ?? 0.5);
   if (battleMarks) battleMarks.hazards = activeMapInstance.hazards;
   battleMarks?.sync(placedUnits, stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result, !shot);
   grass?.sync(worldTimeSeconds, battleMarks?.texture ?? null);
@@ -988,20 +1135,32 @@ function lifeWinner(): number | null {
 (window as any).__ragdolls = ragdolls; // for timing scripts
 (window as any).__simulation = simulation; // for measuring scripts (scenario-spread.mjs SETUP)
 (window as any).__scene = scene; // for look and timing scripts
+(window as any).__yards = yards;
 unitFactory.shadowGenerator = shadowGen;
+const unitRigs = new UnitRigs(scene);
 // ?shadowproxy=0 leaves every piece of a unit as its own shadow caster, to compare against
-if (new URLSearchParams(location.search).get("shadowproxy") !== "0") unitFactory.shadowProxies = new ShadowProxies(scene, shadowGen);
+if (new URLSearchParams(location.search).get("shadowproxy") !== "0") unitFactory.shadowProxies = new ShadowProxies(scene, shadowGen, unitRigs);
 // ?batch=0 draws every piece of a unit on its own, to compare against
-if (new URLSearchParams(location.search).get("batch") !== "0") unitFactory.drawBatches = new DrawBatches(scene);
+if (new URLSearchParams(location.search).get("batch") !== "0") unitFactory.drawBatches = new DrawBatches(scene, unitRigs);
 if (new URLSearchParams(location.search).get("piecematrix") === "0") pieceWorld.plain = true;
 let activeMapInstance: BattleMapInstance = loadBattleMap(scene, DEFAULT_BATTLE_MAP_ID);
+showGuides(true);
 // Visual terrain height (map/terrain.ts): everything in the scene so far is fixed; units, missiles and effects made from here on are drawn on the
 // active map's ground. Its draw-time lift is the last before-render observer, after the sim's step.
 installTerrainLift(scene);
 // The drawn-only motions of the men and machines (render/unitLife.ts): written after the ragdolls' poses and the lift, over both, and put
 // back before either
-const lifeOptions = { wheels: polishOn("wheels"), sway: polishOn("sway"), cheer: polishOn("cheer"), nock: polishOn("nock"), gear: polishOn("gear"), wear: polishOn("wear"), faces: polishOn("faces"), carry: polishOn("carry"), heads: polishOn("heads") };
+const lifeOptions = { wheels: polishOn("wheels"), sway: polishOn("sway"), cheer: polishOn("cheer"), nock: polishOn("nock"), gear: polishOn("gear"), wear: polishOn("wear"), faces: polishOn("faces"), carry: polishOn("carry"), heads: polishOn("heads"), falls: polishOn("falls") };
 const unitLife = Object.values(lifeOptions).some(Boolean) ? new UnitLife(scene, lifeOptions) : null;
+if (unitLife) {
+  // A big body comes down in a ring of dust, and is heard and felt; a broken tank smokes; one cleared away goes in a cloud
+  unitLife.keel.onThud = (x, y, z, size) => {
+    cotton?.burst(BURST.trample, worldTimeSeconds, x, y, z, Math.min(3.2, size * 0.55), 0, 1, 1, 1);
+    if (size > 3) { camCtrl.shake(0.05 + 0.012 * size); sfx.heavyImpact(0.08 + 0.02 * size); }
+  };
+  unitLife.keel.onSmoke = (x, y, z, size) => cotton?.burst(BURST.fume, worldTimeSeconds, x, y, z, size, 0, 0.17, 0.16, 0.155);
+  unitLife.keel.onGone = (x, y, z, size) => cotton?.burst(BURST.smoke, worldTimeSeconds - 0.08, x, y, z, 1.2 + size * 1.05, 0, 0.93, 0.9, 0.84); // (at its full size as the body goes)
+}
 setActiveHeightField(activeMapInstance.height ?? null);
 setShutGround(activeMapInstance.hazards, activeMapInstance.obstacles);
 RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
@@ -1079,6 +1238,7 @@ async function openTitleIntro(): Promise<void> {
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (cotton) cotton.warming = true;
   if (!headless && polishOn("title") && !calm && titleIntroEl?.isConnected && !bodyEl.classList.contains("capture-mode") && stateMachine.currentState === GameState.Placement && placedUnits.length === 0) {
+    lookFromOpening(); // (where the title's camera comes to rest)
     titleIntro.scene = new Title(scene, camCtrl.camera, {
       puff: (x, y, z, size) => {
         titleWoolUntil = worldTimeSeconds + 1.6;
@@ -1098,7 +1258,7 @@ async function openTitleIntro(): Promise<void> {
       uncast: (meshes) => { for (const m of meshes) shadowGen.removeShadowCaster(m, false); },
     }, { lamp: lampSide(scene), solids: activeMapInstance.obstacles.map((o) => ({ x: o.center.x, z: o.center.z, r: o.type === "box" ? Math.max(o.halfX, o.halfZ) : o.radius })), grass: grass?.shown ? GRASS.tall : 0 });
     bodyEl.classList.add("title-showing");
-    setPlacementGuidesVisible(scene, false);
+    showGuides(false);
   }
   // A script may have taken the cover off the page meanwhile
   const covered = (): boolean => {
@@ -1125,8 +1285,9 @@ function stepTitleIntro(dt: number): void {
 function dismissTitleIntro(): void {
   if (!titleIntro) return;
   if (titleIntro.timer) clearTimeout(titleIntro.timer);
-  if (titleIntro.scene) { titleIntro.scene.dispose(); setPlacementGuidesVisible(scene, stateMachine.currentState === GameState.Placement); }
+  if (titleIntro.scene) { titleIntro.scene.dispose(); showGuides(stateMachine.currentState === GameState.Placement); }
   titleIntro = null;
+  if (camCtrl.atOpening) lookFromOpening(); // (the window may have been turned while it ran)
   if (cotton) cotton.warming = false;
   titleIntroEl?.remove();
   bodyEl.classList.remove("title-showing");
@@ -1295,6 +1456,7 @@ function buildRuntimeUnit(
   const countsTowardVictory = options.countsTowardVictory ?? (role === "placed" || role === "summoned");
   unit.setSpawnRole(role, countsTowardVictory);
   unit.cameOff = options.cameOff ?? null;
+  unit.company = (options.linkedParent ?? options.cameOff ?? unit).company;
   unit.setDecorativeStandinsSuppressed(options.suppressDecorativeOperators ?? Boolean(preset));
   recordSpawn(unit, {
     options: { visualOverride, suppressDecorativeOperators: options.suppressDecorativeOperators ?? Boolean(preset), forceArticulatedBody: options.forceArticulatedBody },
@@ -1319,19 +1481,102 @@ function buildRuntimeUnit(
 
 simulation.spawnUnitById = spawnRuntimeUnit;
 
+// ─── Undo ───
+// Ctrl+Z and the Undo tab take back what was last done to the player's men in placement, Ctrl+Y brings it back (ui/fieldEdits.ts)
+const sandboxEdits = new FieldEdits(true), levelEdits = new FieldEdits(false);
+const edits = (): FieldEdits => (campaignSession ? levelEdits : sandboxEdits);
+/** A row being painted (the paint stroke, below): one step, however many men */
+let paintStroke: { lastX: number; lastZ: number; team: number | null } | null = null;
+/** An undo is moving men about, or a level is setting its own down: no step of the player's */
+let settingMen = false;
+/** The field that came by a link: as long as it stands so the address keeps the link, and the page opened anew has it again */
+let linked: string | null = null;
+
+function playersMen(): RuntimeUnit[] {
+  return placedUnits.filter((unit) => !unit.linkedParent && unit.spawnRole === "placed" && !isCampaignUnitLocked(unit));
+}
+
+function manOf(unit: RuntimeUnit): Man {
+  return { id: unit.definition.id, team: unit.team, x: unit.spawnPosition.x, z: unit.spawnPosition.z, yaw: unit.body.root.rotation.y };
+}
+
+/** Looks at the field, wherever it may have changed */
+function noteField(): void {
+  if (mirrorRole === "worker" || headless || settingMen || paintStroke || stateMachine.currentState !== GameState.Placement) return;
+  keepLink();
+  edits().note(campaignSession ? `${campaignSession.scenarioId}${campaignSession.unlimited ? " unlimited" : ""}` : activeMapInstance.id, playersMen().map(manOf));
+  syncUndo();
+}
+
+function syncUndo(): void {
+  for (const tab of undoTabs) tab?.setAttribute("aria-disabled", String(!edits().canUndo));
+}
+
+/** Has the player's men stand as `men` says: those who do stay, and the others go or come. Returns how many could not (a unit there is no more, or no money for it) */
+function setMen(men: readonly Man[]): number {
+  const wanted = new Map<string, number>();
+  for (const m of men) wanted.set(manKey(m), (wanted.get(manKey(m)) ?? 0) + 1);
+  const take = (m: Man): boolean => { const n = wanted.get(manKey(m)) ?? 0; wanted.set(manKey(m), n - 1); return n > 0; };
+  let left = 0;
+  settingMen = true;
+  try {
+    let gone: Vector3 | null = null, come: RuntimeUnit | null = null;
+    for (const unit of playersMen()) if (!take(manOf(unit))) { gone = unit.position.clone(); removeRuntimeUnitTree(unit, true); }
+    for (const [k, n] of wanted) if (n < 0) wanted.set(k, 0);
+    for (const m of men) {
+      if (!take(m)) continue;
+      const def = getUnit(m.id);
+      if (!def || (!campaignSession?.unlimited && !budgetSystem.trySpend(m.team, def.cost))) { left++; continue; }
+      const unit = spawnRuntimeUnit(m.id, m.team, new Vector3(m.x, 0, m.z));
+      if (unit) { if (!Number.isNaN(m.yaw)) unit.turnAtSpawn(m.yaw - unit.body.root.rotation.y); come = unit; }
+    }
+    if (come) sfx.place(come.position, come.definition.mass); else if (gone) sfx.remove(gone);
+  } finally { settingMen = false; }
+  updateBudgetDisplay();
+  return left;
+}
+
+function undoEdit(back = true): void {
+  if (stateMachine.currentState !== GameState.Placement || paintStroke || setCover) return;
+  noteField();
+  const field = back ? edits().undo() : edits().redo();
+  if (!field) { showStatus(back ? "Nothing to undo." : "Nothing to redo."); return; }
+  lookAway();
+  unitBoard.hide();
+  if (campaignSession || field.place === activeMapInstance.id) { setMen(field.men); return; }
+  // (from before another map was laid out)
+  const map = field.place as BattleMapId;
+  changeSet(map, mapTitle(map), () => { standOn(map, field.men); });
+}
+
 // ─── HUD ───
 function updateBudgetDisplay(): void {
-  // Both sides show at once, the first on the left and the second on the right. Sandbox counts up what a side has spent, from 0, as TABS does: its budget is too deep to read as a countdown. A campaign scenario counts down what is left of the player's own, and shows what the enemy army it set out is worth.
+  // Both sides show at once, the first on the left and the second on the right: how many men, and by the coin what they cost. In a level the player's own cost stands against what there is to spend.
   const campaign = isCampaignModeActive();
   const roots = placedUnits.filter((unit) => !unit.linkedParent);
   const worth = (team: number): number => roots.reduce((sum, unit) => sum + (unit.team === team ? unit.definition.cost : 0), 0);
   const count = (team: number): number => roots.filter((unit) => unit.team === team).length;
-  const spentA = campaign ? budgetSystem.getRemaining(0) : BATTLE_CONFIG.teamABudget - budgetSystem.getRemaining(0);
-  budgetAmountEl.textContent = campaignSession?.unlimited ? "∞" : String(spentA);
+  if (campaign) {
+    const spent = document.createElement("span"), of = document.createElement("i");
+    of.textContent = ` / ${campaignSession?.unlimited ? "∞" : worth(0) + budgetSystem.getRemaining(0)}`;
+    spent.append(String(worth(0)), of);
+    budgetAmountEl.replaceChildren(spent);
+  } else budgetAmountEl.textContent = String(BATTLE_CONFIG.teamABudget - budgetSystem.getRemaining(0));
   budgetUnitsEl.textContent = String(count(0));
   budgetAmountBEl.textContent = String(campaign ? worth(1) : BATTLE_CONFIG.teamBBudget - budgetSystem.getRemaining(1));
   budgetUnitsBEl.textContent = String(count(1));
   updateCampaignStatusDisplay();
+  markTooDear();
+  noteField();
+}
+
+/** In a level, the cards of what the money left cannot buy */
+function markTooDear(): void {
+  const bound = campaignSession && !campaignSession.unlimited;
+  for (const card of unitGridEl.children as HTMLCollectionOf<HTMLElement>) {
+    const def = getUnit(card.dataset.id ?? "");
+    card.classList.toggle("too-dear", Boolean(bound && def && !budgetSystem.canAfford(0, def.cost)));
+  }
 }
 
 function updateSelectedUnitDisplay(): void {
@@ -1343,11 +1588,18 @@ function updateSelectedUnitDisplay(): void {
   }
 }
 
-function showStatus(msg: string): void {
+/** What is said there is why the last click set no one down */
+let statusRefuses = false;
+function showStatus(msg: string, refuses = false): void {
   statusTextEl.textContent = msg;
+  statusRefuses = refuses;
   if (statusTimer) clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => { statusTextEl.textContent = ""; }, 2500);
+  // (said under the cover of a field still to come, it stays until that has been off as long: `changeSet`)
+  statusTimer = bodyEl.classList.contains("set-coming") ? null : setTimeout(() => { statusTextEl.textContent = ""; }, 2500);
 }
+
+/** Where the player has come to, unless a cover with its name on it has just told him */
+function sayPlace(line: string): void { showStatus(setCover ? "" : line); }
 
 function clearPendingCampaignResolution(): void {
   if (!pendingCampaignResolutionTimer) return;
@@ -1364,6 +1616,7 @@ function loadMapById(mapId: BattleMapId): void {
 function putUpMap(mapId: BattleMapId): void {
   activeMapInstance.dispose?.();
   activeMapInstance = loadBattleMap(scene, mapId);
+  showGuides(guidesOn);
   setActiveHeightField(activeMapInstance.height ?? null);
   setShutGround(activeMapInstance.hazards, activeMapInstance.obstacles);
   forgetField();
@@ -1377,6 +1630,7 @@ function putUpMap(mapId: BattleMapId): void {
     activeMapInstance.hazards,
   );
   updateCampaignStatusDisplay();
+  noteField();
 }
 
 function buildRuntimeObstacles(mapInstance: BattleMapInstance): Obstacle[] {
@@ -1456,15 +1710,17 @@ function updateCampaignStatusDisplay(): void {
     btnUnlimitedEl.textContent = campaignSession?.unlimited ? "Unlimited: On" : "Unlimited: Off";
   }
   if (mapNameEl) mapNameEl.textContent = campaignSession ? "" : activeMapInstance.displayName;
+  document.getElementById("btnBattles")?.toggleAttribute("hidden", Boolean(campaignSession));
   // Leaving a campaign mid-stage: only offered while a stage is loaded, and it returns to the sandbox map picked before it
   if (btnLeaveCampaignEl) btnLeaveCampaignEl.hidden = !campaignSession;
   if (!activeCampaign || !activeScenario) {
     campaignStatusEl.textContent = "";
     return;
   }
-  const modeLabel = campaignSession?.unlimited ? "Unlimited: a win is not ticked off" : `Budget ${activeScenario.restrictions.budget}`;
+  // (what there is to spend stands by the coin)
+  const mode = campaignSession?.unlimited ? " (Unlimited: a win is not ticked off)" : "";
   const ordinal = (campaignSession?.scenarioIndex ?? 0) + 1;
-  campaignStatusEl.textContent = `${activeCampaign.displayName} — ${ordinal}/${activeCampaign.scenarios.length}: ${activeScenario.displayName} (${modeLabel})`;
+  campaignStatusEl.textContent = `${activeCampaign.displayName} — ${ordinal}/${activeCampaign.scenarios.length}: ${activeScenario.displayName}${mode}`;
 }
 
 /** A sandbox map's picture (loop/scripts/map-thumbs.mjs), relative to the page */
@@ -1546,7 +1802,7 @@ function populateCampaignScenarioList(campaignId: CampaignId | null): void {
         campaignSession = nextSession;
         selectedCampaignScenarioId = scenario.id;
         toggleCampaignOverlay(false);
-        loadCampaignScenario("Campaign ready.");
+        loadCampaignScenario("");
       });
     });
     campaignScenarioListEl.appendChild(btn);
@@ -1627,14 +1883,25 @@ function populateMapPicker(): void {
   }
 }
 
-function toggleMapPicker(visible: boolean): void {
+/** The page has two signs: the maps, and the battles kept (ui/keptBattles.ts) */
+function showPageOf(what: "maps" | "battles"): void {
+  mapPickerGridEl.hidden = what !== "maps";
+  keptGridEl.hidden = what !== "battles";
+  document.getElementById("signMaps")?.setAttribute("aria-pressed", String(what === "maps"));
+  document.getElementById("signBattles")?.setAttribute("aria-pressed", String(what === "battles"));
+  mapOverlayEl.scrollTop = 0;
+  if (what === "maps") populateMapPicker();
+  else showBattles(keptGridEl, keptBattles, READY_BATTLES, battleHost);
+}
+
+function toggleMapPicker(visible: boolean, what: "maps" | "battles" = "maps"): void {
   if (visible) {
     if (campaignSession) return;
     if (stateMachine.currentState !== GameState.Placement) {
       showStatus("The map can be changed before the battle starts.");
       return;
     }
-    populateMapPicker();
+    showPageOf(what);
     showSettings(false);
   }
   mapOverlayEl.classList.toggle("visible", visible);
@@ -1646,10 +1913,146 @@ function pickSandboxMap(mapId: BattleMapId): void {
   if (campaignSession) return;
   sandboxMapId = mapId;
   if (activeMapInstance.id === mapId) return;
-  // Each map has its own placement zones, so the field is cleared before the switch
-  resetBattle({ suppressStatus: true });
-  loadMapById(mapId);
-  showStatus(`Map: ${activeMapInstance.displayName}.`);
+  // Each map has its own placement zones, so the field is cleared before the switch (Undo goes back to the map and the men)
+  standOn(mapId, []);
+  sayPlace(`Map: ${activeMapInstance.displayName}.`);
+}
+
+// ─── Battles kept ───
+const keptGridEl = document.getElementById("keptGrid")!;
+const keptBattles = new KeptBattles({
+  map: (id) => SANDBOX_MAP_CHOICES.some((choice) => choice.id === id),
+  unit: (id) => { const def = getUnit(id); return Boolean(def && !def.hidden); },
+  most: BATTLE_CONFIG.maxUnitsPerTeam,
+});
+const mapTitle = (id: string): string => SANDBOX_MAP_CHOICES.find((choice) => choice.id === id)?.title ?? "";
+
+/** What stands on the sandbox's field, named after whoever each side has most of */
+function battleNow(): Battle | null {
+  const men = playersMen().map(manOf);
+  if (campaignSession || men.length === 0) return null;
+  const most = [0, 1].map((team) => {
+    const worth = new Map<string, number>();
+    for (const m of men) if (m.team === team) worth.set(m.id, (worth.get(m.id) ?? 0) + (getUnit(m.id)?.cost ?? 0));
+    return getUnit([...worth].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "")?.displayName;
+  });
+  return { map: activeMapInstance.id, name: most[0] && most[1] ? `${most[0]} vs ${most[1]}` : `${most[0] ?? most[1]}`, men };
+}
+
+const battleHost: BattleHost = {
+  now: battleNow,
+  lay: (battle) => changeSet(battle.map as BattleMapId, battle.name, () => layBattle(battle)),
+  photo: (map) => mapPhoto(map as BattleMapId),
+  mapTitle,
+  unitTitle: (id) => getUnit(id)?.displayName ?? "",
+  face: portraitOf,
+  say: (line) => { mapPickerNoteEl.textContent = line; },
+  touch: camCtrl.isTouchDevice,
+};
+
+/** Has the sandbox's field be `map`, with `men` on it and no one else: one step for Undo. Returns how many of them could not be set down */
+function standOn(map: BattleMapId, men: readonly Man[]): number {
+  settingMen = true;
+  sandboxMapId = map;
+  let left: number;
+  try {
+    if (campaignSession) leaveCampaignMode();
+    else resetBattle({ suppressStatus: true });
+    loadMapById(map);
+    // (a battle that came by a link may ask for men where no one can stand)
+    const fit = men.filter((m) => !stayOut(m));
+    left = men.length - fit.length + setMen(fit);
+  } finally { settingMen = false; }
+  updateBudgetDisplay();
+  return left;
+}
+
+/** Has a battle stand on the sandbox's field in place of whatever does */
+function layBattle(battle: Battle): number {
+  toggleMapPicker(false);
+  toggleCampaignOverlay(false);
+  const left = standOn(battle.map as BattleMapId, battle.men);
+  lookFromOpening();
+  const count = [0, 1].map((team) => placedUnits.filter((u) => u.team === team && !u.linkedParent).length);
+  const men = count[0] && count[1] ? `${count[0]} against ${count[1]}` : `${count[0] + count[1]} units`;
+  // (whoever has the hints is told by them what comes next)
+  showStatus(left > 0 ? `${left} of its units could not be set down here.` : firstSteps?.on ? battle.name : `${battle.name ? `${battle.name}: ` : ""}${men}. Press Start.`);
+  return left;
+}
+
+/** Whether a man may not stand where a battle has him. His place is kept to 256ths of a metre, so one at the very edge of his side's ground is tried a hair further in */
+function stayOut(m: { id: string; x: number; z: number; team: number }): boolean {
+  const r = getUnit(m.id)?.collisionRadius ?? 0.5, hair = 0.01;
+  return ![[0, 0], [hair, 0], [-hair, 0], [0, hair], [0, -hair]].some(([dx, dz]) => placementValidator.validate(m.team, new Vector3(m.x + dx, 0, m.z + dz), r, []) === null);
+}
+
+// A link that holds a battle opens the game on it, once the title has run; so does one pasted over the address of a page that is open
+let linkWaits = mirrorRole !== "worker" && location.hash.startsWith(LINK), pageStands = false;
+window.addEventListener("hashchange", () => { linkWaits = location.hash.startsWith(LINK); });
+function openLinked(): void {
+  if (!linkWaits || !pageStands || titleIntro || setCover) return;
+  linkWaits = false;
+  linked = null;
+  const got = readBattle(location.hash.slice(LINK.length), keptBattles.known);
+  if (!got || got.battle.men.length === 0) { ownAddress(); showStatus("That link holds no battle this game knows."); return; }
+  const { battle, lost } = got;
+  changeSet(battle.map as BattleMapId, battle.name || mapTitle(battle.map), () => {
+    layBattle(battle);
+    linked = fieldCode();
+    if (lost > 0) showStatus(`${lost} of its units are not in this game.`);
+  });
+}
+
+const fieldCode = (): string => { const now = battleNow(); return now ? battleCode({ ...now, name: "" }) : ""; };
+/** (once it is another the address is the game's own again: opened anew, it would undo what was done to the field) */
+function keepLink(): void {
+  if (linked === null || fieldCode() === linked) return;
+  linked = null;
+  ownAddress();
+}
+function ownAddress(): void { history.replaceState(null, "", location.pathname + location.search); }
+
+// ─── How a field is first seen (ui/openingView.ts) ───
+/** Of the ground a side may build on, how deep from the front and how far either way of the middle (in an upright window) it is worth seeing at once, m */
+const FRONT = { deep: 14, wide: 14, upright: 9 };
+
+/** What a field is opened to show: everyone who stands on it, and the front of the ground that is still to be built on */
+function worthSeeing(wide: number): Spot[] {
+  const men = placedUnits.filter((u) => !u.linkedParent), at = (x: number, z: number): Spot => ({ x, y: groundHeightAt(x, z), z });
+  // (from his feet to the top of him: a mammoth's head lay under what the page had to say)
+  const spots = men.flatMap((u) => { const s = at(u.position.x, u.position.z); return [s, { ...s, y: s.y + u.body.metrics.overallHeight }]; }), p = new Vector3();
+  for (const team of [0, 1]) {
+    // (in a level the enemy's side is his own, and the player's may already hold men the level lent him)
+    if (isCampaignModeActive() ? team === 1 : men.some((u) => u.team === team)) continue;
+    const ground: Spot[] = [];
+    for (const { center, size } of (activeMapInstance.placementZones ?? activeMapInstance.zones).filter((zone) => zone.team === team)) {
+      for (let x = center.x - size.x / 2; x <= center.x + size.x / 2; x += 2) for (let z = center.z - size.z / 2; z <= center.z + size.z / 2; z += 2) {
+        if (!activeMapInstance.hazards.some((h) => isPointInsideHazard(p.set(x, center.y, z), h, 0))) ground.push(at(x, z));
+      }
+    }
+    const front = ground.reduce((least, s) => Math.min(least, Math.abs(s.x)), Infinity) + FRONT.deep;
+    spots.push(...ground.filter((s) => Math.abs(s.x) <= front && Math.abs(s.z) <= wide));
+  }
+  return spots;
+}
+
+/** On a phone held upright, how far down what is said under Start reaches over the far side, which it speaks of, px: the hint with a line under it, a level's name, and a battle's as it is laid out */
+const SAID = { hint: 186, level: 100, battle: 120 };
+/** The window, and what the interface's boards cover of it: the tabs, the tray, and a finger's buttons, which stand over the tray on a phone held upright and beside the field on one held sideways */
+function openPart(): Frame {
+  const width = window.innerWidth || 1600, height = window.innerHeight || 900, box = (id: string): DOMRect | undefined => document.getElementById(id)?.getBoundingClientRect?.();
+  const phone = width < 600, said = !isUpright({ width, height }) ? 56 : phone && firstSteps?.on ? SAID.hint : campaignSession ? SAID.level : phone && placedUnits.length > 0 ? SAID.battle : 56;
+  const frame = { width, height, top: said, foot: (document.getElementById("unitPanel")?.offsetHeight || 150) + 12, left: 24, right: 24 };
+  const own = camCtrl.isTouchDevice ? box("btnRemove") : undefined, turn = camCtrl.isTouchDevice ? box("touchCameraControls") : undefined;
+  if (!own?.width || !turn?.width) return frame;
+  if (isUpright(frame)) frame.foot = Math.max(frame.foot, height - Math.min(own.top, turn.top));
+  else if (height < 560) { frame.left = own.right; frame.right = width - turn.left; }
+  return frame;
+}
+
+function lookFromOpening(): void {
+  const frame = openPart();
+  camCtrl.lookFromOpening(worthSeeing(isUpright(frame) ? FRONT.upright : FRONT.wide), frame);
 }
 
 // ─── Another battlefield laid out ───
@@ -1667,7 +2070,7 @@ const SET_COVER = { photo: 250, most: 8000 };
 function changeSet(mapId: BattleMapId, name: string, lay: () => void): void {
   if (setCover) return;
   if (activeMapInstance.id === mapId) { lay(); return; }
-  const layAndLook = (): void => { lay(); camCtrl.lookFromOpening(); };
+  const layAndLook = (): void => { lay(); lookFromOpening(); };
   if (headless || navigator.webdriver) { layAndLook(); return; }
   const cover = (setCover = document.createElement("div")), photo = new Image(), say = document.createElement("b"), bar = document.createElement("i");
   cover.className = "soft-focus set-cover";
@@ -1677,10 +2080,16 @@ function changeSet(mapId: BattleMapId, name: string, lay: () => void): void {
   bar.className = "wait-bar";
   photo.alt = "";
   photo.src = mapPhoto(mapId);
+  bodyEl.classList.add("set-coming");
+  const come = (): void => {
+    setCover = null;
+    bodyEl.classList.remove("set-coming");
+    showStatus(statusTextEl.textContent ?? "", statusRefuses);
+  };
   const work = (): void => {
-    try { layAndLook(); } catch (e) { setCover = null; cover.remove(); throw e; }
+    try { layAndLook(); } catch (e) { come(); cover.remove(); throw e; }
     oncePictureStands(() => setCover === cover, SET_COVER.most, () => {
-      setCover = null;
+      come();
       cover.classList.add("lift");
       setTimeout(() => cover.remove(), 700);
     });
@@ -1762,6 +2171,7 @@ function clearLockedCampaignUnits(): void {
 
 function applyCampaignPlacements(placements: CampaignPlacementSpec[]): void {
   clearLockedCampaignUnits();
+  settingMen = true;
   for (const placement of placements) {
     const spawned = spawnHarnessUnit(
       placement.unitId,
@@ -1779,13 +2189,14 @@ function applyCampaignPlacements(placements: CampaignPlacementSpec[]): void {
       lockedCampaignRootIds.add(spawned.runtimeId);
     }
   }
+  settingMen = false;
 }
 
 function setGalleryCaptureMode(enabled: boolean): void {
   bodyEl.classList.toggle("capture-mode", enabled);
   // The centre line is a placement guide for the high oblique view: an eye-level gallery shot has none under the units, and it comes back with the placement view
   const guidesShown = stateMachine.currentState === GameState.Placement || stateMachine.currentState === GameState.Countdown;
-  setPlacementGuidesVisible(scene, !enabled && guidesShown);
+  showGuides(!enabled && guidesShown);
 }
 
 function renderStaticFrames(frameCount = 2): void {
@@ -1839,7 +2250,9 @@ function selectRelativeUnit(offset: number): void {
   if (factionUnits.length === 0) return;
   const currentIndex = Math.max(0, factionUnits.findIndex((u) => u.id === selectedUnitId));
   const nextIndex = (currentIndex + offset + factionUnits.length) % factionUnits.length;
-  selectUnit(factionUnits[nextIndex].id);
+  const next = factionUnits[nextIndex];
+  selectUnit(next.id);
+  unitBoard.awhile(next, unitGridEl.querySelector<HTMLElement>(`[data-id="${next.id}"]`));
 }
 
 /** Taps take men off instead of setting them down (the touch Remove button) */
@@ -1922,6 +2335,9 @@ fetch("units/portraits.json").then((r) => (r.ok ? r.json() : null)).then((j: { c
   populateUnitGrid();
 }).catch(() => {});
 
+/** What a unit is: over a card, by a man the mouse rests on (ui/unitBoard.ts) */
+const unitBoard = new UnitBoard(document.getElementById("unitBoard")!);
+
 function populateUnitGrid(): void {
   unitGridEl.innerHTML = "";
   const factionUnits = getFilteredFactionUnits();
@@ -1935,14 +2351,27 @@ function populateUnitGrid(): void {
       const glyph = unitGlyphPath(def.id, getUnitVisual(def.id));
       btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path${isSolidGlyph(glyph) ? ' class="solid"' : ""} d="${glyph}"/></svg>`;
     }
+    const price = document.createElement("b");
+    price.className = "unit-price";
+    price.textContent = money(def.cost);
+    btn.appendChild(price);
     const label = document.createElement("span");
     label.textContent = def.displayName;
+    // (a word that would not fit the card at the size of the rest)
+    if (def.displayName.split(" ").some((word) => word.length > 11)) label.className = "long";
     btn.appendChild(label);
-    btn.title = `${def.displayName} (${def.cost})`;
+    btn.setAttribute("aria-label", `${def.displayName}, ${money(def.cost)}`);
     if (def.id === selectedUnitId) btn.classList.add("selected");
-    btn.addEventListener("click", () => selectUnit(def.id));
+    btn.addEventListener("click", () => {
+      selectUnit(def.id);
+      if (camCtrl.isTouchDevice) unitBoard.awhile(def);
+    });
+    btn.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") unitBoard.overCard(def, btn); });
+    btn.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") unitBoard.hide(); });
     unitGridEl.appendChild(btn);
   }
+  unitBoard.hide(); // the card it spoke of is gone
+  markTooDear();
 
   if (factionUnits.length === 0) {
     const empty = document.createElement("div");
@@ -2002,6 +2431,7 @@ function setHealthBarsShown(shown: boolean): void {
     btnHealthBarsEl.textContent = shown ? "HP Bars: On" : "HP Bars: Off";
     btnHealthBarsEl.classList.toggle("active", shown);
   }
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=healthBars]")) input.checked = (input.value === "on") === shown;
 }
 setHealthBarsShown(healthBars.enabled);
 btnHealthBarsEl?.addEventListener("click", () => setHealthBarsShown(!healthBars.enabled));
@@ -2044,6 +2474,9 @@ btnResetProgressEl?.addEventListener("click", () => {
   showStatus("Campaign progress reset.");
 });
 mapNameEl?.addEventListener("click", () => toggleMapPicker(true));
+document.getElementById("btnBattles")?.addEventListener("click", () => toggleMapPicker(true, "battles"));
+document.getElementById("signMaps")?.addEventListener("click", () => showPageOf("maps"));
+document.getElementById("signBattles")?.addEventListener("click", () => showPageOf("battles"));
 btnCloseMapPickerEl?.addEventListener("click", () => toggleMapPicker(false));
 mapOverlayEl.addEventListener("click", (event) => {
   if (event.target === mapOverlayEl) toggleMapPicker(false);
@@ -2055,6 +2488,26 @@ campaignOverlayEl.addEventListener("click", (event) => {
 });
 
 // ─── Placement ───
+/** Why no man can be set down where the player clicked, and for a moment where he can: on one side's ground, or on both (render/yards.ts) */
+function refusePlace(why: string, ground: number | "both" | null = "both"): void {
+  showStatus(why, true);
+  sfx.refuse();
+  if (ground !== null) yards?.ask(1.6, ground === "both" ? undefined : ground);
+}
+
+/** Past the shore, farther than this, m, no one is set down though the click found something there: the sand under a lawn's rim, or a night's mist over the river bed, with the man in the air over the one and under the other */
+const PAST_SHORE = 0.5;
+function whyNotThere(team: number, point: Vector3, radius: number): string | null {
+  return placementValidator.validate(team, point, radius, placedUnits) ?? (fieldEdge.known && fieldEdge.at(point.x, point.z) < -PAST_SHORE ? PLACE.outside : null);
+}
+
+function refusalText(reason: string, team: number): string {
+  if (reason === PLACE.outside) return `That is outside ${team === 0 ? "red" : "blue"}'s ground.`;
+  if (reason === PLACE.hazard) return "No one can stand there.";
+  if (reason === PLACE.blocked) return "Something stands in the way there.";
+  return reason === PLACE.taken ? "There is a unit there already." : reason;
+}
+
 /**
  * Place the selected unit under a screen point. `quiet` (a paint stroke) keeps the zone and overlap refusals off the status line, which would
  * otherwise flicker on every step of the drag; `team`, when given, is the only side the point may join, so a stroke stays on the side it began on.
@@ -2072,7 +2525,7 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
   // Raycast from screen to ground
   const pickResult = scene.pick(screenX, screenY);
   if (!pickResult || !pickResult.hit || !pickResult.pickedPoint) {
-    if (!opts.quiet) showStatus("There is nothing to stand on there.");
+    if (!opts.quiet) refusePlace("There is nothing to stand on there.");
     return false;
   }
 
@@ -2083,31 +2536,29 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
   const team = worldPoint.x < 0 ? 0 : 1;
   if (opts.team !== undefined && opts.team !== team) return false;
   if (campaignSession && team === 1) {
-    if (!opts.quiet) showStatus("Campaign enemies are locked.");
+    if (!opts.quiet) refusePlace("That side is the enemy's. Yours is marked in red.", 0);
     return false;
   }
 
   if (!campaignSession?.unlimited && !budgetSystem.canAddUnit(team, simulation.getLivingCount(team))) {
-    showStatus("Team unit cap reached.");
+    showStatus(`${team === 0 ? "Red" : "Blue"} is full: ${BATTLE_CONFIG.maxUnitsPerTeam} units a side.`, true);
     return false;
   }
 
-  const reason = placementValidator.validate(team, worldPoint, def.collisionRadius, placedUnits);
+  const reason = whyNotThere(team, worldPoint, def.collisionRadius);
   if (reason) {
-    if (!opts.quiet) {
-      showStatus(reason);
-      sfx.refuse();
-    }
+    if (!opts.quiet) refusePlace(refusalText(reason, team), reason === PLACE.taken ? null : team);
     return false;
   }
 
   if (!campaignSession?.unlimited && !budgetSystem.trySpend(team, def.cost)) {
-    showStatus("Not enough budget.");
+    showStatus(`That costs ${money(def.cost)}, and you have ${money(budgetSystem.getRemaining(team))} left.`, true);
     sfx.refuse();
     return false;
   }
 
-  spawnRuntimeUnit(def.id, team, worldPoint);
+  justSet = spawnRuntimeUnit(def.id, team, worldPoint) ?? null;
+  if (statusRefuses) showStatus("");
   sfx.place(worldPoint, def.mass);
   updateBudgetDisplay();
   return true;
@@ -2116,7 +2567,6 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
 // ─── Paint stroke ───
 // Desktop: holding the left button and dragging paints units along the path, as in TABS. A new one goes down each time the cursor has
 // moved a body's width and a little more from the last spot tried, so the row comes out evenly spaced; in remove mode the drag erases.
-let paintStroke: { lastX: number; lastZ: number; team: number | null } | null = null;
 
 function groundUnder(screenX: number, screenY: number): Vector3 | null {
   const pick = scene.pick(screenX, screenY, (mesh) => mesh.isPickable && mesh.isVisible && mesh.isEnabled() && !mesh.metadata?.runtimeUnit);
@@ -2149,7 +2599,9 @@ function continuePaintStroke(screenX: number, screenY: number): void {
 }
 
 function endPaintStroke(): void {
+  if (!paintStroke) return;
   paintStroke = null;
+  noteField();
 }
 
 /**
@@ -2200,7 +2652,7 @@ function tryRemoveUnit(screenX: number, screenY: number, finger = false): void {
   const root = getCompositeRoot(unit);
   if (root.isDead) return;
   if (campaignSession && isCampaignUnitLocked(root)) {
-    showStatus("Campaign units cannot be removed.");
+    showStatus("The level's own units cannot be removed.");
     return;
   }
 
@@ -2210,7 +2662,7 @@ function tryRemoveUnit(screenX: number, screenY: number, finger = false): void {
 
 // ─── Placement ghost ───
 // Before it is placed, the selected unit stands under the cursor as a see-through figure in the colours of the side it would join, and follows the cursor over the field.
-// Where it could not be placed (off its side's ground, on top of another unit) it thins out further. It is a body only: never registered with the battle, never pickable.
+// Where it could not be placed (off its side's ground, on top of another unit, with no coins left for it) it thins out further. It is a body only: never registered with the battle, never pickable.
 const GHOST_ALPHA = 0.85;
 const GHOST_BLOCKED_ALPHA = 0.22;
 // The figure alone is lost against the lawn from the placement camera, so it stands on a footprint: a low six-sided slab of its side's flat, unlit colour, cut from the
@@ -2263,7 +2715,7 @@ function showPlacementGhost(groundPoint: Vector3 | null): void {
   }
   const ghost = placementGhost.unit;
   ghost.position.copyFrom(point);
-  const blocked = Boolean(placementValidator.validate(team, point, def.collisionRadius, placedUnits));
+  const blocked = Boolean((campaignSession && !campaignSession.unlimited && !budgetSystem.canAfford(team, def.cost)) || whyNotThere(team, point, def.collisionRadius));
   for (const mesh of ghost.body.root.getChildMeshes(false)) {
     mesh.visibility = blocked ? GHOST_BLOCKED_ALPHA : GHOST_ALPHA;
     mesh.isPickable = false;
@@ -2286,11 +2738,15 @@ function startBattle(immediate = false): void {
   const teamACount = simulation.getLivingCount(0);
   const teamBCount = simulation.getLivingCount(1);
   if (teamACount === 0 || teamBCount === 0) {
-    showStatus("Both teams need at least one unit.");
+    const bare = teamACount === 0 ? 0 : 1;
+    showStatus(campaignSession ? "Set some units of your own down first." : teamACount + teamBCount === 0 ? "Set some units down on each side first." : `Set some units down for ${bare === 0 ? "red" : "blue"} first.`);
+    yards?.ask(1.6, teamACount + teamBCount === 0 ? undefined : bare);
     return;
   }
 
   showSettings(false);
+  lookAway();
+  unitBoard.hide();
   stateMachine.setState(GameState.Countdown);
   if (mirrorAlways || !immediate) handToWorker();
   showStatus("Battle starting...");
@@ -2356,6 +2812,7 @@ function enterSimulation(): void {
   replayBroken = false;
   if (!replayAsked) { recorder.reset(); manual.used = false; }
   battlePaused = false;
+  battlePace = PACES[1];
   beginWorkerBattle();
   // Each type's shapes fitted now, not in the battle's first steps (a fit is a throwaway build, ~0.5 s for a big mixed army, and left to the
   // first step that asked it was a hitch as the battle opened). A fit takes its own random and no ids, so the battle is the same battle.
@@ -2367,7 +2824,9 @@ function enterSimulation(): void {
   stateMachine.setState(GameState.Simulation);
   sfx.resetBattle(simulation);
   bodyEl.classList.add("in-battle");
-  setPlacementGuidesVisible(scene, false);
+  showGuides(false);
+  // the last battle fought is kept (ui/keptBattles.ts): one of the player's own, not a replay of it, nor what a script or a scenario set up
+  if (mirrorRole !== "worker" && !headless && !replayAsked && !activeScenario) { const battle = battleNow(); if (battle) keptBattles.noteLast(battle); }
   // Countdown -> Simulation: swoop from the oblique placement view down to the clash line.
   if (!galleryCaptureSession) camCtrl.swoopToBattle(computeBattleFocus());
   showStatus("Fight!");
@@ -2477,6 +2936,8 @@ function beginWorkerBattle(): void {
   const roots = placedUnits.filter((u) => !u.linkedParent);
   if (roots.length !== handed.army.length || roots.some((u, i) => u !== handed!.army[i])) { endWorkerBattle(); return; }
   mirrored = true;
+  for (const m of playout.clear()) handBack(m);
+  drawnFrom.nodes = null;
   mirrorStats.why = "";
   handed.since = performance.now();
   sceneMirrorSink!.clear();
@@ -2540,6 +3001,7 @@ function watchHighlights(): void {
   replayWatched = { winner: r.winner };
   startBattle(true);
   director.start(r.moments);
+  mirrorStats.worldTime = 0; // (until its first frame comes it stood at the end of the battle, and the replay opened on its last moment)
   replayRate = 1;
   replayBadge.style.display = "";
   replayBadge.textContent = "REPLAY";
@@ -2550,7 +3012,7 @@ function watchHighlights(): void {
 /** Each page step of a replay: the worker's speed and the camera from the director */
 function steerReplay(dt: number): void {
   const t = mirrorStats.worldTime;
-  const rate = director.rateAt(t);
+  const rate = director.rateAt(playout.newest);
   if (rate !== replayRate && handed) { replayRate = rate; battleWorker?.postMessage({ type: "rate", id: handed.id, rate }); }
   replayBadge.textContent = director.racing(t) ? "REPLAY  \u25B6\u25B6" : rate < 1 ? "REPLAY  SLOW" : "REPLAY";
   director.update(t, dt, computeBattleFocus());
@@ -2584,13 +3046,21 @@ function endWorkerBattle(): void {
   handed = null;
   if (!mirrored) return;
   mirrored = false;
-  for (const m of mirrorPending.splice(0)) if (m.type === "frame") battleWorker?.postMessage({ type: "return", frame: m.data }, [m.data.buffer]);
+  for (const m of playout.clear()) handBack(m);
+  drawnFrom.nodes = null;
   sceneMirrorSink!.clear();
   unitMirror!.restoreRest();
 }
 
-/** The frames' news waits for the step that draws it, so its sounds come under the loop's own tick */
-const mirrorPending: any[] = [];
+/** What has come of the worker's battle, and which moment of it is drawn (mirror/playout.ts) */
+const playout = new Playout<any>(new URLSearchParams(location.search).get("even") !== "0");
+/** The frame last reached: what is drawn between it and the next is worked out from here */
+const drawnFrom = { data: new Float32Array(0), nodes: null as Float32Array | null, worldTime: 0 };
+
+/** A frame has been written: the worker has its buffer again, and may send another */
+function handBack(m: any): void {
+  if (m.type === "frame") battleWorker?.postMessage({ type: "return", id: m.id, ahead: playout.ahead, frame: m.data }, [m.data.buffer]);
+}
 
 function onWorkerMessage(e: MessageEvent): void {
   const m = e.data;
@@ -2599,24 +3069,23 @@ function onWorkerMessage(e: MessageEvent): void {
   if (m.type === "fatal") { loseWorker(m.message); return; }
   if (m.type === "error") { mirrorStats.errors.push(m.message); if (!String(m.message).startsWith("progress")) console.warn("battle worker:", m.message); return; }
   if (m.type === "frame") {
-    if (!handed || !mirrored || m.id !== handed.id) { battleWorker!.postMessage({ type: "return", frame: m.data }, [m.data.buffer]); return; } // of a battle this side has left
+    if (!handed || !mirrored || m.id !== handed.id) { handBack(m); return; } // of a battle this side has left
     if (!handed.framed) mirrorStats.firstFrameMs = Math.round(performance.now() - handed.since);
     handed.framed = true;
-    mirrorPending.push(m);
+    playout.take(m);
     return;
   }
   if (!handed || m.id !== handed.id) return;
   if (m.type === "built") { handed.built = true; handedCounts = m.counts; mirrorStats.builtMs = Math.round(performance.now() - handed.sent); if (mirrored) goWorkerBattle(); return; }
-  if (m.type === "result") mirrorPending.push(m);
+  if (m.type === "result") playout.take(m);
 }
 
-/** Once a page step of the worker's battle: what came since the last is made and drawn */
+/** Once a drawn frame of the worker's battle: what the drawn moment has reached is made and written, and the men and missiles go on toward the step after it */
 function mirrorApply(): void {
   if (handed && !handed.framed && performance.now() - handed.since > MIRROR_WAIT_MS) { fightHere("the worker was too slow to begin"); return; }
-  const news = mirrorPending.splice(0);
   let result: any = null;
-  for (const m of news) {
-    if (m.type === "result") { result = m; continue; }
+  for (let m = playout.next(); m; m = playout.next()) {
+    if (m.type === "result") { result = m; break; }
     // What the frame stands on, in the worker's order: the units it made (built here from the same calls), then the rest of what it made
     for (const s of m.spawns ?? []) {
       const unitAt = (i: number): RuntimeUnit | undefined => unitMirror!.unitAt(i) ?? undefined;
@@ -2640,13 +3109,23 @@ function mirrorApply(): void {
     const t0 = performance.now();
     unitMirror!.apply(m.data);
     sceneMirrorSink!.frame(m.nodes, m.mats, m.ps);
+    if (drawnFrom.data.length !== m.data.length) drawnFrom.data = new Float32Array(m.data.length);
+    drawnFrom.data.set(m.data);
+    drawnFrom.nodes = m.nodes;
+    drawnFrom.worldTime = m.worldTime;
     mirrorStats.applyMs += performance.now() - t0;
-    battleWorker?.postMessage({ type: "return", frame: m.data }, [m.data.buffer]);
+    handBack(m);
+  }
+  const next = result ? undefined : playout.coming;
+  if (next && drawnFrom.nodes) {
+    const t0 = performance.now(), over = next.worldTime - drawnFrom.worldTime, k = Math.min(1, Math.max(0, (playout.at - drawnFrom.worldTime) / over)), held = (next.held ??= hungBy(next.scene));
+    unitMirror!.apply(drawnFrom.data, next.data, k, LEAP * over, held.units);
+    sceneMirrorSink!.place(drawnFrom.nodes, next.nodes, k, LEAP * over, held.scene);
+    mirrorStats.applyMs += performance.now() - t0;
   }
   if (result && stateMachine.currentState === GameState.Simulation) {
     simulation.endSimulation(worldTimeSeconds);
     stateMachine.setState(GameState.Result);
-    if (!galleryCaptureSession) frameSurvivorsForResult(result.result.isDraw ? null : result.result.winner);
     if (director.active) {
       // a replay: the result was given the first time; it is shown again as it was, and the camera is the player's again
       const same = replayWatched && JSON.stringify(result.result.winner) === JSON.stringify(replayWatched.winner);
@@ -2657,6 +3136,7 @@ function mirrorApply(): void {
       showResult(result.result, result.recap);
       offerHighlights(result.result.winner);
     }
+    if (!galleryCaptureSession) frameSurvivorsForResult(result.result.isDraw ? null : result.result.winner);
     mirrorStats.result = result.result;
   }
 }
@@ -2827,7 +3307,7 @@ function resetBattle(options: {
   setRemoveMode(false);
   camCtrl.returnToPlacementView();
   bodyEl.classList.remove("in-battle");
-  setPlacementGuidesVisible(scene, true);
+  showGuides(true);
   stateMachine.setState(GameState.Placement);
   activeScenario = null;
   if (!options.preserveCampaignSession) {
@@ -2873,8 +3353,8 @@ function checkVictory(): void {
     teamBLiving,
   };
 
-  if (!galleryCaptureSession) frameSurvivorsForResult(isDraw ? null : winner);
   showResult(result);
+  if (!galleryCaptureSession) frameSurvivorsForResult(isDraw ? null : winner);
   // The worker's battle is over: the page shows its result (the recap is the worker's, from the battle it played) once it has the last step of it
   if (mirrorRole === "worker") workerResult = { type: "result", id: workerBattleId, result, recap: lastBattleRecap };
 }
@@ -2887,10 +3367,13 @@ function frameSurvivorsForResult(winner: number | null): void {
   // Every body on the field, standing or down, as the shot will see it: the camera picks its subject by what each frame would cut.
   const bodies: NonNullable<typeof box.bodies> = [];
   for (const unit of placedUnits) {
-    if (unit.linkedParent) continue;
+    // a Mammoth on its side is as much in the way as if it stood, and so is a horse by its rider
+    const lies = unit.isDead && !unit.hasLeft ? unitLife?.keel.lying(unit) : null;
+    if (lies) bodies.push({ ...lies, y: groundHeightAt(lies.x, lies.z), standing: false, survivor: false, giant: false, fx: 0, fz: 1 });
+    if (lies || unit.linkedParent || unit.hasLeft || (unit.isDead && unitLife?.keel.gone(unit))) continue;
     const bounds = unit.body.root.getHierarchyBoundingVectors();
     const ground = groundHeightAt(unit.position.x, unit.position.z); // the battle is flat; the shot is of men on a hill
-    const survivor = !unit.isDead && (winner === null || unit.team === winner);
+    const survivor = !unit.isDead && !unit.isBolting && (winner === null || unit.team === winner); // (a horse that ran off has won nothing: the shot was of the empty lawn it had crossed)
     const giant = !unit.isDead && bounds.max.y - unit.position.y > 4.2;
     const footprint = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) / 2;
     bodies.push({
@@ -2934,7 +3417,14 @@ function frameSurvivorsForResult(winner: number | null): void {
     box.group = { x: near.reduce((sum, s) => sum + s.x, 0) / near.length, z: near.reduce((sum, s) => sum + s.z, 0) / near.length };
   }
   box.bodies = bodies;
-  camCtrl.frameSurvivors(box);
+  camCtrl.frameSurvivors(box, resultCovers());
+}
+
+/** What of the picture's height the result's boards cover, at its top and at its foot, as they are laid out (they swing in): the winners are framed in what they leave */
+function resultCovers(): { top: number; foot: number } | undefined {
+  const height = resultOverlayEl.offsetHeight, [sign, ways] = [".result-band-top", ".result-band-bottom"].map((s) => resultOverlayEl.querySelector<HTMLElement>(s));
+  if (mirrorRole === "worker" || !height || !sign || !ways) return undefined; // (hidden for a capture)
+  return { top: (sign.offsetTop + sign.offsetHeight) / height, foot: 1 - ways.offsetTop / height };
 }
 
 function formatTeamLabel(team: number | null): string {
@@ -2973,6 +3463,25 @@ function selectPeakImpactPath(unitDebug: {
     }
   }
   return best;
+}
+
+/** What each unit set down came to: who of it still stands, and to whom the rest fell */
+function tallyBattle(): Pick<BattleRecap, "sides" | "best"> {
+  const sides: BattleRecap["sides"] = [{ sent: 0, left: 0 }, { sent: 0, left: 0 }];
+  const felled = new Map<RuntimeUnit, number>();
+  const roots = placedUnits.filter((unit) => unit.company === unit && unit.spawnRole === "placed");
+  let best: RuntimeUnit | null = null;
+  for (const root of roots) {
+    const men = placedUnits.filter((unit) => unit.company === root), side = sides[root.team];
+    side.sent++;
+    if (men.some((man) => !man.isDead && man.countsTowardVictory)) side.left++;
+    else {
+      const by = men.reduce((last, man) => (man.diedAt > last.diedAt ? man : last), root).struckBy?.company;
+      if (by) felled.set(by, (felled.get(by) ?? 0) + 1);
+    }
+    if (root.harmDone > (best?.harmDone ?? 0)) best = root;
+  }
+  return { sides, best: best && { unitId: best.definition.id, displayName: best.definition.displayName, team: best.team, harm: Math.round(best.harmDone), felled: felled.get(best) ?? 0 } };
 }
 
 function buildBattleRecap(result: BattleResult): BattleRecap {
@@ -3039,6 +3548,8 @@ function buildBattleRecap(result: BattleResult): BattleRecap {
       teamB: result.teamBLiving,
       source: "BattleResult.teamLivingFields",
     },
+    ...tallyBattle(),
+    timedOut: result.teamALiving > 0 && result.teamBLiving > 0,
     mostImpactedTarget,
     summaryLines,
   };
@@ -3055,14 +3566,18 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
   }
   if (btnResultSecondaryEl) {
     btnResultSecondaryEl.textContent = campaignSession
-      ? (!result.isDraw && result.winner === 0 ? "Replay" : "Sandbox")
+      ? (!result.isDraw && result.winner === 0 ? "Fight it again" : "Sandbox")
       : "Reset";
     // Sandbox shows the one continue prompt, as TABS does; R still resets
     btnResultSecondaryEl.style.display = campaignSession ? "" : "none";
   }
-  // TABS shows one word; only a lost campaign battle reads as a defeat
+  // Who has won: in a level the player or not, in the sandbox, where both sides are his, which of them
   resultOverlayEl.dataset.winner = result.isDraw ? "draw" : String(result.winner);
-  resultTitleEl.textContent = result.isDraw ? "Draw" : (campaignSession && result.winner !== 0 ? "Defeat!" : "Victory!");
+  resultTitleEl.textContent = result.isDraw ? "Draw" : campaignSession ? (result.winner === 0 ? "Victory!" : "Defeat!") : (result.winner === 0 ? "Red wins!" : "Blue wins!");
+  const { best, sides, timedOut } = lastBattleRecap;
+  showTally(document.getElementById("resultTally")!, { sides, best, seconds: result.durationSeconds }, best && portraitOf(best.unitId, "unit-portrait"),
+    timedOut ? (result.isDraw ? "Time ran out with as many left on both sides." : `Time ran out, and ${result.winner === 0 ? "red" : "blue"} had more left.`)
+      : campaignSession?.unlimited && !result.isDraw && result.winner === 0 ? "Won with Unlimited on, so the level is not ticked off." : "");
   resultDetailEl.textContent = lastBattleRecap.summaryLines.join("\n");
   resultOverlayEl.classList.add("visible");
   // Only a battle the render loop played out gets its sting (live), not one a scenario check ran
@@ -3073,7 +3588,7 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
     // A win on the stage's budget is kept as cleared; an Unlimited win is not
     if (isPlayerVictory && !campaignSession.unlimited) markScenarioCleared(campaignSession.campaignId, campaignSession.scenarioId);
     const outcomeText = isPlayerVictory
-      ? "Click Play the next level to continue, or Replay to run this battle again."
+      ? "Click Play the next level to continue, or Fight it again to run this battle again."
       : "Click Retry to replay this campaign battle.";
     resultDetailEl.textContent += `\n${outcomeText}`;
     clearPendingCampaignResolution();
@@ -3140,7 +3655,7 @@ function standAsPlaced(): void {
   setRemoveMode(false);
   camCtrl.returnToPlacementView();
   bodyEl.classList.remove("in-battle");
-  setPlacementGuidesVisible(scene, true);
+  showGuides(true);
   stateMachine.setState(GameState.Placement);
 }
 
@@ -3169,7 +3684,8 @@ function loadCampaignScenario(statusMessage?: string): void {
   updateBudgetDisplay();
   updateSelectedUnitDisplay();
   resultOverlayEl.classList.remove("visible");
-  showStatus(statusMessage ?? `${activeCampaign.displayName}: ${activeScenario.displayName}`);
+  if (statusMessage === undefined) sayPlace(`${activeCampaign.displayName}: ${activeScenario.displayName}`);
+  else showStatus(statusMessage);
   fetchPhotosAhead(campaignSession);
 }
 
@@ -3187,10 +3703,10 @@ function advanceCampaignAfterVictory(): void {
   campaignSession = nextSession;
   loadCampaignScenario(
     advanced
-      ? `Advanced to ${getActiveCampaignDefinition()?.displayName}.`
+      ? `On to ${getActiveCampaignDefinition()?.displayName}.`
       : sameCampaignAdvance
-        ? `Advanced to ${getActiveCampaignScenarioDefinition()?.displayName}.`
-        : "Final campaign cleared. Replaying the final battle.",
+        ? ""
+        : "That was the last level of all. Here it is again.",
   );
 }
 
@@ -3228,7 +3744,7 @@ function leaveCampaignMode(): void {
   buildUnitPanel();
   updateBudgetDisplay();
   updateSelectedUnitDisplay();
-  showStatus(`Sandbox: ${activeMapInstance.displayName}.`);
+  sayPlace(`Sandbox: ${activeMapInstance.displayName}.`);
 }
 
 function buildSuggestedCampaignPlayerPlacements(scenario: CampaignScenarioDefinition): CampaignPlacementSpec[] {
@@ -3657,6 +4173,11 @@ interface BattleRecap {
     teamB: number;
     source: "BattleResult.teamLivingFields";
   };
+  /** The units each side set down, and how many of them have anyone left standing */
+  sides: [{ sent: number; left: number }, { sent: number; left: number }];
+  /** Whoever took the most health off the enemy, and how many of their units fell to him (combat/tally.ts) */
+  best: null | { unitId: string; displayName: string; team: number; harm: number; felled: number };
+  timedOut: boolean;
   mostImpactedTarget: null | {
     unitId: string;
     displayName: string;
@@ -5102,6 +5623,8 @@ scene.onPointerObservable.add((pointerInfo) => {
 
   if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
     if (isMouse && evt.button === 0) beginPaintStroke(scene.pointerX, scene.pointerY);
+    // (it hangs over the field, and whoever touches that has read it)
+    if (evt.pointerType === "touch") unitBoard.hide();
     return;
   }
 
@@ -5112,7 +5635,10 @@ scene.onPointerObservable.add((pointerInfo) => {
 
   if (pointerInfo.type === PointerEventTypes.POINTERMOVE) {
     // A finger has no hover: the ghost is the mouse's
-    if (evt.pointerType !== "touch") previewPlacementAt(scene.pointerX, scene.pointerY);
+    if (evt.pointerType !== "touch") {
+      previewPlacementAt(scene.pointerX, scene.pointerY);
+      lookAtMan(scene.pointerX, scene.pointerY);
+    }
     if (paintStroke) {
       // A release off the canvas never sends the up: the held button is the truth
       if (evt.buttons & 1) continuePaintStroke(scene.pointerX, scene.pointerY);
@@ -5130,10 +5656,45 @@ scene.onPointerObservable.add((pointerInfo) => {
       if (removeMode) {
         tryRemoveUnit(scene.pointerX, scene.pointerY, true);
       } else {
-        tryPlaceUnit(scene.pointerX, scene.pointerY);
+        // (a tap on a man asks who he is: there is no room for another where he stands)
+        const man = unitUnderPointer(scene.pointerX, scene.pointerY);
+        if (!tryPlaceUnit(scene.pointerX, scene.pointerY, { quiet: man !== null }) && man) unitBoard.awhile(man.definition);
       }
     }
   }
+});
+
+/** The man the mouse rests on in placement, and what is known of him: the enemy of a level, or whoever stands in an army set down a while ago */
+const MAN_REST_MS = 260;
+let restTimer: ReturnType<typeof setTimeout> | null = null;
+let lookedAt: RuntimeUnit | null = null;
+/** Whom the mouse has just set down: it rests on him without asking who he is, and the board stood where the next was to go. Till it has been off him */
+let justSet: RuntimeUnit | null = null;
+function lookAtMan(x: number, y: number): void {
+  if (restTimer) clearTimeout(restTimer);
+  restTimer = null;
+  const under = lookedAt || justSet ? unitUnderPointer(x, y) : null;
+  if (lookedAt && (paintStroke || under !== lookedAt)) lookAway();
+  if (justSet && !paintStroke && under !== justSet) justSet = null;
+  if (lookedAt || paintStroke) return;
+  restTimer = setTimeout(() => {
+    restTimer = null;
+    const man = stateMachine.currentState === GameState.Placement && !paintStroke && !openPage() ? unitUnderPointer(x, y) : null;
+    if (!man || man === justSet) return;
+    lookedAt = man;
+    unitBoard.byPointer(man.definition, x, y);
+  }, MAN_REST_MS);
+}
+function lookAway(): void {
+  if (restTimer) clearTimeout(restTimer);
+  restTimer = null;
+  if (lookedAt) unitBoard.hide();
+  lookedAt = null;
+}
+canvas.addEventListener("pointerleave", () => {
+  lookAway();
+  // The unit in hand goes with the mouse: left where the field was last touched, it stood there like one set down while the mouse was on the cards
+  clearPlacementGhost();
 });
 
 /** The full page over the field (the maps, the levels), and how it is put away */
@@ -5153,6 +5714,13 @@ window.addEventListener("keydown", (e) => {
   }
   // The game's keys are for the field, not for one that a page hides: Space would begin its battle, R clear it
   if (closePage) return;
+  // (with Ctrl held a key is the browser's, but for undo and redo)
+  if (e.ctrlKey || e.metaKey) {
+    if (isTextEntryTarget(e.target) || (e.code !== "KeyZ" && e.code !== "KeyY")) return;
+    e.preventDefault();
+    undoEdit(e.code === "KeyZ" && !e.shiftKey);
+    return;
+  }
 
   if (CAMERA_MOVEMENT_KEYS.has(e.code)) {
     if (isTextEntryTarget(e.target)) return;
@@ -5179,7 +5747,12 @@ window.addEventListener("keydown", (e) => {
       else if (stateMachine.currentState === GameState.Placement) startBattle();
       else stopBattle();
       break;
-    case "KeyR":
+    case "Digit1": case "Digit2": case "Digit3": case "Digit4":
+      if (isTextEntryTarget(e.target)) return;
+      setBattlePace(PACES[Number(e.code.slice(5)) - 1]);
+      break;
+    case "KeyR": // (not in a battle: it lies by E, which turns the view, and swept both armies off in the thick of it)
+      if (isTextEntryTarget(e.target) || stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Countdown) return;
       resetBattle();
       break;
     case "KeyN":
@@ -5192,6 +5765,11 @@ window.addEventListener("keydown", (e) => {
       if (isTextEntryTarget(e.target)) return;
       setHealthBarsShown(!healthBars.enabled);
       showStatus(healthBars.enabled ? "Health bars on (H)" : "Health bars off (H)");
+      break;
+    case "Home": // the field whole again, as it was first seen
+      if (isTextEntryTarget(e.target) || stateMachine.currentState !== GameState.Placement) return;
+      e.preventDefault();
+      lookFromOpening();
       break;
     case "KeyM":
       if (isTextEntryTarget(e.target)) return;
@@ -5227,6 +5805,8 @@ const gameApi = {
   clearPlacementPreview: clearPlacementGhost,
   resetBattle,
   playAgain,
+  /** The view the field was opened on (ui/openingView.ts), and whether it is still seen so */
+  openingView: () => ({ ...camCtrl.opening, now: camCtrl.atOpening }),
   openCampaignPicker: () => toggleCampaignOverlay(true),
   closeCampaignPicker: () => toggleCampaignOverlay(false),
   openMapPicker: () => toggleMapPicker(true),
@@ -5279,6 +5859,14 @@ const gameApi = {
   listObstacles: () => activeMapInstance.obstacles.map((o) => (o.type === "box" ? { type: o.type, x: o.center.x, z: o.center.z, hx: o.halfX, hz: o.halfZ, h: o.height ?? null } : { type: o.type, x: o.center.x, z: o.center.z, r: o.radius, h: o.height ?? null })),
   // A siege blast at (x, z), drawn as one is in battle (for probes of what a blast draws)
   presentBlast: (x: number, z: number, scale = 1) => impactPresentation.presentExplosion(new Vector3(x, 0, z), scale),
+  // What a click there would do, with the unit in hand, and nothing done (loop/scripts/probes/yards-check.mjs holds the marked ground against it)
+  probePlacement: (screenX: number, screenY: number, unitId = selectedUnitId) => {
+    const point = groundUnder(screenX, screenY), def = getUnit(unitId);
+    if (!point || !def) return null;
+    point.y = 0;
+    const team = point.x < 0 ? 0 : 1;
+    return { x: point.x, z: point.z, team, why: whyNotThere(team, point, def.collisionRadius), radius: def.collisionRadius, marked: yards?.at(point.x, point.z) ?? null };
+  },
   loadMapForCapture: (mapId: string) => {
     if (campaignSession) leaveCampaignMode();
     resetBattle();
@@ -5440,6 +6028,11 @@ const gameApi = {
   toggleRemoveMode,
   skipTitleIntro: dismissTitleIntro,
   spawnUnit: spawnHarnessUnit,
+  /** Who stands where he was set down, both sides' */
+  placedMen: () => placedUnits.filter((unit) => !unit.linkedParent).map(manOf),
+  readyBattles: () => READY_BATTLES,
+  /** Lays a battle out as the page of battles does; how many of its men could not be set down */
+  layBattle,
   /** Harness: takes the root unit at this index of placedUnits (null lets go), with the keys held, the heading and the attack button as given */
   manualHold: (index: number | null, input: { keys?: string[]; yaw?: number; attack?: boolean } = {}) => {
     if (index === null) { letGoUnit(); return null; }
@@ -5542,7 +6135,7 @@ const gameApi = {
   // Map picker thumbnails (loop/scripts/map-thumbs.mjs): a high oblique on the loaded map, fitted to its placement zones and its terrain's
   // height there, so a small map (the Simulation ramps) fills the tile as well as a big island does
   frameMapThumbnail: (spread = 1.1, beta = 0.9) => {
-    setPlacementGuidesVisible(scene, false); // a picture of the map, not of where to place
+    showGuides(false); // a picture of the map, not of where to place
     const zones = activeMapInstance.placementZones ?? activeMapInstance.zones;
     const xs = zones.flatMap((z) => [z.center.x - z.size.x / 2, z.center.x + z.size.x / 2]);
     const zs = zones.flatMap((z) => [z.center.z - z.size.z / 2, z.center.z + z.size.z / 2]);
@@ -5568,6 +6161,8 @@ const gameApi = {
   listLiveUnits: () => placedUnits.filter((unit) => !unit.isDead),
   /** Draws every unit piece on its own (true) or joined by material (false): for comparing the two pictures of one frame */
   pauseDrawBatches: (paused: boolean) => { if (unitFactory.drawBatches) unitFactory.drawBatches.paused = paused; },
+  /** The glow's picture drawn whole, as it was, or only where it shows (render/glowPass.ts): for comparing two pictures of one frame. Returned: the meshes in it */
+  drawAllGlow: (all: boolean) => { glowPass.all = all; return glowPass.drawn; },
   /** Whether every piece is on the side it should be (a switch waits for the shader it needs) */
   drawBatchesSettled: () => unitFactory.drawBatches?.settled ?? true,
   // Phase 1 physics (physics/unitShapes.ts): each unit on the field with its collision shapes, how well they cover the rig they were fitted
@@ -5760,8 +6355,9 @@ const gameApi = {
 if (mirrorRole === "page") (gameApi as Record<string, unknown>).mirrorStats = () => ({ ...mirrorStats, mine: mirrored, mirrored: unitMirror!.size, mismatched: unitMirror!.mismatched, scene: { ...sceneMirrorSink!.counts } });
 /** A regression scenario run in the worker: its pass and every unit's end state, to compare with the same check run in the page */
 if (mirrorRole === "page") (gameApi as Record<string, unknown>).mirrorCheck = (name: unknown) => new Promise((done) => { const id = nextMirrorCheck++; mirrorChecks.set(id, done); battleWorker?.postMessage({ type: "check", id, name }); });
+lookFromOpening();
 // (a map look that is a file of its own, `?mapart=wood`, comes after the first map stands: that map is put up again in it, out of the battle's random numbers)
-(window as any).artReady = Promise.all([loadArtStyle(), mapArtComing?.then(() => withOwnRandom(() => putUpMap(activeMapInstance.id)))]).then(([name]) => { (window as any).artUnits = artUnitIds(); return name; });
+(window as any).artReady = Promise.all([loadArtStyle(), mapArtComing?.then(() => withOwnRandom(() => putUpMap(activeMapInstance.id)))]).then(([name]) => { (window as any).artUnits = artUnitIds(); pageStands = true; return name; });
 (window as any).MOVBattle = gameApi;
 // The worker is a second copy of the game: it is started at the player's first click or key, once this one is up, and is ready long before an
 // army is. A page no one plays (a capture script's) never pays for it.
@@ -5829,9 +6425,11 @@ let frameBegan = 0, frameWork = 0;
 if (mirrorRole === "worker") runWorkerLoop();
 else engine.runRenderLoop(() => {
   frameBegan = performance.now();
-  const real = engine.getDeltaTime() / 1000;
-  const dt = real * finaleStep(real);
-  const fixed = !stepByFrame && stateMachine.currentState === GameState.Simulation;
+  const real = engine.getDeltaTime() / 1000, slowed = finaleStep(real), dt = real * slowed;
+  const fighting = stateMachine.currentState === GameState.Simulation;
+  const fixed = fighting && (mirrored || !stepByFrame);
+  // How much of the worker's battle goes by in this frame (what is on its way still comes in when it is paused)
+  const gone = mirrored ? playout.go(real, !fighting ? slowed : battlePaused ? 0 : battleRate()) : 0;
   if (!fixed) { worldTimeSeconds += dt; stepDebt = 0; }
   camCtrl.update(real);
   steerManual(real);
@@ -5839,11 +6437,17 @@ else engine.runRenderLoop(() => {
   sfx.live = true;
   try {
     // paused (Space): no steps, so nothing of the battle moves; the camera still does
-    if (stateMachine.currentState === GameState.Simulation && battlePaused) stepDebt = 0;
+    if (fighting && mirrored) {
+      stepDebt = 0;
+      loopStats.frames++;
+      worldTimeSeconds += gone;
+      tick(gone, worldTimeSeconds);
+    } else if (fighting && battlePaused) stepDebt = 0;
     else if (fixed) {
-      stepDebt += dt;
+      const rate = battleRate(), most = Math.ceil(MAX_STEPS_A_FRAME * Math.max(1, rate));
+      stepDebt += dt * rate;
       let steps = Math.floor(stepDebt / BATTLE_STEP + STEP_SNAP);
-      if (steps > MAX_STEPS_A_FRAME) { loopStats.dropped += steps - MAX_STEPS_A_FRAME; steps = MAX_STEPS_A_FRAME; stepDebt = steps * BATTLE_STEP; }
+      if (steps > most) { loopStats.dropped += steps - most; steps = most; stepDebt = steps * BATTLE_STEP; }
       stepDebt -= steps * BATTLE_STEP;
       loopStats.frames++; loopStats.steps += steps;
       for (let i = 0; i < steps && stateMachine.currentState === GameState.Simulation && worldTimeSeconds < battleHoldAt - 1e-9; i++) {
@@ -5856,12 +6460,16 @@ else engine.runRenderLoop(() => {
   }
   if (stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result) sfx.pollBattle(simulation);
   readyWorkerField();
-  if (stateMachine.currentState === GameState.Placement) scout?.sight.work(2); // what stands where, for the battle's camera, before there is a battle
+  // what stands where, for the battle's camera, and where the field ends, for the marks of where to place: before there is a battle
+  if (stateMachine.currentState === GameState.Placement) { scout?.sight.work(2); if (!headless) fieldEdge.work(3); }
   healthBars.sync(simulation.units);
   syncPolish();
   aimManualCamera();
   stepTitleIntro(real);
   updateManualHud();
+  countOut();
+  syncFirstSteps();
+  openLinked();
   if (coveredFor(real) > 0.3) { pace?.rest(); return; }
   hideHeldSelf();
   scene.render();
@@ -5879,13 +6487,13 @@ function coveredFor(dt: number): number {
 
 /**
  * The worker's loop: the battle stepped in real time in fixed steps, nothing drawn, and after the steps of each turn every
- * mirrored unit's nodes sent to the page, with the fallen and the soft bodies' poses on them as a drawn frame would have them. One frame is in
- * flight at a time: the page hands the buffer back when it has written it, and a turn that finds it still out sends nothing.
+ * mirrored unit's nodes sent to the page, with the fallen and the soft bodies' poses on them as a drawn frame would have them. The page hands a frame's
+ * buffer back when it has written it, and says how many may be on their way at once (mirror/playout.ts): a turn that finds as many still out sends nothing.
  */
 function runWorkerLoop(): void {
   const post = (self as unknown as { postMessage(m: unknown, t?: Transferable[]): void }).postMessage.bind(self);
-  let last = performance.now(), out = false, outSince = 0, lastBattle = 0, sent = 0, stepMs = 0, packMs = 0, turns = 0, idleMs = 0, timed = 0, poseMs = 0, turnEnd = performance.now();
-  let spare: Float32Array | null = null;
+  let last = performance.now(), out = 0, most = 1, outSince = 0, lastBattle = 0, sent = 0, stepMs = 0, packMs = 0, turns = 0, idleMs = 0, timed = 0, poseMs = 0, turnEnd = performance.now();
+  const spares: Float32Array[] = [];
   let lastHit: unknown = null, lastAbility: unknown = null;
   /** A log's entries after `last`, found by reference (the logs are ring buffers, as in sfx.ts) */
   const newSince = <T>(log: readonly T[], last: unknown): T[] => {
@@ -5893,14 +6501,18 @@ function runWorkerLoop(): void {
     for (let i = log.length - 1; i >= 0; i--) if (log[i] === last) return log.slice(i + 1);
     return log.slice();
   };
-  (self as unknown as { mirrorReturn: (data?: Float32Array) => void }).mirrorReturn = (data) => { out = false; spare = data ?? null; };
+  (self as unknown as { mirrorReturn: (data: Float32Array | undefined, id: number, ahead: number) => void }).mirrorReturn = (data, id, ahead) => {
+    if (id === lastBattle) { out = Math.max(0, out - 1); outSince = performance.now(); most = ahead; }
+    if (data) spares.push(data);
+    if (spares.length > 3) spares.shift();
+  };
   const turn = (): void => {
     const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000);
     last = now;
     if (workerBattleId === 0 || stateMachine.currentState === GameState.Placement) { stepDebt = 0; turnEnd = now; setTimeout(turn, 30); return; }
-    if (workerBattleId !== lastBattle) { lastBattle = workerBattleId; out = false; lastHit = null; lastAbility = null; simulation.hitLog.length = 0; simulation.abilityLog.length = 0; }
+    if (workerBattleId !== lastBattle) { lastBattle = workerBattleId; out = 0; most = 1; lastHit = null; lastAbility = null; simulation.hitLog.length = 0; simulation.abilityLog.length = 0; }
     // The page has not taken a frame for a while (its tab is hidden): the battle waits for it
-    if (out && now - outSince > MIRROR_HOLD_MS) { stepDebt = 0; turnEnd = now; setTimeout(turn, 30); return; }
+    if (out > 0 && now - outSince > MIRROR_HOLD_MS) { stepDebt = 0; turnEnd = now; setTimeout(turn, 30); return; }
     idleMs += now - turnEnd;
     turns++;
     let stepped = 0;
@@ -5908,10 +6520,10 @@ function runWorkerLoop(): void {
       stepDebt += workerPaused ? 0 : dt * workerRate;
       // One step a turn, so the page's handed-back buffer is seen between any two steps (a racing replay takes up to its rate's worth); more
       // than six turns behind, the rest are let go
-      const most = Math.max(1, Math.ceil(workerRate));
+      const atOnce = Math.max(1, Math.ceil(workerRate));
       const owed = Math.floor(stepDebt / BATTLE_STEP + STEP_SNAP);
-      if (owed > 6 * most) { loopStats.dropped += owed - 6 * most; stepDebt = 6 * most * BATTLE_STEP; }
-      const steps = Math.min(owed, most);
+      if (owed > 6 * atOnce) { loopStats.dropped += owed - 6 * atOnce; stepDebt = 6 * atOnce * BATTLE_STEP; }
+      const steps = Math.min(owed, atOnce);
       stepDebt -= steps * BATTLE_STEP;
       for (let i = 0; i < steps && stateMachine.currentState === GameState.Simulation; i++) {
         worldTimeSeconds += BATTLE_STEP;
@@ -5924,7 +6536,7 @@ function runWorkerLoop(): void {
       stepDebt = 0;
       if (!workerResult) { const slow = dt * finaleStep(dt); worldTimeSeconds += slow; tick(slow, worldTimeSeconds); } // (the battle's last step is sent as it is)
     }
-    if ((stepped > 0 || stateMachine.currentState === GameState.Result) && !out && unitMirror && unitMirror.size > 0) {
+    if ((stepped > 0 || stateMachine.currentState === GameState.Result) && out < most && unitMirror && unitMirror.size > 0) {
       const t0 = performance.now();
       const spawns = mirrorSpawns.splice(0);
       if (mirrorBursts.length) mirrorCues.push({ k: "cotton", list: mirrorBursts.splice(0), at: worldTimeSeconds });
@@ -5932,8 +6544,7 @@ function runWorkerLoop(): void {
       ragdolls.drawPose();
       const tp = performance.now();
       poseMs += tp - t0;
-      const data = unitMirror.pack(spare);
-      spare = null;
+      const data = unitMirror.pack(spares.pop());
       ragdolls.restorePose();
       const made = sceneMirrorSource!.collect();
       const state = unitMirror.packState();
@@ -5941,8 +6552,7 @@ function runWorkerLoop(): void {
       lastHit = simulation.hitLog[simulation.hitLog.length - 1] ?? null;
       lastAbility = simulation.abilityLog[simulation.abilityLog.length - 1] ?? null;
       packMs += performance.now() - t0;
-      out = true;
-      outSince = performance.now();
+      if (out++ === 0) outSince = performance.now();
       sent++;
       const own = self as unknown as { msgMs?: number; dataMs?: number; msgN?: number };
       const timing = { stepMs, packMs, turns, idleMs, floats: data.length, poseMs, timed, msgMs: own.msgMs ?? 0, dataMs: own.dataMs ?? 0, msgN: own.msgN ?? 0, simMs: loopStats.simMs, restMs: loopStats.restMs, ticks: loopStats.ticks };
@@ -5981,7 +6591,7 @@ function tick(dt: number, nowSeconds: number): void {
   if (stateMachine.currentState === GameState.Simulation && mirrored) {
     // The battle is the worker's: this side only draws what it sends
     mirrorApply();
-    if (director.active) steerReplay(dt);
+    if (director.active) steerReplay(battlePaused ? 0 : engine.getDeltaTime() / 1000);
     else if (!galleryCaptureSession && !manual.unit) camCtrl.followBattle(computeBattleFocus(), dt);
     return;
   }
@@ -6011,7 +6621,11 @@ function tick(dt: number, nowSeconds: number): void {
   }
 }
 
-window.addEventListener("resize", () => engine.resize());
+window.addEventListener("resize", () => {
+  engine.resize();
+  // (a phone turned on its side: a field no one has moved about yet is fitted to the window as it is now)
+  if (camCtrl.atOpening && stateMachine.currentState === GameState.Placement) lookFromOpening();
+});
 
 function renderGameToText(): string {
   return JSON.stringify(buildGameStatePayload());

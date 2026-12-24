@@ -42,6 +42,7 @@ import type { PlacementZone } from "../map/placementValidator";
 import type { Obstacle } from "../map/obstacles";
 import { NavigationGrid } from "../map/navigation";
 import { DarkPeasantKit } from "./darkPeasant";
+import { acting } from "./tally";
 
 /** [S] 460 the aura each bearer's ring lays on the allies inside it (RuntimeUnit.applyAura), in place of the support heal. */
 const BEARER_AURA_KIND: Record<string, "haste" | "stay"> = { "legacy.flag_bearer": "haste", "legacy.banner_bearer": "stay" };
@@ -1281,7 +1282,7 @@ export class SimulationSystem {
   // [S] 369 balloon arrows loosed from the draw fist (renaissanceDress heldBalloonArrow): each held arrow and when the next is back in the hand
   private _arrowsAway = new Map<Node, number>();
   // Live snakes on the ground (SNAKE_LIVE), by team
-  private _snakes: { s: LiveSnake; team: number }[] = [];
+  private _snakes: { s: LiveSnake; team: number; by: RuntimeUnit | null }[] = [];
   // Banjo Walk (BANJO_WALK): the bards running their circles now, and which way each turns
   private _banjoWalks = new Map<RuntimeUnit, number>();
   private _banjoTurns = 0;
@@ -1589,11 +1590,13 @@ export class SimulationSystem {
   /**
    * The battle is over and only those off their feet are still on their way (main.ts, on random numbers of its own). A man's fall is played out in the steps after the one he
    * dies in, and the last man killed had none: he stood as he died among the men who had killed him, for as long as the result was up; and a winner the last blast had thrown
-   * hung in the air over them. The dead come down and lie; the living come down and get up. No one who stands is moved, and no one is hurt
+   * hung in the air over them. The dead come down and lie; the living come down and get up; a beast or a machine in the middle of a stroke carries it through (a Mammoth that
+   * had won stood on its hind legs till the result was closed). No one who stands is moved, and no one is hurt
    */
   settleFallen(dt: number, now: number): void {
     for (const unit of this._units) {
-      if (!unit.isDead && !unit.isAnchoredActor && !unit.hasLeft && (unit.offHisFeet || this.ragdolls?.holds(unit))) this._rising.set(unit, now + RISE_SECONDS);
+      if (unit.isDead || unit.isAnchoredActor || unit.hasLeft) continue;
+      if (unit.offHisFeet || this.ragdolls?.holds(unit) || (isVehicleUnit(unit.definition.id) && unit.animator.state === AnimState.Attacking)) this._rising.set(unit, now + RISE_SECONDS);
     }
     const rising = (unit: RuntimeUnit): boolean => now < (this._rising.get(unit) ?? -1);
     const falling = this._units.filter((unit) => {
@@ -1613,6 +1616,7 @@ export class SimulationSystem {
   update(dt: number, now: number): void {
     if (!this._isRunning) return;
     this._now = now;
+    acting.unit = null;
     if (this.projectileSystem) this.projectileSystem.abilityHook ??= this._logMissileAbility;
     if (this.projectileSystem) this.projectileSystem.snakeLand ??= this._landSnake;
     if (this.projectileSystem) this.projectileSystem.reelIn ??= this._reelIn;
@@ -1649,6 +1653,7 @@ export class SimulationSystem {
     if (this._jadeTornadoes.length > 0) this._stepJadeTornadoes(now);
 
     if (this.hazards.length > 0) {
+      acting.unit = null;
       for (const unit of this._units) {
         if (unit.isDead || unit.linkedParent) continue;
         const inHazard = this.hazards.some((hazard) => isPointInsideHazard(
@@ -1723,6 +1728,7 @@ export class SimulationSystem {
     if (this.manual && (this.manual.unit.isDead || this.manual.unit.hasLeft || this.manual.unit.isBolting)) this.manual = null;
     for (const unit of this._units) {
       if (unit.isDead || unit.isAnchoredActor) continue;
+      acting.unit = unit;
       if (this.manual?.unit === unit) { this._steerManual(unit, this.manual, now); continue; }
       // a fencer sliding back off his thrust is committed to it: no decision steers him until it ends
       if (this._recovers.has(unit) || this._balloonLifts.has(unit) ||
@@ -1754,6 +1760,7 @@ export class SimulationSystem {
   private _crewsFight(now: number): void {
     const C = WHEELBARROW_CREW, F = CREW_FIGHT;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.definition.id !== "farmer.wheelbarrow") continue;
       const crew = wheelbarrowCrew(unit.body);
       if (!crew) continue;
@@ -1839,6 +1846,7 @@ export class SimulationSystem {
   private _landBalloonFalls(now: number): void {
     const B = BALLOON_FALL;
     for (const [unit, fall] of this._balloonFalls) {
+      acting.unit = unit;
       if (now < fall.at) continue;
       this._balloonFalls.delete(unit);
       const man = fall.target;
@@ -1854,6 +1862,7 @@ export class SimulationSystem {
 
   private _stepBalloonLifts(now: number): void {
     for (const [unit, lift] of this._balloonLifts) {
+      acting.unit = unit;
       const target = lift.target;
       const age = now - lift.start;
       if (unit.isDead || target.isDead || age >= 1.8) {
@@ -1890,6 +1899,7 @@ export class SimulationSystem {
     for (const [unit, cling] of this._clings) if (!unit.isDead && !cling.target.isDead) riders.set(cling.target, (riders.get(cling.target) ?? 0) + 1);
     for (const [man, n] of riders) man.applySlow(Math.max(HALFLING_CLING.slowFloor, HALFLING_CLING.slow ** n), 0.25, now);
     for (const [unit, cling] of this._clings) {
+      acting.unit = unit;
       const man = cling.target;
       if (unit.isDead || man.body.root.isDisposed()) {
         this._clings.delete(unit);
@@ -1931,6 +1941,7 @@ export class SimulationSystem {
       v.nextAt = now + RCB_VOLLEY.every;
       v.attacker.faceTarget(v.target.position);
       const rail = handLaunchPoint(v.attacker) ?? v.attacker.getAttackOrigin().position;
+      acting.unit = v.attacker;
       const shape = resolveProjectileShape(v.attacker, getAttackProfile(v.attacker.definition.attackProfileId)) ?? "arrow";
       // [S] 516 (c.1 "bolt train crosses the air above the visible weapon"): each bolt runs flat off the rail (no arc) to the man's chest, the
       // line the laid crossbow points along (card: projectile speed 30, a 20 m bow)
@@ -1950,6 +1961,7 @@ export class SimulationSystem {
       fan.attacker.faceTarget(fan.target.position);
       const chest = this._chestOf(fan.target);
       const bells = this._pistolBells(fan.attacker);
+      acting.unit = fan.attacker;
       if (bells.length === 0) bells.push(fan.attacker.body.rightHand.getAbsolutePosition().clone());
       this.projectileSystem?.spawnPistolShot(bells.slice(0, 1), chest, F.flash);
       this._applyDirectOrSplash(fan.target, Math.max(1, Math.ceil(fan.damage / F.shots)), fan.splash, fan.attacker.team, fan.knockback.scale(1 / F.shots));
@@ -1971,6 +1983,7 @@ export class SimulationSystem {
         for (let i = 0; i < R.count; i++) rain.drops.push({ at: Vector3.Zero(), lands: now + R.fall + i * R.every, shown: false });
       }
       for (let i = rain.drops.length - 1; i >= 0; i--) {
+        acting.unit = rain.attacker;
         const d = rain.drops[i];
         // the streak sets off as far ahead of the landing as the fall takes at the shot's speed
         if (!d.shown && now >= d.lands - R.up / 65) {
@@ -2039,6 +2052,7 @@ export class SimulationSystem {
   private _holdLatches(now: number): void {
     const L = VAMPIRE_LATCH;
     for (const [unit, latch] of this._latches) {
+      acting.unit = unit;
       const man = latch.target;
       if (!unit.isDead && !man.body.root.isDisposed() && man.isDead && latch.until === Infinity) latch.until = now + L.afterDeath;
       if (unit.isDead || man.body.root.isDisposed() || now >= latch.until) {
@@ -2200,6 +2214,7 @@ export class SimulationSystem {
     this._lashes = this._lashes.filter((l) => now < l.landAt);
     for (const l of due) {
       const { attacker, target } = l;
+      acting.unit = attacker;
       if (attacker.isDead || target.isDead || !this._units.includes(target)) continue;
       const at = this._chestOf(target);
       this.visualEffects?.spawnWhipTipBlast(at, W.radius);
@@ -2269,6 +2284,7 @@ export class SimulationSystem {
   private _stepSafeHurls(now: number): void {
     const S = SAFE_HURL;
     for (const h of [...this._safeHurls]) {
+      acting.unit = h.attacker;
       const age = now - h.t0;
       if (!h.landed) {
         const u = Math.min(1, age / h.dur);
@@ -2368,6 +2384,7 @@ export class SimulationSystem {
       if (now >= at) { held.setEnabled(true); this._presentsAway.delete(held); }
     }
     for (const p of [...this._presents]) {
+      acting.unit = p.attacker;
       if (!p.landed) {
         const u = Math.min(1, (now - p.t0) / p.dur);
         p.node.position.copyFrom(Vector3.Lerp(p.from, p.to, u));
@@ -2480,6 +2497,7 @@ export class SimulationSystem {
   private _cactusExplosions(now: number): void {
     const C = CACTUS_EXPLOSION;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (!C.units.has(unit.definition.id) || unit.isDead) continue;
       const seen = this._cactusHp.get(unit);
       const hp = unit.currentHealth;
@@ -2604,7 +2622,7 @@ export class SimulationSystem {
   private _maelstromReady = new Map<RuntimeUnit, number>();
   private _maelstroms: { unit: RuntimeUnit; at: Vector3; until: number; tickAt: number }[] = [];
   private _jadeTornadoReady = new Map<RuntimeUnit, number>();
-  private _jadeTornadoes: { team: RuntimeUnit["team"]; origin: Vector3; at: Vector3; direction: Vector3; start: number; tickAt: number }[] = [];
+  private _jadeTornadoes: { by: RuntimeUnit; team: RuntimeUnit["team"]; origin: Vector3; at: Vector3; direction: Vector3; start: number; tickAt: number }[] = [];
 
   private _tryJadeTornado(attacker: RuntimeUnit, target: RuntimeUnit, now: number): void {
     if (now < (this._jadeTornadoReady.get(attacker) ?? 0)) return;
@@ -2615,7 +2633,7 @@ export class SimulationSystem {
     direction.scaleInPlace(1 / distance);
     const at = attacker.position.add(direction.scale(Math.min(2.1, distance * 0.65)));
     at.y = target.position.y;
-    this._jadeTornadoes.push({ team: attacker.team, origin: at.clone(), at, direction, start: now, tickAt: now });
+    this._jadeTornadoes.push({ by: attacker, team: attacker.team, origin: at.clone(), at, direction, start: now, tickAt: now });
     this._jadeTornadoReady.set(attacker, now + 15);
     this.visualEffects?.spawnWindRing(() => at, 1.65, 1.6);
     this._logAbility(attacker, "tornado_swipe", now, at);
@@ -2624,6 +2642,7 @@ export class SimulationSystem {
   private _stepJadeTornadoes(now: number): void {
     this._jadeTornadoes = this._jadeTornadoes.filter(tornado => now - tornado.start < 1.6);
     for (const tornado of this._jadeTornadoes) {
+      acting.unit = tornado.by;
       tornado.at.copyFrom(tornado.origin).addInPlace(tornado.direction.scale((now - tornado.start) * 5));
       if (now < tornado.tickAt) continue;
       tornado.tickAt = now + 0.24;
@@ -2665,6 +2684,7 @@ export class SimulationSystem {
   private _stepMaelstroms(now: number): void {
     const M = SOLAR_MAELSTROM;
     for (const m of [...this._maelstroms]) {
+      acting.unit = m.unit;
       if (now >= m.tickAt && now < m.until) {
         m.tickAt = now + M.tick;
         for (const u of this._units) {
@@ -2730,6 +2750,7 @@ export class SimulationSystem {
     this._logAbility(attacker, "cast_curse", now, target.position);
     this._strikeLogged(attacker, target, 0, knockback.scale(0.3), now);
     const steps = Math.round(B.drain / B.tick);
+    target.noteStriker();
     this._drains.set(target, { until: now + B.drain + 1e-6, next: now + B.tick, damage: damage / steps });
     if (!target.isDead) {
       target.applyGhostCurse(B.seconds);
@@ -2740,6 +2761,7 @@ export class SimulationSystem {
 
   /** A blow that lands now and goes into the hit log (the capture's plain events). */
   private _strikeLogged(attacker: RuntimeUnit, man: RuntimeUnit, damage: number, impulse: Vector3, now: number): void {
+    acting.unit = attacker;
     man.applyDamage(damage, impulse);
     if (this.hitLog.length >= 200) this.hitLog.shift();
     worldMatrixChain(man.body.headTop);
@@ -2792,6 +2814,7 @@ export class SimulationSystem {
   private _holdImpales(now: number, over = false): void {
     const I = REAPER_IMPALE;
     for (const [man, imp] of this._impales) {
+      acting.unit = imp.holder;
       if (over && !man.isDead && !imp.holder.isDead) continue;
       const gone = imp.holder.isDead || !this._units.includes(imp.holder) || man.body.root.isDisposed();
       if (!gone && man.isDead && imp.until === Infinity) imp.until = now + I.afterDeath;
@@ -3987,6 +4010,7 @@ export class SimulationSystem {
   /** Every charging mammoth tramples the enemies its body meets ahead of its middle (MAMMOTH_CHARGE), each once per run; its own target ends the run. */
   private _trampleCharges(now: number): void {
     for (const [unit, run] of this._charges) {
+      acting.unit = unit;
       if (unit.isDead || !unit.isCharging) {
         unit.endCharge();
         this._charges.delete(unit);
@@ -4609,6 +4633,7 @@ export class SimulationSystem {
   }
 
   private _tryAttack(attacker: RuntimeUnit, target: RuntimeUnit, attackProfile: AttackProfile, now: number): void {
+    acting.unit = attacker;
     if (!attacker.canAttack(now)) return;
 
     if (attacker.definition.id === "secret.ice_giant" && this._tryIceBreath(attacker, target, now)) return;
@@ -5385,6 +5410,7 @@ export class SimulationSystem {
   private _firstLunges(now: number): void {
     const L = FIRST_LUNGE;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.isDead || unit.isToppled || unit.isDowned || this._lunged.has(unit) || this._recovers.has(unit)) continue;
       if (!(unit.definition.abilities ?? []).includes("lunge")) continue;
       let foe: RuntimeUnit | null = null, best = Infinity;
@@ -5419,6 +5445,7 @@ export class SimulationSystem {
     const H = PALADIN_HAMMER;
     this._hammers = this._hammers.filter((h) => {
       const t = now - h.t0;
+      acting.unit = h.unit;
       const u = Math.min(1, Math.max(0, (t - H.hang) / H.fall));
       h.hinge.rotation.x = H.raised + (H.down - H.raised) * u * u;
       if (u >= 1 && !h.struck) {
@@ -5453,6 +5480,7 @@ export class SimulationSystem {
   private _stepChrono(now: number): void {
     const C = CHRONO_TRANSFORM;
     for (const [unit, st] of this._chrono) {
+      acting.unit = unit;
       if (unit.isDead) { st.lights.setEnabled(false); continue; }
       const t = Math.min(1, (now - st.at) / C.settle), e = t * t * (3 - 2 * t);
       st.ring.position.set(st.home.x, st.home.y - st.drop * e, st.home.z * (1 - e));
@@ -5546,6 +5574,7 @@ export class SimulationSystem {
   /** Every step: each Chronomancer's rig follows his form and clock, his hover is drawn, and the Dial bursts when it is due */
   private _stepChronomancers(now: number): void {
     for (const unit of this._units) {
+      acting.unit = unit;
       if (getBehaviorPreset(unit) !== "iconic_chronomancer") continue;
       const st = this._chronoState(unit, now);
       const dt = Math.max(0, now - st.at);
@@ -5591,6 +5620,7 @@ export class SimulationSystem {
 
   private _aegisFields(now: number): void {
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.definition.id !== "good.celestial_aegis") continue;
       let state = this._aegisState.get(unit);
       // [S] 488 the field and orbs are built at spawn (unitFactory): these find them on her root
@@ -5642,6 +5672,7 @@ export class SimulationSystem {
   private _senseiTempests(now: number): void {
     const T = SENSEI_TEMPEST;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.definition.id !== "secret.sensei" || unit.isDead) continue;
       let st = this._tempest.get(unit);
       if (!st) { st = { ready: now + T.first, until: -1, pulse: 0 }; this._tempest.set(unit, st); }
@@ -5673,6 +5704,7 @@ export class SimulationSystem {
   private _cultistImplosions(now: number): void {
     const C = CULTIST_IMPLOSION;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.definition.id !== "evil.void_cultist" || unit.isDead || unit.isToppled || unit.isDowned) continue;
       const ready = this._implodeAt.get(unit);
       if (ready === undefined) { this._implodeAt.set(unit, now + C.first); continue; }
@@ -5709,6 +5741,7 @@ export class SimulationSystem {
   private _gravestoneWalls(now: number): void {
     const G = NECRO_GRAVES;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.definition.id !== "secret.necromancer" || unit.isDead || unit.isToppled || unit.isDowned || unit.linkedParent) continue;
       const ready = this._graveReady.get(unit);
       if (ready === undefined) { this._graveReady.set(unit, now + G.first); continue; }
@@ -5895,6 +5928,7 @@ export class SimulationSystem {
   }
 
   private _landMeleeBlow(attacker: RuntimeUnit, target: RuntimeUnit, damage: number, splashRadius: number, knockback: Vector3, now: number, impactOrigin: Vector3): void {
+    acting.unit = attacker;
     // A force push lands as a blast: its throws and topples by rule (RuntimeUnit.blastBlow)
     if (!attacker.definition.abilities?.includes("push_force") && attacker.definition.id !== REAPER_DEATH.id) { this._landMeleeBlowInner(attacker, target, damage, splashRadius, knockback, now, impactOrigin); return; }
     RuntimeUnit.blastBlow = true;
@@ -6164,6 +6198,7 @@ export class SimulationSystem {
     const keep: typeof this._bodyStrokes = [];
     for (const s of this._bodyStrokes) {
       const a = s.attacker;
+      acting.unit = a;
       if (a.isDead || a.isToppled || a.isDowned || !this._units.includes(a)) continue;
       // the aim: the weapon is brought onto the man it is meant for as the blow comes (BODY_AIM)
       // (a man on the ground is struck down at: the same moment, a wider turn, BODY_STOOP)
@@ -6283,6 +6318,7 @@ export class SimulationSystem {
     this._pendingBlows = this._pendingBlows.filter((b) => !isDue(b));
     for (const b of due) {
       const { attacker, target } = b;
+      acting.unit = attacker;
       if (b.track) { b.track.clock = "dropped"; b.track.state = target.isDead ? "dead" : target.physicsState; }
       if (attacker.isDead || attacker.isToppled || attacker.isDowned || target.isDead || !this._units.includes(attacker) || !this._units.includes(target)) continue;
       const reach = Math.max(
@@ -6325,6 +6361,7 @@ export class SimulationSystem {
     this._pendingThrows = this._pendingThrows.filter((t) => now < t.leavesAt);
     for (const t of due) {
       const { attacker, target } = t;
+      acting.unit = attacker;
       if (!this.projectileSystem || attacker.isDead || attacker.isToppled || attacker.isDowned || !this._units.includes(attacker)) continue;
       this.projectileSystem.statusFrom = attacker; // its statuses ride the missile (ProjectileSystem.statusFrom)
       this._logAbility(attacker, t.fromStaff ? "cast" : "throw", now);
@@ -6576,6 +6613,7 @@ export class SimulationSystem {
   private _landWizardCasts(now: number): void {
     const B = WIZARD_BLAST;
     for (const [unit, cast] of this._wizardCasts) {
+      acting.unit = unit;
       if (unit.isDead || unit.isToppled || unit.isDowned) { unit.animator.setStaffRaise(false); this._wizardCasts.delete(unit); continue; }
       if (!cast.done && now >= cast.blowAt && cast.spell) {
         // the spinning burst at a man alone (WIZARD_BLAST.knot)
@@ -6882,6 +6920,7 @@ export class SimulationSystem {
       this._logAbility(unit, H.kind, now, foe.position);
     }
     for (const [unit, f] of this._thorHammers) {
+      acting.unit = unit;
       if (unit.isDead) { f.prop?.setEnabled(true); this._thorHammers.delete(unit); continue; }
       if (f.back) f.to = unit.position.add(new Vector3(0, H.chest, 0));
       const to = f.to.subtract(f.pos);
@@ -6915,6 +6954,7 @@ export class SimulationSystem {
   private _kneelReadyAt = new Map<RuntimeUnit, number>();
   /** The small kit that runs on its own clock (ICE_DRAIN, LICH_STORM, MAMMOTH_SHAKE, VALKYRIE_FLIGHT, HIND_KICK, SHIELD_BASH). */
   private _stepSmallKit(now: number): void {
+    acting.unit = null;
     for (const [man, d] of this._drains) {
       if (man.isDead || now >= d.until) { this._drains.delete(man); continue; }
       if (now < d.next) continue;
@@ -6923,6 +6963,7 @@ export class SimulationSystem {
     }
     if (this._storms.length > 0) {
       for (const st of this._storms) {
+        acting.unit = st.attacker;
         if (now < st.next) continue;
         st.next = now + LICH_STORM.every;
         st.left--;
@@ -6933,6 +6974,7 @@ export class SimulationSystem {
       this._storms = this._storms.filter((st) => st.left > 0);
     }
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.isDead) continue;
       const id = unit.definition.id;
       if (id === MAMMOTH_SHAKE.id && unit.isMoving && !unit.isCharging && now >= (this._shakeAt.get(unit) ?? 0)) {
@@ -7081,7 +7123,7 @@ export class SimulationSystem {
         }
       }
       if (R.hide) for (const n of unit.body.root.getDescendants(false)) if (n.name === R.hide) hide(n as TransformNode);
-      if (R.actor) for (const c of unit.linkedChildren) hide(c.body.root);
+      if (R.actor) hide(unit.body.root); // (the beast is an actor of its own and lies there: he was seen twice, dead and on foot, and it not at all)
       if (R.oars) for (const n of longshipOarsmen(unit.body)) hide(n);
       const yaw = unit.body.root.rotation.y;
       const fwd = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), across = new Vector3(fwd.z, 0, -fwd.x);
@@ -7101,6 +7143,7 @@ export class SimulationSystem {
   private _stepJarls(now: number): void {
     const J = JARL, A = JARL.arena;
     for (const unit of this._units) {
+      acting.unit = unit;
       if (unit.definition.id !== J.id) continue;
       let st = this._jarls.get(unit);
       if (!st) { st = { last: unit.currentHealth, until: -1, ready: 0, enrages: 0, arenaAt: this._battleStartedAt + A.first, arena: null }; this._jarls.set(unit, st); }
@@ -7457,6 +7500,7 @@ export class SimulationSystem {
       if (attacker.definition.id === "secret.ice_mage" || attacker.definition.id === "secret.ullr") target.freezeHold(FREEZE_HOLD.hold, now);
       if (attacker.definition.id === ICE_DRAIN.id) {
         const blow = getAttackProfile(attacker.definition.attackProfileId).damage * (attacker.definition.damageMultiplier ?? 1);
+        target.noteStriker();
         this._drains.set(target, { until: now + ICE_DRAIN.seconds, next: now + ICE_DRAIN.tick, damage: blow * ICE_DRAIN.share });
       }
       this._logAbility(attacker, "status:freeze", now, target.position);
@@ -7520,10 +7564,12 @@ export class SimulationSystem {
   private _burnTickAt = 0;
   private _fearHits = new Map<RuntimeUnit, number>();
   private _stepBurning(now: number): void {
+    acting.unit = null;
     if (now < this._burnTickAt) return;
     this._burnTickAt = now + BURN_STATUS.tick;
     const burning = this._units.filter((u) => u.isBurning(now));
     for (const unit of burning) {
+      acting.unit = unit.struckBy;
       unit.applyDamage(BURN_STATUS.damage, Vector3.Zero());
       const left = unit.burnUntil - now;
       if (left < BURN_STATUS.keep) continue;
@@ -7570,6 +7616,7 @@ export class SimulationSystem {
     this._logMissileAbility("secret.necromancer", "status:curse", target.position);
   };
   private _stepNecroCurse(now: number): void {
+    acting.unit = null;
     const tickNow = now >= this._necroTickAt;
     if (tickNow) this._necroTickAt = now + NECRO_CURSE.tick;
     for (const [unit, team] of [...this._necroCursed]) {
@@ -7643,6 +7690,7 @@ export class SimulationSystem {
       if (!unit.isDead || unit.definition.id !== R.id || this._reaperDeaths.has(unit)) continue;
       const profile = getAttackProfile(unit.definition.attackProfileId);
       const blow = profile.damage * (unit.definition.damageMultiplier ?? 1);
+      acting.unit = unit;
       const pos = new Vector3(unit.position.x, 0, unit.position.z);
       this._reaperDeaths.set(unit, { at: now + R.wait, pos, damage: blow * R.pull.damage });
       this._reaperWave(pos, R.push.radius, blow * R.push.damage, 1);
@@ -7651,6 +7699,7 @@ export class SimulationSystem {
     }
     for (const [unit, wave] of this._reaperDeaths) {
       if (!wave || now < wave.at) continue;
+      acting.unit = unit;
       this._reaperDeaths.set(unit, null);
       this._reaperWave(wave.pos, R.pull.radius, wave.damage, -1);
       this.visualEffects?.spawnReaperBurst(wave.pos.clone(), R.pull.radius);
@@ -7686,6 +7735,7 @@ export class SimulationSystem {
     }
     for (const [unit, bomb] of this._deathBombs) {
       if (!bomb || now < bomb.at) continue;
+      acting.unit = unit;
       this._deathBombs.set(unit, null);
       this.visualEffects?.spawnExplosionBurst(bomb.pos.add(new Vector3(0, 0.4, 0)), B.scale);
       for (const man of [...this._units]) {
@@ -7704,6 +7754,7 @@ export class SimulationSystem {
   /** Each kick under way (spec at PIRATE_KICK): the man booted off his feet at its blow, the foot back down at its end. */
   private _landKicks(now: number): void {
     for (const [unit, kick] of this._kicks) {
+      acting.unit = unit;
       const K = kickOf(unit.definition.id);
       if (unit.isDead || unit.isToppled || unit.isDowned) { unit.animator.setKick(false); this._kicks.delete(unit); continue; }
       if (!kick.done && now >= kick.blowAt) {
@@ -7756,6 +7807,7 @@ export class SimulationSystem {
   private _whirlBombSpins(dt: number, now: number): void {
     const S = BOMB_SPIN;
     for (const [unit, spin] of this._bombSpins) {
+      acting.unit = unit;
       if (unit.isDead) { unit.animator.setBombSpin(false); this._bombSpins.delete(unit); continue; }
       unit.body.root.rotation.y += S.rate * dt;
       if (!spin.dropped && now >= spin.dropAt) {
@@ -7787,6 +7839,7 @@ export class SimulationSystem {
   /** Each butt under way (spec at BIG_HEADBUTT / HEADBUTT): the burst at its blow, the head back up at its end. */
   private _landButts(now: number): void {
     for (const [unit, butt] of this._butts) {
+      acting.unit = unit;
       const B = butt.spec;
       if (unit.isDead) { unit.animator.setCharging(false); unit.animator.setDive(false); this._butts.delete(unit); continue; }
       // [S] 401 the headbutter's sprawl after the dive (HEADBUTT_SPRAWL): the dive holds through the blow's own frame
@@ -7865,6 +7918,7 @@ export class SimulationSystem {
   /** Each hurled hull's touchdown (spec at LONGSHIP_HURL): the crush round where it lands, the hit log, the crew off the deck. */
   private _landHurledShips(now: number): void {
     for (const [unit, hurl] of this._hurled) {
+      acting.unit = unit;
       if (unit.isDead) { this._hurled.delete(unit); continue; }
       if (unit.landings <= hurl.landed) {
         // in flight: the carriers stay where they threw from, the hull sinks from their hands to the keel line (spec at LONGSHIP_HURL.sink)
@@ -7912,6 +7966,7 @@ export class SimulationSystem {
    */
   private _chopOars(dt: number, now: number): void {
     for (const [unit, t0] of this._oarsmen) {
+      acting.unit = unit;
       if (unit.isDead) { this._oarsmen.delete(unit); continue; }
       if (!swingLongshipCrew(unit.body, now - t0, dt)) continue;
       for (const at of landedOarsmenAt(unit.body)) {
@@ -7971,7 +8026,7 @@ export class SimulationSystem {
     snake.root.parent = root;
     snake.root.position.set(0, 0, -snake.bodyL);
     const now = RuntimeUnit.timeNowSeconds();
-    this._snakes.push({ s: { root, snake, born: now, bites: 0, restUntil: now + 0.15, lungeUntil: 0, phase: 0 }, team });
+    this._snakes.push({ s: { root, snake, born: now, bites: 0, restUntil: now + 0.15, lungeUntil: 0, phase: 0 }, team, by: acting.unit });
     this._logMissileAbility("ancient.snake_archer", "snake_land", root.position);
   };
 
@@ -7979,7 +8034,8 @@ export class SimulationSystem {
   private _slitherSnakes(dt: number, now: number): void {
     const L = SNAKE_LIVE;
     for (let i = this._snakes.length - 1; i >= 0; i--) {
-      const { s, team } = this._snakes[i];
+      const { s, team, by } = this._snakes[i];
+      acting.unit = by;
       const foe = this._nearestFoe(s.root.position, team);
       if (s.bites >= L.bites || now - s.born >= L.life || !foe) {
         this.visualEffects?.spawnSmokePuff(s.root.position.clone());
@@ -8275,6 +8331,7 @@ export class SimulationSystem {
   }
 
   private _steerManual(unit: RuntimeUnit, m: ManualControl, now: number): void {
+    acting.unit = unit;
     const attackProfile = getAttackProfile(unit.definition.attackProfileId);
     this._clearPathState(unit);
     unit.setSpinning(false);

@@ -1,6 +1,8 @@
+import { groundHeightAt } from "../map/terrain";
 import { seededRandom } from "../physics/random";
 import { ArcRotateCamera, ArcRotateCameraPointersInput, Vector3, Scene } from "@babylonjs/core";
 import type { BattleView, Body, Fight, Scout } from "./battleView";
+import { OPENING, openingView, type Frame, type Spot } from "./openingView";
 import { TouchCamera } from "./touchCamera";
 
 export type GalleryCameraPresetId =
@@ -58,11 +60,6 @@ function shotOf(view: CameraViewState, bodies: readonly ShotBody[]): Body[] {
 
 /** The placement view's zoom: the key pan's pace is in proportion to the zoom from here out, and to its square root closer in */
 const PAN_REF_RADIUS = 88;
-/**
- * How a battlefield is first seen: steep, near top-down, the far rim at the top of the frame (beta, the pitch), and from as far off as has the island
- * fill the frame, its end rims at the left and right edges (radius)
- */
-const OPENING_VIEW: CameraViewState = { alpha: -Math.PI / 2, beta: Math.PI / 6, radius: 88, target: { x: 0, y: 0, z: 0 } };
 
 export class CameraController {
   readonly camera: ArcRotateCamera;
@@ -98,12 +95,13 @@ export class CameraController {
   private _standoffAim: CameraViewState | null = null;
   private _battleDrop = 0;
   private _prebattleView: CameraViewState | null = null;
+  private _opening: CameraViewState | null = null;
   private _prebattleBetaLimits: { lower: number | null; upper: number | null; radius: number | null; fov: number } | null = null;
 
   constructor(scene: Scene, canvas: HTMLCanvasElement) {
     this.isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
 
-    this.camera = new ArcRotateCamera("camera", OPENING_VIEW.alpha, OPENING_VIEW.beta, OPENING_VIEW.radius, Vector3.Zero(), scene);
+    this.camera = new ArcRotateCamera("camera", OPENING.alpha, OPENING.beta, OPENING.most, Vector3.Zero(), scene);
 
     this.camera.lowerRadiusLimit = 8;
     this.camera.upperRadiusLimit = 120;
@@ -448,6 +446,7 @@ export class CameraController {
   /** Drift from the battle view onto the survivors: a slow close shot, a human winner about half the height between the result bands. */
   frameSurvivors(
     box: { minX: number; maxX: number; minZ: number; maxZ: number; baseY: number; height: number; focus: { x: number; z: number }; giant?: { x: number; z: number }; group?: { x: number; z: number }; bodies?: ShotBody[] },
+    covered = { top: 0.169, foot: 0.169 },
     durationSeconds = 2,
   ): CameraViewState | null {
     if (!this._prebattleView) return null;
@@ -460,12 +459,17 @@ export class CameraController {
     this._standoffAim = null;
     const from = this.captureViewState();
     const halfSpan = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) / 2;
-    // The bands cover the top and bottom of the frame, so a survivor gets ~0.28 radius of height either side of
-    // the target. A giant among the survivors is not fitted: the shot stands 4.5 to 6 off the human-sized survivor farthest from it and aims 0.8 above the ground, so the giant crops and the humans are not specks under it.
+    // The result's boards cover the top and bottom of the frame (`covered`, shares of its height) and leave `strip` of height either side of the middle of what is open,
+    // per unit of distance, and `across` of width (little on a phone held upright). Everything is fitted about the aim, and last the aim goes up by `under`, the eye
+    // staying where it is: so what was fitted comes to the middle of the open part, and not of the picture. A giant among the survivors is not fitted: the shot stands 4.5 to 6 off the human-sized survivor farthest from it and aims 0.8 above the ground, so the giant crops and the humans are not specks under it.
+    const half = Math.tan(this.camera.fov / 2);
+    const strip = half * (1 - covered.top - covered.foot);
+    const under = half * (covered.top - covered.foot);
+    const across = Math.min(0.6, 0.8 * half * this.camera.getEngine().getAspectRatio(this.camera));
     const giant = box.height > 4.2;
     const tall = Math.min(box.height, 4.2);
-    const fitHeight = (tall * 0.5 + 0.7) / 0.28;
-    const fitSpan = (halfSpan + 1.5) / 0.6;
+    const fitHeight = (tall * 0.5 + 0.7) / strip;
+    const fitSpan = (halfSpan + 1.5) / across;
     // A group too spread out for a close shot is not fitted: the camera goes to the survivor nearest its middle.
     const MAX_RADIUS = 11;
     const spread = fitSpan > MAX_RADIUS;
@@ -494,9 +498,11 @@ export class CameraController {
       },
     };
     if (box.bodies) {
-      this._pickSubject(to, box.bodies, box.baseY);
+      this._pickSubject(to, box.bodies, box.baseY, strip, across);
       to.alpha = from.alpha + Math.atan2(Math.sin(to.alpha - from.alpha), Math.cos(to.alpha - from.alpha)); // still the short way round
     }
+    to.target.y += under * to.radius;
+    to.beta = Math.acos(Math.max(-0.9, Math.min(0.99, Math.cos(to.beta) - under)));
     this.camera.lowerRadiusLimit = Math.min(this.camera.lowerRadiusLimit ?? to.radius, to.radius);
     this.camera.upperBetaLimit = Math.max(this.camera.upperBetaLimit ?? to.beta, to.beta);
     this._swoop(from, to, this.scout && !this.scout.way(from, to) ? 0 : durationSeconds, lens); // a cut, where the way there is through a wall
@@ -515,16 +521,21 @@ export class CameraController {
    * against it from behind, so of two clean places the one the survivors and the giant's head look toward wins. A winning giant cut by a band or an edge is a
    * headless wall and costs more than any other cut body.
    */
-  private _pickSubject(to: CameraViewState, bodies: ShotBody[], base: number): void {
+  private _pickSubject(to: CameraViewState, bodies: ShotBody[], base: number, strip: number, across: number): void {
     const HIDDEN = 5; // added for a shot whose subject cannot be seen for the scenery (as much less as it can)
     const RAISED = 0.45; // added for each step up the eye goes to see over it
     const CROWD = 1.6; // taken off for a shot with six of the winners whole in it, or all there are, and as much less as there are fewer: an archer alone at the back was cleaner than the men who won it, and got the picture
     const UNLIT = 0.35; // added for a shot straight into the lamp, with every face in its own shadow
-    const BAND = 0.28; // the height either side of the aim that the result bands leave, per unit of distance
+    const BAND = strip; // the height either side of the aim that the result bands leave, per unit of distance
+    const NARROW = Math.min(1, 0.3 + across / 0.6); // on a phone held upright fewer men are taken together, with less room at their sides
+    const FARTHEST = 11; // from men
     const STEPS = 12;
     const FACE_SIDE = 0.4; // what a winner seen side-on counts for, of the 1 he counts face-on; his back counts 0.2 against
     const HEADLESS = 2; // added to the cut of a winning giant
     const CORPSE_CUT = 0.15; // what a cut corpse counts for, of a cut standing body
+    const COVERS = 20, LET_BE = 0.1; // and what one well this side of the winners adds for all of the picture, had it that much, less the share that is let be: a king lying a step before the lens was a red wall across the corner, but for a trifle there the shot went round to the winners' backs (and a giant lying among them is what the picture is of)
+    const SPECK = 0.3; // of the height between the bands: a winner who stands smaller than this counts for less of the crowd (one man alone had the rest behind him, far off, and got the picture)
+    const GRASS = 0.7; // the eye stands no lower over the ground: from 11 m off it was down among the blades
     const halfWidth = Math.tan(this.camera.fov / 2) * this.camera.getEngine().getAspectRatio(this.camera);
     const most = Math.max(1, Math.min(6, bodies.filter((b) => b.survivor).length));
     const score = (view: CameraViewState): number => {
@@ -558,7 +569,7 @@ export class CameraController {
           // front: 1 looking straight at the lens, -1 with his back to it
           const front = ((eyeX - b.x) * b.fx + (eyeZ - b.z) * b.fz) / Math.max(0.01, Math.hypot(dx, dz));
           // The men together count for 1.5 at most; a giant counts on top of them, so a crowd round its feet does not drown out which way its head points
-          if (b.survivor) whole++;
+          if (b.survivor) whole += Math.min(1, (size / SPECK) ** 2);
           if (b.survivor && b.giant) giants += Math.min(1.5, size * 2) * (FACE_SIDE + (1 - FACE_SIDE) * front);
           else if (b.survivor) shown += Math.min(0.25, size) * (FACE_SIDE + (1 - FACE_SIDE) * front);
           else if (b.standing && along < reach * 0.6) cuts += size;
@@ -566,6 +577,10 @@ export class CameraController {
         }
         // A corpse run off by an edge or the lower band is ground litter and counts little; at full weight the dead heaped before a giant kept every place in front of it out
         cuts += (0.3 + 3 * size) * (b.standing ? 1 : CORPSE_CUT) + (b.survivor && b.giant ? HEADLESS : 0);
+        if (!b.standing && along < reach * 0.6) {
+          const high = Math.min(1, (top + BAND) / (2 * BAND)), wide = (Math.min(halfWidth, (aside + b.r) / depth) - Math.max(-halfWidth, (aside - b.r) / depth)) / (2 * halfWidth);
+          cuts += COVERS * Math.max(0, high * wide - LET_BE);
+        }
       }
       return cuts - Math.max(-1.5, Math.min(1.5, shown)) - giants - CROWD * Math.min(1, whole / most);
     };
@@ -577,12 +592,12 @@ export class CameraController {
     const stride = Math.max(1, Math.ceil(men.length / 16));
     for (let i = 0; i < men.length; i += stride) {
       // The men within 3 of this one are a knot: aimed at their middle, from as far off as holds them all and never nearer than a man stands whole
-      const knot = men.filter((m) => Math.hypot(m.x - men[i].x, m.z - men[i].z) <= 3);
+      const knot = men.filter((m) => Math.hypot(m.x - men[i].x, m.z - men[i].z) <= 3 * NARROW);
       const x = knot.reduce((sum, m) => sum + m.x, 0) / knot.length;
       const z = knot.reduce((sum, m) => sum + m.z, 0) / knot.length;
       const half = Math.max(...knot.map((m) => Math.hypot(m.x - x, m.z - z)));
       const y = to.target.y + knot.reduce((sum, m) => sum + m.y, 0) / knot.length - base; // over their own ground, on a hill
-      subjects.push({ x, y, z, radius: Math.max(4.5, (half + 1.5) / 0.6), beta: to.beta });
+      subjects.push({ x, y, z, radius: Math.min(FARTHEST, Math.max(4.5, (half + 1.5 * NARROW) / across)), beta: to.beta });
     }
     for (const g of bodies) {
       // A giant is a subject too, shot from a man's waist looking up at it: the eye stands 1 off the ground, far enough back that the giant's top is just under
@@ -590,16 +605,21 @@ export class CameraController {
       // man and corpse standing this side of the giant; from down here the ground is in the frame from 6 in front of the lens.
       if (!g.survivor || !g.giant) continue;
       const GIANT_PITCH = 0.12;
-      const back = Math.max((g.h - 1) / (BAND - 0.04 + GIANT_PITCH), (g.r + 1.5) / 0.6);
+      const back = Math.max((g.h - 1) / (BAND - 0.04 + GIANT_PITCH), Math.min(18, (g.r + 1.5 * NARROW) / across));
       subjects.push({ x: g.x, y: g.y + 1 + GIANT_PITCH * back, z: g.z, radius: back * Math.hypot(1, GIANT_PITCH), beta: Math.PI / 2 + Math.atan(GIANT_PITCH) });
     }
-    let best = to;
-    let bestScore = score(to) + hidden(to) - 0.2;
+    /** The view with its eye out of the grass */
+    const raised = (view: CameraViewState): CameraViewState => {
+      const off = view.radius * Math.sin(view.beta), low = groundHeightAt(view.target.x + Math.cos(view.alpha) * off, view.target.z + Math.sin(view.alpha) * off) + GRASS - view.target.y;
+      return scout && view.radius * Math.cos(view.beta) < low ? { ...view, beta: Math.acos(Math.min(0.9, low / view.radius)) } : view;
+    };
+    let best = raised(to);
+    let bestScore = score(best) + hidden(best) - 0.2;
     for (const s of subjects) {
       // Out from the fitted place both ways, so of two equally clean places the smaller swing is found first and kept
       for (let i = 0; i < STEPS; i++) {
         for (let up = 0; up < (scout ? 3 : 1); up++) {
-          const view: CameraViewState = { alpha: to.alpha + Math.ceil(i / 2) * (i % 2 === 0 ? -1 : 1) * (2 * Math.PI / STEPS), beta: s.beta - up * 0.3, radius: s.radius, target: { x: s.x, y: s.y, z: s.z } };
+          const view = raised({ alpha: to.alpha + Math.ceil(i / 2) * (i % 2 === 0 ? -1 : 1) * (2 * Math.PI / STEPS), beta: s.beta - up * 0.3, radius: s.radius, target: { x: s.x, y: s.y, z: s.z } });
           let found = score(view) + up * RAISED;
           if (found < bestScore) found += hidden(view);
           if (found < bestScore) {
@@ -674,9 +694,17 @@ export class CameraController {
     this.markOwn();
   }
 
-  /** The view of a battlefield as it is first seen, whatever the player last made of another's */
-  lookFromOpening(): void {
-    this.restoreViewState(OPENING_VIEW);
+  /** The view of a battlefield as it is first seen (openingView.ts), whatever the player last made of another's */
+  lookFromOpening(spots: readonly Spot[], frame: Frame): void {
+    this.restoreViewState((this._opening = openingView(spots, frame, this.camera.fov)));
+  }
+
+  get opening(): CameraViewState | null { return this._opening; }
+
+  /** Whether the field is still seen as it was first seen */
+  get atOpening(): boolean {
+    const c = this.camera, v = this._opening;
+    return v !== null && Math.abs(c.alpha - v.alpha) + Math.abs(c.beta - v.beta) < 1e-3 && Math.abs(c.radius - v.radius) + Math.hypot(c.target.x - v.target.x, c.target.z - v.target.z) < 0.05;
   }
 
   /** Undo the battle swoop: restore the placement view, its pitch limits and its zoom floor. */

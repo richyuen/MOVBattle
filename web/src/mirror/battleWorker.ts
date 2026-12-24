@@ -63,7 +63,7 @@ async function handle(e: MessageEvent): Promise<void> {
     const r = game.runScenarioCheck(msg.name);
     (self as any).postMessage({ type: "checked", id: msg.id, passed: r?.passed ?? null, failures: r?.failures ?? [], units: JSON.stringify(r?.state?.units ?? null) });
   } else if (msg.type === "return") {
-    (self as any).mirrorReturn?.(msg.frame);
+    (self as any).mirrorReturn?.(msg.frame, msg.id, msg.ahead);
   }
 }
 

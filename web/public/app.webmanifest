@@ -1,0 +1,16 @@
+{
+  "name": "MOVBattle",
+  "short_name": "MOVBattle",
+  "description": "Two armies of wooden toys on a carved battlefield.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#3a1d0a",
+  "theme_color": "#3a1d0a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512-full.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

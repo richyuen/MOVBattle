@@ -1,6 +1,7 @@
 // Spells as the set's maker would build them (render/polish.ts "spells"): a dome or a shell is blown glass, clear in the middle, its rim alight, the
 // workshop's windows in it and slow folds of light going through it; a beam has a hot heart and no edge; a circle on the ground is light lying there
-// in turning bands; ice has cloud and cracks inside it. They were flat see-through paint, and a dome over a fight washed out half the picture.
+// in turning bands; ice has cloud and cracks inside it, and lies on the ground as rime. They were flat see-through paint, and a dome over a fight washed
+// out half the picture.
 //
 // The battle makes its pieces as it always did (combat/visualEffects.ts and others: a named mesh, a flat colour, a see-through-ness it fades), here or
 // in the worker, whose pieces come to the page under the same names. Before each drawn frame a new piece with a name in DRESS is given one of the four
@@ -29,8 +30,9 @@ interface Dress {
   look: Look;
   /** Which way its faces lie, for the shading: as built; as the ball or dome it stands for; as a rod along its own y; as a block, its edges lit; as a
    * ring lying flat, brightest down the middle of its band however low the eye is; as a hand's trail (VisualEffects.spawnWristRibbons), bright at the
-   * hand and gone at its end; as a round bar along its own z, whatever it is built of; as a blade's sweep, bright at its outer edge and gone at its tips */
-  as?: "built" | "ball" | "rod" | "block" | "flat" | "trail" | "bar" | "sweep";
+   * hand and gone at its end; as a round bar along its own z, whatever it is built of; as a blade's sweep, bright at its outer edge and gone at its tips;
+   * a pool as rime: frost grown out over the ground in feathers, lying `swell` over it, on the grass and not under it */
+  as?: "built" | "ball" | "rod" | "block" | "flat" | "trail" | "bar" | "sweep" | "rime";
   /** Only for a piece hung on this: another has the same name */
   on?: string;
   /** Given a smooth ball or dome in place of its few flat faces */
@@ -115,6 +117,8 @@ const DRESS: Record<string, Dress> = {
   kneelAuraDisc: { look: "pool", full: 0.28, gain: 1.1, run: 0.18 },
 
   iceMageFreezeBlock: { look: "ice", full: 0.53 },
+  iceBurstSpike: { look: "ice" },
+  iceBurstFrost: { look: "pool", as: "rime", full: 0.7, swell: 0.17 },
 
   timeCubeGlass: block({ gain: 1.2, glow: 0.15 }),
   paladinGiantHead: block({ full: 0.78, gain: 1.3, glow: 0.12 }),
@@ -122,7 +126,7 @@ const DRESS: Record<string, Dress> = {
   paladinGiantHaft: beam({ full: 0.78, swell: 0.05, gain: 1.2, glow: 0.15, run: 1.5 }),
 };
 
-const FACES = { built: 0, ball: 1, rod: 2, block: 3, flat: 4, trail: 5, bar: 6, sweep: 7 } as const;
+const FACES = { built: 0, ball: 1, rod: 2, block: 3, flat: 4, trail: 5, bar: 6, sweep: 7, rime: 8 } as const;
 
 Effect.ShadersStore["spellVertexShader"] = `
 precision highp float;
@@ -137,6 +141,7 @@ void main(void) {
   if (as == 2) { float l = length(position.xz); n = l > 1e-5 ? vec3(position.x / l, 0.0, position.z / l) : vec3(1.0, 0.0, 0.0); p += n * form.x; }
   else if (as == 5) p.y += (1.0 - 2.0 * uv.y) * form.x;
   else if (as == 6) p.xy += sign(position.xy) * form.x;
+  else if (as == 8) p.y += form.x;
   else if (as != 7) { if (as == 1) n = normalize(position + vec3(0.0, 1e-5, 0.0)); p += normalize(n) * form.x; }
   vec4 at = world * vec4(p, 1.0);
   vec3 long2 = vec3(dot(world[0].xyz, world[0].xyz), dot(world[1].xyz, world[1].xyz), dot(world[2].xyz, world[2].xyz));
@@ -221,7 +226,33 @@ void main(void) {
 }`;
 
 Effect.ShadersStore["spellPoolFragmentShader"] = `${HEAD}
+// Feathers of frost, as on a window: ribs going out from the middle, each as long as it happens to be, barbs swept back along them, and a thin haze between
+vec4 rime(void) {
+  if (normalize(vFace).y < 0.5) return vec4(0.0);
+  float R = max(ends.z, 1e-4), left = tint.a;
+  vec2 p = vOwn.xz / R, seat = floor((vAt.xz - vOwn.xz) * 0.7);
+  float d = length(p), r = d * R, count = floor(R * 3.0 + 4.0);
+  float cloud = texture(noise, vAt * 0.4).a * 0.6 + texture(noise, vAt * 1.3 + 0.4).a * 0.4;
+  float u = (atan(p.y, p.x) / 6.2832 + 0.5) * count + (texture(noise, vec3(vOwn.xz * 0.3, 0.3)).a - 0.5) * 0.95;
+  float i = mod(floor(u), count), own = fract(sin(dot(vec3(i, seat), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float half1 = 3.1416 / count * r, off = abs(fract(u) - 0.5) * 2.0 * half1, reach = mix(0.66, 0.99, own) - (1.0 - left) * 0.5;
+  float wide = min(half1, 0.62) * (1.0 - smoothstep(reach - 0.4, reach, d)) + 0.02;
+  float soft = fwidth(off) + 0.012;
+  float rib = (1.0 - smoothstep(0.012, 0.03 + soft, off)) * (1.0 - smoothstep(reach - 0.35, reach, d));
+  float barb = smoothstep(0.35, 0.85, abs(fract((r - off * 1.15) * 5.5 + own * 7.0) * 2.0 - 1.0)) * smoothstep(0.42, 0.55, texture(noise, vAt * 2.1).a + 0.1);
+  float feather = max(rib, mix(barb, 0.45, clamp(soft * 5.0, 0.0, 1.0)) * (1.0 - smoothstep(wide * 0.55, wide, off))) * (1.0 - smoothstep(reach - 0.05, reach, d));
+  float haze = (0.35 + 0.65 * smoothstep(0.38, 0.62, cloud)) * (1.0 - smoothstep(reach - 0.45, reach, d + (0.5 - cloud) * 0.3));
+  float glint = pow(texture(noise, vAt * 4.7 + vec3(0.0, knobs.x * 0.12, 0.0)).a, 9.0) * 14.0 * feather;
+  float a = clamp(haze * 0.62 + feather * 0.6, 0.0, 0.95);
+  vec3 lit = vec3(0.8);
+  #ifdef ROOM
+  lit = textureLod(room, vec3(0.0, 1.0, 0.0), 5.5).rgb * 1.25 + 0.16;
+  #endif
+  vec3 c = mix(tint.rgb * vec3(0.4, 0.66, 0.92), vec3(0.86, 0.95, 1.0), clamp(feather * 0.9 + haze * 0.3, 0.0, 1.0)) * lit;
+  return lay(c * a + vec3(0.8, 0.95, 1.0) * min(glint, 1.0) * 0.5, a, min(1.0, left * 2.5));
+}
 void main(void) {
+  if (form.y > 7.5) { gl_FragColor = rime(); return; }
   float t = knobs.x;
   vec2 p = vOwn.xy / max(ends.z, 1e-4);
   float d = length(p), w = t * knobs.w * 6.2832 + (1.0 - d) * 3.2, s = sin(w), k = cos(w);

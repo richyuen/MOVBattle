@@ -43,7 +43,7 @@ export const STAGES: TabsStageDef[] = [
   },
   {
     id: "simulation.hill",
-    title: "Hill (Level)",
+    title: "Hill",
     tabsLevel: 4,
     mapId: "map.hill",
     budget: 5500,

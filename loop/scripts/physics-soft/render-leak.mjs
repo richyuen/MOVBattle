@@ -2,7 +2,8 @@
 // at the end, and the first moment they part found. (A battle that depends on how many frames were drawn plays differently at another
 // frame rate even with a fixed step.)
 //   node render-leak.mjs [url query] [seconds] [a side]      SNAP=1 builds the working tree, MAP=map.hill fights there,
-//   RED=a,b BLUE=c,d fields those unit ids in place of the twelve melee types
+//   RED=a,b BLUE=c,d fields those unit ids in place of the twelve melee types. Drawn by the graphics card, the three side by side, in well under a
+//   minute (GL="--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader" draws without one, in many)
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { gameServer } from "./server.mjs";
@@ -10,7 +11,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const query = process.argv[2] ?? "art=wood&physics=full", seconds = +(process.argv[3] ?? 6), side = +(process.argv[4] ?? 12);
 const { url: gameUrl, close: closeServer } = await gameServer();
-const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: (process.env.GL ?? "--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist").split(" ") });
 const run = async (draws) => {
   const page = await browser.newPage({ viewport: { width: 500, height: 320 } });
   page.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
@@ -46,8 +47,7 @@ const run = async (draws) => {
   await page.close();
   return states;
 };
-const cases = [0, 1, 3], runs = [];
-for (const d of cases) runs.push(await run(d));
+const cases = [0, 1, 3], runs = await Promise.all(cases.map(run));
 for (const [i, d] of cases.entries()) {
   const first = runs[i].findIndex((s, k) => s !== runs[0][k]);
   console.log(`${d} frames between steps: ${createHash("sha1").update(runs[i].at(-1)).digest("hex").slice(0, 12)}${i === 0 ? "" : first < 0 ? "  same as none throughout" : `  parts from none by ${((first + 1) / 4).toFixed(2)} s`}`);

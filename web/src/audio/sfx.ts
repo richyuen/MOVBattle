@@ -36,7 +36,9 @@ const MIN_GAP: Record<Category, number> = {
 };
 /** Most voices one category may start in a single frame. */
 const PER_FRAME: Partial<Record<Category, number>> = { hit: 3, launch: 3, death: 3, ability: 2, explosion: 2, heavy: 1 };
-const STORAGE_KEY = "movbattle.muted";
+const STORAGE_KEY = "movbattle.muted", VOLUME_KEY = "movbattle.volume";
+/** The master's gain with the volume all the way up */
+const LOUDEST = 0.7;
 
 const GUN_SHAPES = new Set<ProjectileShape>(["gatling_bullet"]);
 const BIG_SHAPES = new Set<ProjectileShape>(["cannonball", "davinci_ball", "shell", "bomb", "barrel", "pumpkin", "stone", "rocket_arrow", "firework"]);
@@ -58,6 +60,8 @@ export class SoundEffects {
   private _frameCount = new Map<Category, number>();
   private _rand = seededRandom(0x50d5);
   private _muted = false;
+  /** 0 to 1, as the slider stands; heard as its square, so that halfway sounds about half as loud */
+  private _volume = 1;
   private _lastHit: HitEntry | null = null;
   private _lastAbility: AbilityEntry | null = null;
   private _seenDead = new WeakSet<RuntimeUnit>();
@@ -67,6 +71,8 @@ export class SoundEffects {
   constructor(private readonly _scene: Scene) {
     try {
       this._muted = localStorage.getItem(STORAGE_KEY) === "1";
+      const kept = parseFloat(localStorage.getItem(VOLUME_KEY) ?? "");
+      if (kept >= 0 && kept <= 1) this._volume = kept;
     } catch { /* storage blocked */ }
     this.stats.muted = this._muted;
     const unlock = (): void => this._unlock();
@@ -75,12 +81,20 @@ export class SoundEffects {
   }
 
   get muted(): boolean { return this._muted; }
+  get volume(): number { return this._volume; }
+  private get _gain(): number { return this._muted ? 0 : LOUDEST * this._volume * this._volume; }
+
+  setVolume(volume: number): void {
+    this._volume = Math.min(1, Math.max(0, volume));
+    try { localStorage.setItem(VOLUME_KEY, String(this._volume)); } catch { /* storage blocked */ }
+    if (this._master && this._ctx) this._master.gain.setTargetAtTime(this._gain, this._ctx.currentTime, 0.02);
+  }
 
   setMuted(muted: boolean): void {
     this._muted = muted;
     this.stats.muted = muted;
     try { localStorage.setItem(STORAGE_KEY, muted ? "1" : "0"); } catch { /* storage blocked */ }
-    if (this._master && this._ctx) this._master.gain.setTargetAtTime(muted ? 0 : 0.7, this._ctx.currentTime, 0.02);
+    if (this._master && this._ctx) this._master.gain.setTargetAtTime(this._gain, this._ctx.currentTime, 0.02);
   }
 
   toggleMuted(): boolean {
@@ -189,7 +203,7 @@ export class SoundEffects {
     old.gain.setTargetAtTime(0, t, 0.03);
     setTimeout(() => old.disconnect(), 300);
     this._master = this._ctx.createGain();
-    this._master.gain.value = this._muted ? 0 : 0.7;
+    this._master.gain.value = this._gain;
     this._master.connect(this._compressor!);
     this._voices = 0;
   }
@@ -367,7 +381,7 @@ export class SoundEffects {
       this._compressor.release.value = 0.2;
       this._compressor.connect(this._ctx.destination);
       this._master = this._ctx.createGain();
-      this._master.gain.value = this._muted ? 0 : 0.7;
+      this._master.gain.value = this._gain;
       this._master.connect(this._compressor);
       this._noise = this._makeNoise(this._ctx);
       this._ctx.addEventListener("statechange", () => { this.stats.ctxState = this._ctx!.state; });

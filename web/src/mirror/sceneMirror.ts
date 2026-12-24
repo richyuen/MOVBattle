@@ -12,7 +12,7 @@ import {
   AbstractMesh, DynamicTexture, InstancedMesh, Material, Mesh, ParticleSystem, Quaternion, RawTexture, Texture, TransformNode, Vector3, VertexBuffer, VertexData,
   type Node, type Scene,
 } from "@babylonjs/core";
-import type { UnitChange } from "./unitMirror";
+import { between, nodeKey, type UnitChange } from "./unitMirror";
 
 /** A node's place in the unit mirror's lists, for a missile stuck in a man or an effect hung on his hand */
 export type UnitRef = (node: Node) => [number, number] | null;
@@ -421,24 +421,9 @@ export class SceneMirrorSink {
     }
   }
 
+  /** Everything's place, paint and flow this frame */
   frame(nodes: Float32Array, mats: Float32Array, ps: Float32Array): void {
-    for (let o = 0; o < nodes.length; o += PER_NODE) {
-      const n = this._nodes.get(nodes[o]);
-      if (!n) continue;
-      n.position.copyFromFloats(nodes[o + 1], nodes[o + 2], nodes[o + 3]);
-      const w = nodes[o + 7];
-      if (Number.isNaN(w)) { n.rotationQuaternion = null; n.rotation.copyFromFloats(nodes[o + 4], nodes[o + 5], nodes[o + 6]); }
-      else if (n.rotationQuaternion) n.rotationQuaternion.copyFromFloats(nodes[o + 4], nodes[o + 5], nodes[o + 6], w);
-      else n.rotationQuaternion = new Quaternion(nodes[o + 4], nodes[o + 5], nodes[o + 6], w);
-      n.scaling.copyFromFloats(nodes[o + 8], nodes[o + 9], nodes[o + 10]);
-      const flags = nodes[o + 11], enabled = (flags & ENABLED) !== 0;
-      if (n.isEnabled(false) !== enabled) n.setEnabled(enabled);
-      if (n instanceof AbstractMesh) {
-        const visible = (flags & VISIBLE) !== 0;
-        if (n.isVisible !== visible) n.isVisible = visible;
-        if (n.visibility !== nodes[o + 12]) n.visibility = nodes[o + 12];
-      }
-    }
+    this.place(nodes);
     for (let o = 0; o < mats.length; o += PER_MAT) {
       const m = this._mat.get(mats[o]) as any;
       if (!m) continue;
@@ -456,4 +441,43 @@ export class SceneMirrorSink {
       if (!Number.isNaN(ps[o + 3]) && sys.emitter instanceof Vector3) sys.emitter.copyFromFloats(ps[o + 3], ps[o + 4], ps[o + 5]);
     }
   }
+
+  /** Where everything stands in a frame, or `k` of the way from there to its place in the `next` (as UnitMirror.apply); `held`: what that one hangs elsewhere */
+  place(nodes: Float32Array, next: Float32Array | null = null, k = 0, leap = 0, held: ReadonlySet<number> | null = null): void {
+    const on = this._on;
+    let to = 0;
+    for (let o = 0; o < nodes.length; o += PER_NODE) {
+      const slot = nodes[o], n = this._nodes.get(slot);
+      if (!n) continue;
+      // (sent in the order they were made on either)
+      if (next) while (to < next.length && next[to] < slot) to += PER_NODE;
+      if (next && next[to] === slot && !held?.has(slot) && between(nodes, o + 1, next, to + 1, k, leap, on)) this._write(n, on, 0);
+      else this._write(n, nodes, o + 1);
+    }
+  }
+
+  private _on = new Float32Array(PER_NODE - 1);
+
+  private _write(n: TransformNode, from: Float32Array, o: number): void {
+    n.position.copyFromFloats(from[o], from[o + 1], from[o + 2]);
+    const w = from[o + 6];
+    if (Number.isNaN(w)) { n.rotationQuaternion = null; n.rotation.copyFromFloats(from[o + 3], from[o + 4], from[o + 5]); }
+    else if (n.rotationQuaternion) n.rotationQuaternion.copyFromFloats(from[o + 3], from[o + 4], from[o + 5], w);
+    else n.rotationQuaternion = new Quaternion(from[o + 3], from[o + 4], from[o + 5], w);
+    n.scaling.copyFromFloats(from[o + 7], from[o + 8], from[o + 9]);
+    const flags = from[o + 10], enabled = (flags & ENABLED) !== 0;
+    if (n.isEnabled(false) !== enabled) n.setEnabled(enabled);
+    if (n instanceof AbstractMesh) {
+      const visible = (flags & VISIBLE) !== 0;
+      if (n.isVisible !== visible) n.isVisible = visible;
+      if (n.visibility !== from[o + 11]) n.visibility = from[o + 11];
+    }
+  }
+}
+
+/** What a frame hangs elsewhere: the nodes of the men, and of all else. Their places in it are from there, so they keep to the frame before till it comes */
+export function hungBy(events: any[]): { units: Set<number>; scene: Set<number> } {
+  const units = new Set<number>(), scene = new Set<number>();
+  for (const e of events) if (e.k === "unitparent") units.add(nodeKey(e.ref)); else if (e.k === "parent") scene.add(e.slot);
+  return { units, scene };
 }

@@ -1,4 +1,4 @@
-import { Material, type AbstractMesh, type Scene } from "@babylonjs/core";
+import { Material, PBRBaseMaterial, type AbstractMesh, type Scene, type SubMesh } from "@babylonjs/core";
 
 // Babylon answers every change to a material that matters to its shader (a texture given, lighting switched off, culling, alpha crossing 1) by
 // walking every mesh in the scene to find the ones that wear it. A battle effect builds a fresh material and sets four or five such things on it
@@ -41,5 +41,24 @@ export function markMaterialsByOwnMeshes(): void {
         }
       }
     }
+  };
+}
+
+interface Answered { effect: { isReady(): boolean } | null; _wasPreviouslyReady: boolean; _wasPreviouslyUsingInstances: boolean | null }
+
+/**
+ * Asked whether it is ready to draw a piece, a paint goes through all of its settings, for every piece of every frame; yet whatever changes one of
+ * them marks the piece's own list of settings as changed (above). With nothing marked, and drawn in the same way (alone or by copies, colour and
+ * all), the answer is the one it gave last. Only the lens is not marked, and that is one lens.
+ */
+export function askOnlyWhenMarked(): void {
+  const proto = PBRBaseMaterial.prototype, ask = proto.isReadyForSubMesh;
+  proto.isReadyForSubMesh = function (this: PBRBaseMaterial, mesh: AbstractMesh, subMesh: SubMesh, useInstances?: boolean): boolean {
+    const defines = subMesh.materialDefines, last = (subMesh as unknown as { _drawWrapper: Answered })._drawWrapper;
+    if (defines && !defines.isDirty && last.effect && last._wasPreviouslyReady && last._wasPreviouslyUsingInstances === !!useInstances && last.effect.isReady()) {
+      const scene = this.getScene();
+      if (scene.getEngine().getColorWrite() && !scene.clipPlane) return true;
+    }
+    return ask.call(this, mesh, subMesh, useInstances);
   };
 }

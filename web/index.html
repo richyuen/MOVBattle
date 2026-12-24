@@ -4,10 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>MOVBattle</title>
-  <link rel="icon" href="data:," />
+  <meta name="description" content="Set two armies of wooden toys down on a carved battlefield and watch them fight. More than 140 units, 30 battlefields and 70 levels, in the browser." />
+  <!-- the tab, a phone's home screen, and the picture that goes with a link: loop/scripts/page-pictures.mjs (its address: vite.config.ts) -->
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-180.png" />
+  <link rel="manifest" href="/app.webmanifest" />
+  <meta name="theme-color" content="#3a1d0a" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MOVBattle" />
+  <meta property="og:description" content="Set two armies of wooden toys down on a carved battlefield and watch them fight." />
+  <meta property="og:image" content="__SITE__link.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { overflow: clip; } /* (hidden can still be scrolled, by whatever takes the focus, and a tray hangs a little past the foot) */
     #renderCanvas { width: 100%; height: 100%; touch-action: none; outline: none; }
 
     /* What the page shows while a set is laid out: the place itself with the lens out of focus and a bar running, until the live picture comes into
@@ -28,10 +42,10 @@
     .wait-bar::before { content: ""; display: block; width: 44%; height: 100%; background: linear-gradient(90deg, rgba(222, 166, 76, 0), #e3ad55 22%, #fff3c8 52%, #e3ad55 80%, rgba(222, 166, 76, 0)); animation: wait-run 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate; will-change: transform; }
     @keyframes wait-run { to { transform: translateX(127.3%); } }
     /* The interface waits for the title and comes in from its own edges */
-    .hud-topbar, #hudInfo, #unitPanel, #touchCameraControls, #btnRemove { transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 1.15, 0.35, 1); }
+    .hud-topbar, #hudInfo, #unitPanel, #touchCameraControls, #btnRemove, #btnUndoTouch { transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 1.15, 0.35, 1); }
     body.title-showing .hud-topbar { translate: 0 -90px; }
     body.title-showing #unitPanel { translate: 0 160px; }
-    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #touchCameraControls, #btnRemove) { opacity: 0; pointer-events: none; }
+    body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #touchCameraControls, #btnRemove, #btnUndoTouch) { opacity: 0; pointer-events: none; }
     body.title-showing :is(.hud-topbar, #hudInfo, #unitPanel, #touchCameraControls) * { pointer-events: none; }
 
     #hud {
@@ -101,6 +115,7 @@
       content: ""; flex: none; width: 24px; height: 24px; color: #f4b8b0; box-sizing: border-box;
       background: currentColor; border-radius: 50%;
     }
+    .budget-label .budget-amount i { font-style: normal; font-size: 0.8em; opacity: 0.85; white-space: pre; } /* what there is to spend in a level */
     .budget-label .budget-units { min-width: 100px; }
     .budget-label .budget-units::after {
       content: ""; flex: none; width: 18px; height: 24px; color: #f4b8b0;
@@ -128,6 +143,28 @@
       color: #ffd54f;
       text-align: center;
     }
+    /* what to do next, for whoever has never fought a battle here (ui/firstSteps.ts): only its Skip is in the way of a click on the field */
+    #hud > #firstSteps {
+      display: none; align-items: center; gap: 12px; width: fit-content; max-width: min(620px, calc(100vw - 16px)); margin: 10px auto 0; padding: 7px 8px 7px 16px;
+      border-radius: 10px; background: rgba(24,16,10,0.86); color: #f6e7c8; font: 15px/1.35 system-ui, sans-serif; pointer-events: none;
+    }
+    #hud > #firstSteps.visible { display: flex; }
+    #firstSteps span { text-wrap: balance; }
+    #firstSteps button[hidden] { display: none; }
+    @media (max-width: 480px) { #hud > #firstSteps.offers { flex-wrap: wrap; justify-content: center; } #firstSteps.offers span { flex: 1 0 100%; text-align: center; } }
+    #firstSteps.new { animation: next-step 0.5s cubic-bezier(0.2, 1.4, 0.5, 1); }
+    @keyframes next-step { from { opacity: 0; translate: 0 -10px; } 60% { filter: brightness(1.35); } }
+    #firstSteps button {
+      flex: none; padding: 6px 12px; border: 1px solid rgba(246,231,200,0.4); border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; pointer-events: auto;
+    }
+    @media (max-height: 520px) {
+      #hud > #firstSteps { max-width: calc(100vw - 380px); }
+      #hud:has(> #firstSteps.visible) #campaignStatus { display: none; } /* there is room for one of them */
+    }
+    /* (a finger's look at a unit has the room under Start to itself) */
+    #hud:has(> #unitBoard.visible:not(.floats)) > #firstSteps { display: none; }
+    @media (max-height: 520px) { #hud:has(> #unitBoard.visible:not(.floats)) > :is(#hudInfo, #statusText) { display: none; } }
+    #settingsPanel .settings-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
     #statusText {
       font-size: 14px;
       color: #fff;
@@ -192,22 +229,32 @@
       background-image: linear-gradient(to top left, transparent 50%, var(--slant, rgba(255,255,255,0.72)) 50%, var(--slant, rgba(255,255,255,0.72)) calc(50% + 2.2px), transparent calc(50% + 2.2px));
       background-size: 14px 100%; background-position: right top; background-repeat: no-repeat;
     }
+    .btn-undo, .btn-undo:hover {
+      background-image: linear-gradient(to top left, transparent 50%, var(--slant, rgba(255,255,255,0.72)) 50%, var(--slant, rgba(255,255,255,0.72)) calc(50% + 2.2px), transparent calc(50% + 2.2px));
+      background-position: right top;
+    }
+    .btn-undo[aria-disabled="true"] { color: rgba(255,255,255,0.5); cursor: default; }
     .btn-corner:hover, .btn-clear:hover { --slant: rgba(255,255,255,0.95); }
     .btn-corner.active { --slant: #ffd54f; }
-    /* Touch has no Space or Tab to call off a fight: a Stop tab hangs at the top centre for the battle only */
-    #btnStopBattle {
-      display: none; position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 17;
-      background: rgba(30,20,30,0.5); touch-action: manipulation;
+    /* What hangs over a battle, where Clear, Start and Undo hang in placement: Pause, Stop, and how fast it runs. A finger has them all the time. A mouse
+       brings them as it moves (body.bar-up, main.ts wakeBar) and once it has rested they are gone, and the pointer with them, so that the picture is the
+       battle's alone; while it is paused they stay */
+    #battleBar {
+      display: none; position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 17; touch-action: manipulation;
+      grid-template-columns: 1fr auto 1fr; align-items: start; justify-items: center; transition: opacity 0.3s ease, translate 0.3s ease;
     }
-    body.touch-device.in-battle #btnStopBattle { display: inline-flex; align-items: center; justify-content: center; }
-    /* ...and a Pause tab beside it, as Space is on a keyboard */
-    #btnPauseBattle {
-      display: none; position: absolute; top: 0; left: 50%; transform: translateX(calc(-50% + 96px)); z-index: 17;
-      background: rgba(30,20,30,0.5); touch-action: manipulation;
-    }
-    body.touch-device.in-battle #btnPauseBattle { display: inline-flex; align-items: center; justify-content: center; }
+    #battleBar .btn { background: rgba(30,20,30,0.5); }
+    #battleBar .left { justify-self: end; }
+    #battleBar .right { justify-self: start; }
+    body.in-battle #battleBar { display: grid; }
+    body.in-battle:not(.touch-device, .bar-up, .paused) #battleBar, body.in-battle.holding #battleBar { opacity: 0; translate: 0 -70px; pointer-events: none; }
+    body.in-battle:not(.touch-device, .bar-up, .paused) #renderCanvas { cursor: none; }
+    /* what is said at the top hangs under them */
+    body.in-battle:is(.touch-device, .bar-up, .paused):not(.holding) :is(#replayBadge, #hudBadge) { top: 66px !important; }
+    /* a replay runs at its own pace */
+    body.replaying #btnPaceBattle { visibility: hidden; }
     /* At the result there is nothing left to stop, and the winners have the picture: fingers still turn it */
-    body.touch-device.in-battle:has(#resultOverlay.visible) :is(#btnStopBattle, #btnPauseBattle, #touchStick, #touchCameraControls.enabled) { display: none; }
+    body.in-battle:has(#resultOverlay.visible) #battleBar, body.touch-device.in-battle:has(#resultOverlay.visible) :is(#touchStick, #touchCameraControls.enabled) { display: none; }
     #settingsPanel {
       display: none; position: absolute; top: 56px; right: 12px; z-index: 40; min-width: 260px; padding: 14px 16px;
       border-radius: 10px; background: rgba(24,16,10,0.92); color: #f6e7c8; font: 14px/1.5 system-ui, sans-serif;
@@ -219,6 +266,8 @@
     #settingsPanel legend { padding: 0 4px; font-size: 12px; opacity: 0.8; }
     #settingsPanel label { display: block; cursor: pointer; padding: 2px 0; }
     #settingsPanel .settings-row label { display: inline-block; margin-right: 18px; }
+    #settingsPanel input[type="range"] { flex: 1 1 100px; min-width: 100px; max-width: 160px; height: 22px; cursor: pointer; accent-color: #dcae58; vertical-align: middle; }
+    #settingsPanel input[type="range"].off { opacity: 0.45; }
     #settingsPanel .settings-keys { font-size: 12px; opacity: 0.75; margin-bottom: 10px; max-width: 300px; }
     #settingsPanel .settings-keys p { margin: 0 0 6px; }
     #settingsPanel .for-touch { display: none; }
@@ -263,6 +312,8 @@
       border-radius: 0;
       clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%);
     }
+    /* and Undo off its right, the same turned about */
+    .btn-undo { right: auto; left: 100%; margin: 0 0 0 -2px; border-left: none; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
     .btn-corner {
       min-width: 108px;
       padding-bottom: 12px;
@@ -352,6 +403,33 @@
     .map-picker-item.active .map-picker-thumb { opacity: 1; }
     .map-picker-item.active .map-picker-label { background: #fff; color: #13212e; }
 
+    /* the same page's second sign: the battles kept (ui/keptBattles.ts), each a photograph of its map with both armies on it */
+    .page-signs { position: absolute; left: 32px; top: 24px; z-index: 2; display: flex; gap: 26px; }
+    .page-signs .campaign-map-title { position: static; padding: 0 0 5px; border: 0; border-bottom: 2px solid #fff; background: none; font-family: inherit; cursor: pointer; }
+    .page-signs .campaign-map-title[aria-pressed="false"] { color: rgba(255,255,255,0.55); border-color: transparent; }
+    .map-picker-grid[hidden], #btnBattles[hidden] { display: none; }
+    .map-picker-grid.kept-grid { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 16px; }
+    .kept { position: relative; display: flex; flex-direction: column; background: rgba(8,14,20,0.82); border: 1px solid rgba(255,255,255,0.25); color: #fff; font-size: 14px; }
+    .kept.active { border-color: #fff; box-shadow: 0 0 0 2px #fff; }
+    .kept-view { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+    .kept.opens, button.kept-view { cursor: pointer; }
+    .kept.opens:hover .map-picker-thumb { opacity: 1; }
+    .kept-sides { position: absolute; left: 8px; right: 8px; bottom: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .kept-side { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 6px; border-radius: 6px; overflow: hidden; background: rgba(150,32,20,0.9); }
+    .kept-side.blue { flex-direction: row-reverse; background: rgba(28,72,160,0.9); }
+    .kept-side b { flex: 1; font-size: 18px; text-align: center; }
+    .kept-face { --s: 28px; flex: none; width: var(--s); height: var(--s); border-radius: 5px; background: url("units/portraits.webp") no-repeat calc(var(--col, 0) * var(--s) * -1) calc(var(--row, 0) * var(--s) * -1) / calc(var(--cols, 1) * var(--s)) auto, #ecd9b0; }
+    .kept-name { box-sizing: border-box; width: 100%; margin: 0; padding: 9px 12px 5px; border: 0; background: none; color: inherit; font: 600 15px/1.3 system-ui, sans-serif; text-overflow: ellipsis; }
+    input.kept-name { cursor: text; }
+    input.kept-name:is(:hover, :focus) { background: rgba(255,255,255,0.1); outline: none; }
+    .kept-foot { display: flex; align-items: center; gap: 8px; padding: 2px 8px 10px 12px; }
+    .kept-when { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: 0.75; }
+    .kept-foot .btn { flex: none; min-width: 0; min-height: 0; padding: 6px 11px; border: 1px solid rgba(255,255,255,0.6); border-radius: 7px; font-size: 12px; }
+    .kept-foot .btn.sure { border-color: #ef5350; }
+    .kept-link { margin: 0 10px 10px; padding: 6px 8px; }
+    @media (max-width: 480px) { .kept .map-picker-thumb { aspect-ratio: 2.3; } } /* (one to a row: lower, so that two are in view) */
+    .kept-head { grid-column: 1 / -1; margin: 10px 0 0; color: #fff; font-size: 15px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; }
+
     #unitPanel {
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
       width: min(100%, 760px); box-sizing: border-box; overflow: hidden;
@@ -438,6 +516,35 @@
     .unit-btn:hover { opacity: 1; }
     .unit-btn.selected { opacity: 1; border-bottom-color: #fff; }
     .unit-empty { color: rgba(255,255,255,0.7); font-size: 12px; padding: 8px 4px; }
+    /* What a unit costs, and in a level the ones the money left cannot buy */
+    .unit-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 11px; line-height: 1; color: #ffe2a0; white-space: nowrap; }
+    .unit-price::before { content: ""; width: 0.72em; height: 0.72em; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff3c0, #f0c25a 46%, #b57e24); }
+    .unit-btn.too-dear .unit-portrait, .unit-btn.too-dear > svg { filter: grayscale(0.75); opacity: 0.5; }
+    .unit-btn.too-dear .unit-price { color: #ff8a76; }
+
+    /* What a unit is (ui/unitBoard.ts): over the card under the mouse, by a man on the field, or for a finger under the top bar */
+    #hud > #unitBoard {
+      display: none; pointer-events: none; width: min(340px, calc(100vw - 16px)); margin-top: 8px; padding: 10px 14px 11px; border-radius: 10px;
+      background: rgba(10,14,20,0.86); border: 1px solid rgba(255,255,255,0.35); color: #fff; font-size: 13px; line-height: 1.35;
+    }
+    #hud > #unitBoard.visible { display: block; }
+    #hud > #unitBoard.floats { position: fixed; margin: 0; }
+    .ub-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .ub-name { font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; }
+    .ub-head .unit-price { font-size: 14px; }
+    .ub-line { margin: 5px 0 8px; }
+    .ub-facts { display: flex; justify-content: space-between; gap: 10px; }
+    .ub-fact { display: flex; flex-direction: column; white-space: nowrap; }
+    .ub-fact i { font-style: normal; font-weight: 400; font-size: 11px; opacity: 0.75; line-height: 1.2; }
+    .ub-figure { font-size: 17px; line-height: 1.25; }
+    /* a phone held sideways has little field to spare: the figures beside the words, not under them */
+    @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+      #hud > #unitBoard:not(.floats) { grid-template: auto 1fr / 1fr auto; column-gap: 14px; width: min(560px, calc(100vw - 300px)); padding: 7px 12px; }
+      #hud > #unitBoard.visible:not(.floats) { display: grid; }
+      #unitBoard:not(.floats) .ub-head { justify-content: flex-start; }
+      #unitBoard:not(.floats) .ub-line { margin: 3px 0 0; line-height: 1.25; }
+      #unitBoard:not(.floats) .ub-facts { grid-area: 1 / 2 / 3 / 3; align-items: center; }
+    }
 
     /* Result: TABS-style thin full-width dark bands top and bottom, no dim over the scene. */
     #resultOverlay {
@@ -454,13 +561,25 @@
     #resultTitle {
       font-size: clamp(30px, 5vh, 52px); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
     }
+    /* How it went (ui/resultBoard.ts), in the figures of the unit board */
+    #resultTally { margin-top: 6px; }
+    #resultTally .figures { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 26px; text-align: left; }
+    #resultTally .side.red .ub-figure { color: #ff8a76; }
+    #resultTally .side.blue .ub-figure { color: #86b8ff; }
+    #resultTally .best { display: flex; align-items: center; gap: 10px; }
+    #resultTally .best .unit-portrait { --s: 38px; flex: none; }
+    #resultTally .best .ub-figure { white-space: normal; }
+    #resultTally .best .ub-unit { display: inline-block; } /* (under a long name on a phone, and whole) */
+    #resultTally .ub-unit { font-style: normal; font-weight: 400; font-size: 13px; opacity: 0.85; }
+    #resultTally .note { margin: 6px 0 0; font-size: 13px; opacity: 0.85; }
     /* The recap stays in the DOM for state checks; the band shows only the continue hint. */
     #resultDetail { display: none; white-space: pre-line; }
     /* One centred continue prompt; the other action is a small dim link at the band's right edge, shown in campaign only. */
     .result-actions {
       position: relative; display: flex; justify-content: center;
     }
-    #btnResultPrimary::before { content: "Press [Tab] to "; }
+    #btnResultPrimary::before { content: "Press [Tab] to\a0"; }
+    @media (pointer: coarse) { #btnResultPrimary::before { content: none; } }
     .result-actions #btnResultSecondary {
       position: absolute; right: 0; top: 50%; transform: translateY(-50%);
       font-size: 11px; font-weight: normal; opacity: 0.45;
@@ -483,10 +602,13 @@
       z-index: 12;
     }
     /* A finger has no right button to take a man off with: this turns its taps to that, and stands across from the camera's */
-    #btnRemove {
-      position: absolute; left: 12px; bottom: calc(var(--tray-h, 200px) + 36px + var(--badge-lift, 0px)); display: none; z-index: 12;
+    #btnRemove, #btnUndoTouch {
+      position: absolute; left: 12px; bottom: calc(var(--tray-h, 200px) + 36px + var(--badge-lift, 0px) + var(--over, 0px)); display: none; z-index: 12;
       align-items: center; justify-content: center; min-height: 48px; touch-action: manipulation;
     }
+    /* (on an upright phone the top row has no room for Undo's tab) */
+    #btnUndoTouch { --over: 58px; }
+    #btnUndoTouch[aria-disabled="true"] { opacity: 0.6; }
     .touch-camera-btn {
       border: 1px solid rgba(255,255,255,0.28);
       background: rgba(0,0,0,0.55);
@@ -573,8 +695,8 @@
     body.capture-mode #touchCameraControls,
     body.capture-mode #touchStick,
     body.capture-mode #btnRemove,
-    body.capture-mode #btnStopBattle,
-    body.capture-mode #btnPauseBattle,
+    body.capture-mode #btnUndoTouch,
+    body.capture-mode #battleBar,
     body.capture-mode #titleIntro {
       display: none !important;
     }
@@ -582,7 +704,8 @@
     /* Placement HUD is hidden for the fight and the result bands, as in TABS. */
     body.in-battle #hud,
     body.in-battle #unitPanel,
-    body.in-battle #btnRemove {
+    body.in-battle #btnRemove,
+    body.in-battle #btnUndoTouch {
       display: none !important;
     }
 
@@ -596,6 +719,19 @@
       #settingsPanel .for-keys { display: none; }
       /* the replay's camera is its own */
       body.touch-device.replaying #touchStick, body.touch-device.replaying #touchCameraControls.enabled { display: none; }
+    }
+
+    /* (a small screen has them in the Settings, and Undo in their room) */
+    @media (max-width: 760px), (max-height: 520px) {
+      #btnHealthBars { display: none; }
+      /* (the plain look's tabs are too wide to leave Undo any room there) */
+      :where(body:not(.skin-wood)) #btnUndo { display: none; }
+      :where(body:not(.skin-wood)) #btnUndoTouch { display: inline-flex; }
+    }
+    @media (max-width: 480px) {
+      #btnBattles { display: none; } /* (they are on the maps' page) */
+      #btnUndo { display: none; }
+      #btnUndoTouch { display: inline-flex; }
     }
 
     /* ─── Mobile ─── */
@@ -652,7 +788,9 @@
 
       .campaign-card { left: 16px; right: 16px; bottom: 16px; width: auto; }
       .campaign-item-title { display: none; }
-      .map-picker { padding: 64px 16px 16px; }
+      .map-picker { padding: 78px 16px 16px; }
+      .page-signs { left: 16px; top: 20px; gap: 18px; }
+      .page-signs .campaign-map-title { font-size: 17px; letter-spacing: 0.2em; }
       .map-picker-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
     }
 
@@ -666,7 +804,7 @@
         bottom: calc(var(--tray-h, 180px) + 28px + var(--badge-lift, 0px));
         gap: 6px;
       }
-      #btnRemove { left: 8px; bottom: calc(var(--tray-h, 180px) + 28px + var(--badge-lift, 0px)); }
+      #btnRemove, #btnUndoTouch { left: 8px; bottom: calc(var(--tray-h, 180px) + 28px + var(--badge-lift, 0px) + var(--over, 0px)); }
       .touch-rotate-btn {
         width: 46px;
         height: 46px;
@@ -696,12 +834,14 @@
       </div>
       <div class="hud-center">
         <div class="hud-start-group">
-          <button class="btn btn-clear" onclick="window.game?.resetBattle()">Clear</button>
+          <button class="btn btn-clear" onclick="window.game?.resetBattle()" title="Take every unit off the field (R)">Clear</button>
           <button class="btn btn-start" onclick="window.game?.startBattle()">Start</button>
+          <button class="btn btn-clear btn-undo" id="btnUndo" type="button" title="Take back what was last done to the field (Ctrl+Z; Ctrl+Y brings it back)" aria-disabled="true">Undo</button>
         </div>
       </div>
       <div class="hud-side right">
         <button class="btn btn-corner" id="btnCampaign">Levels</button>
+        <button class="btn btn-corner" id="btnBattles" type="button" title="Save this battle, or lay out one you kept">Battles</button>
         <button class="btn btn-corner" id="btnHealthBars" type="button" title="Show unit health bars (H)">HP Bars: Off</button>
         <button class="btn btn-corner" id="btnSettings" type="button" title="Settings">Settings</button>
       </div>
@@ -712,7 +852,9 @@
       <div id="campaignStatus">Mode: Sandbox</div>
     </div>
     <div id="selectedUnit">Selected: Clubber (70g)</div>
+    <div id="firstSteps" role="status"></div>
     <div id="statusText"></div>
+    <div id="unitBoard" aria-hidden="true"></div>
   </div>
 
     <div id="unitPanel">
@@ -722,15 +864,24 @@
       <div id="unitGrid"></div>
     </div>
 
-  <button class="btn btn-start" id="btnStopBattle" type="button">Stop</button>
-  <button class="btn btn-start" id="btnPauseBattle" type="button">Pause</button>
+  <div id="battleBar">
+    <button class="btn wing left" id="btnPauseBattle" type="button" title="Space">Pause</button>
+    <button class="btn btn-start" id="btnStopBattle" type="button" title="Tab">Stop</button>
+    <button class="btn wing right" id="btnPaceBattle" type="button" title="Keys 1 to 4: slow motion, normal, twice and four times as fast">Speed 1x</button>
+  </div>
 
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <div class="settings-title">Settings</div>
     <fieldset class="settings-row">
+      <legend>Health bars</legend>
+      <label><input type="radio" name="healthBars" value="on" /> On</label>
+      <label><input type="radio" name="healthBars" value="off" /> Off</label>
+    </fieldset>
+    <fieldset class="settings-row">
       <legend>Sound</legend>
       <label><input type="radio" name="sound" value="on" /> On</label>
       <label><input type="radio" name="sound" value="off" /> Off</label>
+      <input type="range" name="volume" min="5" max="100" step="5" value="100" aria-label="Volume" title="Volume" />
     </fieldset>
     <fieldset class="for-keys">
       <legend>Controlling a unit (click one in the battle)</legend>
@@ -744,21 +895,26 @@
       <label><input type="radio" name="picture" value="light" /> Light, if the game runs slowly</label>
     </fieldset>
     <div class="settings-keys for-touch">
-      <p>Tap to place a unit; with Remove lit, tap one to take it off. Drag to move the field, pinch to zoom, twist to turn it.</p>
+      <p>Tap to place a unit; with Remove lit, tap one to take it off. Undo takes back the last thing you did. Drag to move the field, pinch to zoom, twist to turn it.</p>
       <p>In the battle a drag looks round and the stick moves you.</p>
     </div>
     <div class="settings-keys for-keys">
-      <p>Click or drag to place units, right-click one to take it off. N and B step through the units, R clears the field.</p>
+      <p>Click or drag to place units, right-click one to take it off. N and B step through the units, R clears the field, Ctrl+Z undoes.</p>
       <p>WASD or a right drag moves the view, Q and E or a middle drag turns it, Z and C lower and raise it, the wheel zooms.</p>
-      <p>Tab starts and stops the battle, Space pauses it. Click a unit in the battle to fight as him, Tab to let him go.</p>
-      <p>H shows health bars, M turns the sound off.</p>
+      <p>Tab starts and stops the battle, Space pauses it, 1 to 4 set its speed. Click a unit in the battle to fight as him, Tab to let him go.</p>
+      <p>H shows health bars, M turns the sound off, Home shows the whole field again.</p>
     </div>
-    <button class="btn" id="btnSettingsClose" type="button">Close</button>
+    <div class="settings-foot">
+      <button class="btn" id="btnFirstSteps" type="button">Show the hints</button>
+      <button class="btn" id="btnFullScreen" type="button" hidden>Full screen</button>
+      <button class="btn" id="btnSettingsClose" type="button">Close</button>
+    </div>
   </div>
 
   <div id="resultOverlay">
     <div class="result-band result-band-top">
-      <div id="resultTitle"></div>
+      <div class="result-sign"><div id="resultTitle"></div></div>
+      <div id="resultTally"></div>
     </div>
     <div class="result-band result-band-bottom">
       <div id="resultDetail"></div>
@@ -800,15 +956,20 @@
 
   <div id="mapOverlay" aria-hidden="true">
     <div class="map-picker">
-      <div class="campaign-map-title">Maps</div>
-      <div class="map-picker-note" id="mapPickerNote"></div>
+      <div class="page-signs">
+        <button type="button" class="campaign-map-title" id="signMaps" aria-pressed="true">Maps</button>
+        <button type="button" class="campaign-map-title" id="signBattles" aria-pressed="false">Battles</button>
+      </div>
+      <div class="map-picker-note" id="mapPickerNote" role="status"></div>
       <div class="map-picker-grid" id="mapPickerGrid"></div>
+      <div class="map-picker-grid kept-grid" id="keptGrid" hidden></div>
       <div class="campaign-actions">
         <button class="btn" id="btnCloseMapPicker">Close</button>
       </div>
     </div>
   </div>
 
+  <button class="btn" id="btnUndoTouch" type="button" aria-disabled="true">Undo</button>
   <button class="btn" id="btnRemove" type="button" aria-pressed="false">Remove</button>
   <div id="touchCameraControls" aria-label="Camera controls">
     <button class="touch-camera-btn touch-rotate-btn" id="btnTouchRotateLeft" type="button" aria-label="Rotate camera left">↺</button>

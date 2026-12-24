@@ -19,6 +19,7 @@ import { thrownPieces } from "../units/proceduralAnimation";
 import { withOwnRandom } from "../physics/random";
 import { buildSnake } from "../units/ancientDress";
 import { MISSILE_RADIUS, MISSILE_RUN_ON, shieldBlockOf, type PartHits } from "../physics/hits";
+import { acting } from "./tally";
 import type { PartTag } from "../physics/shapes";
 // The snake archer's flying snake, head to tail (m; ancient.snake_archer.png: about as long as a man is tall to his chest)
 const FLYING_SNAKE_LONG = 1.1;
@@ -118,6 +119,8 @@ function smoothStone(scene: Scene): Mesh {
 export type ProjectileShape = "time_bolt" | "time_cube" | "radiant_glaive" | "arbiter_light" | "aegis_orb" | "small_arrow" | "blowdart" | "arrow" | "bolt" | "gatling_bullet" | "spear" | "harpoon" | "bomb" | "stone" | "firework" | "shuriken" | "rocket_arrow" | "crow" | "fireball" | "leaves" | "sword" | "shell" | "cannonball" | "davinci_ball" | "pumpkin" | "spirit_fire" | "barrel" | "wizard_spell" | "necro_skull" | "mushroom_spell" | "dark_bolt";
 
 interface ActiveProjectile {
+  /** Whose it is (combat/tally.ts) */
+  by: RuntimeUnit | null;
   mesh: TransformNode;
   /** [S] 541 The held copy's end-over-end turn (rad/s; ProjectileSpawnOptions.tumble). */
   tumble?: number;
@@ -477,7 +480,7 @@ export class ProjectileSystem {
       absorbed+=p.damage;
       const enemy=p.allUnits.filter(u=>!u.isDead && u.team!==team).sort((a,b)=>Vector3.DistanceSquared(a.position,p.origin)-Vector3.DistanceSquared(b.position,p.origin))[0];
       if(!enemy) { p.damage=0; p.elapsed=p.flightTime; continue; }
-      p.origin.copyFrom(p.mesh.position);p.target=enemy;p.targetPos.copyFrom(enemy.position);p.attackerTeam=team;
+      p.origin.copyFrom(p.mesh.position);p.target=enemy;p.targetPos.copyFrom(enemy.position);p.attackerTeam=team;p.by=acting.unit;
       p.elapsed=0;p.flightTime=Math.max(.1,Vector3.Distance(p.origin,p.targetPos)/p.speed);p.knockback.scaleInPlace(-1);p.loose=false;
       // A projectile over 500 damage is still reflected before the field breaks.
       if(absorbed>=500) break;
@@ -649,6 +652,7 @@ export class ProjectileSystem {
     }
 
     this._active.push({
+      by: acting.unit,
       mesh, origin: mesh.position.clone(), target, targetPos,
       speed, damage, knockback, splashRadius, attackerTeam,
       elapsed: -delay, flightTime, arcHeight, allUnits, shape,
@@ -838,6 +842,7 @@ export class ProjectileSystem {
     // Update projectiles
     for (let i = this._active.length - 1; i >= 0; i--) {
       const p = this._active[i];
+      acting.unit = p.by;
       p.elapsed += dt;
 
       // Delayed projectile: hide until delay expires
@@ -923,6 +928,7 @@ export class ProjectileSystem {
       }
     }
 
+    acting.unit = null;
     this._fade(dt);
   }
 
@@ -1392,13 +1398,13 @@ export class ProjectileSystem {
    * spell lands on is shot straight up .up m/s, spinning .spin rad/s round his upright, tipped .tip rad (RuntimeUnit.fireworkLaunch); .delay s on, up in
    * the air, he bursts: a firework spark ball on him (visualEffects spawnFireworkBurst), the spell's damage once more, logged as the Wizard's "spell_burst".
    */
-  private _fireworks: { unit: RuntimeUnit; at: number; damage: number }[] = [];
+  private _fireworks: { by: RuntimeUnit | null; unit: RuntimeUnit; at: number; damage: number }[] = [];
   private _fireworkClock = 0;
   private _fireworkLaunch(p: ActiveProjectile, unit: RuntimeUnit): void {
     if (unit.isDead) return;
     const F = WIZARD_FIREWORK;
     unit.fireworkLaunch(F.up, F.spin, F.tip, F.delay + 0.1);
-    this._fireworks.push({ unit, at: this._fireworkClock + F.delay, damage: p.damage });
+    this._fireworks.push({ by: p.by, unit, at: this._fireworkClock + F.delay, damage: p.damage });
   }
   private _stepFireworks(): void {
     const now = this._fireworkClock;
@@ -1409,6 +1415,7 @@ export class ProjectileSystem {
       f.unit.body.torsoMesh.computeWorldMatrix(true);
       const at = f.unit.body.torsoMesh.getAbsolutePosition().clone();
       this.visualEffects?.spawnWizardDetonation(at);
+      acting.unit = f.by;
       if (!f.unit.isDead) f.unit.applyDamage(Math.max(f.damage, f.unit.currentHealth), Vector3.Zero());
       this.abilityHook?.("legacy.wizard", "spell_burst", at); // 475b: not "firework..." (capture reads a "fire" prefix as a plain shot); the only wizard_spell shooter (simulationSystem: legacy.wizard's fireball)
     }

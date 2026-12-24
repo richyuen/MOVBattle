@@ -2,7 +2,8 @@
 // worker, six types a field, three times as fast. With every fifth frame it sends, the worker is asked besides for all it has (each drawn piece of each man:
 // where, how turned, how faded, its paint), and once the page has drawn that very frame, the page is asked the same. (mirror-roster.mjs asks whether all a
 // battle makes gets here; this, whether what is here looks as it does there: until 2026-12-23 a weapon that is aimed, thrown or put away in its hand was drawn
-// as it was when the battle began.) About 40 s:
+// as it was when the battle began.) The page draws each step as it comes for this (even=0): usually it draws the moments between them, mirror/playout.ts.
+// About 40 s:
 //   node mirror-pieces.mjs [seconds of battle]     SHARD=1/2  ONLY=id,id  FOES=id,id against these, not their own like  JOBS=6 pages at once
 //                                                  RATE=3  EVERY=5 frames between looks  Q=art=none more of the address; URL=... or SNAP=1 as server.mjs
 import { createRequire } from "node:module";
@@ -95,7 +96,7 @@ await Promise.all(Array.from({ length: +(process.env.JOBS ?? 6) }, async () => {
   const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
   page.on("pageerror", (e) => console.log("page error:", e.message.slice(0, 300)));
   await page.addInitScript(setup, [look.toString(), +(process.env.RATE ?? 3), +(process.env.EVERY ?? 5)]);
-  await page.goto(`${url}?mirror=1&dpr=0.3${process.env.Q ? `&${process.env.Q}` : ""}`, { waitUntil: "load", timeout: 180000 });
+  await page.goto(`${url}?mirror=1&even=0&dpr=0.3${process.env.Q ? `&${process.env.Q}` : ""}`, { waitUntil: "load", timeout: 180000 });
   await page.waitForFunction(() => window.game && window.artReady, undefined, { polling: 50, timeout: 180000 });
   await page.evaluate(async () => { await window.artReady; window.game.skipTitleIntro(); window.__scene.onAfterRenderObservable.add(() => window.__compare()); });
   await page.waitForFunction(() => window.game.mirrorStats?.().ready, undefined, { polling: 100, timeout: 180000 });

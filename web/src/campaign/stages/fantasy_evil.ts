@@ -75,7 +75,7 @@ export const STAGES: TabsStageDef[] = [
   },
   {
     id: "fantasy_evil.farmer_uprising_evil",
-    title: "Farmer Uprising (Evil)",
+    title: "Farmer Uprising",
     tabsLevel: 14,
     mapId: "map.farmer_2",
     budget: 3300,

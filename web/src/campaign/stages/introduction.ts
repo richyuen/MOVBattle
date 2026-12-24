@@ -27,7 +27,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Army",
     tabsLevel: 4,
     mapId: "map.tribal_1",
-    budget: 1800,
+    budget: 2700, // was 1800: the best army won with that, but no plain one did, and this is the second level anyone plays. 2700 is about what the enemy's 38 are worth (Dec 2026)
     playerUnits: { units: ["tribal.clubber","tribal.protector","tribal.spear_thrower","tribal.stoner","tribal.bone_mage"] },
     // 597 (blocker b1; army.png: a single front rank of 11 Protectors facing the player, the 27 Clubbers a compact block
     // 6 wide and 5 deep behind its middle, narrower than the wall)

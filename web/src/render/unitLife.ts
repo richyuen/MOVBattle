@@ -11,6 +11,7 @@
 //   carry  a long weapon (a hand's gear longer than most of the man) is carried upright while no enemy is near, and lifted over a friend
 //          who stands before its point; level again before a blow
 //   heads  a great beast turns its head aside at another big body before it
+//   falls  a beast, a horse, a cart or a gun, once dead, goes over on its side where it stands, and a tank breaks down (render/keelOver.ts)
 //   sway   (too) a design's wings beat while the man flies: the Vampire's, in his swoop
 //   gear   what a hand held (the Workshop puts it on a node of its own, "gear") is let go when the man dies, or fights on with his bare fists (the
 //          Pike, once his pike has struck): tossed, it falls and lies flat. A long weapon in the hand of a man off his feet lies on the ground
@@ -22,8 +23,9 @@ import { VAMPIRE_BAT_NODE } from "../units/spookyDress";
 import { TEAM_COLORS } from "../data/factionColors";
 import { groundHeightAt, groundRolls, markStatic } from "../map/terrain";
 import { withOwnRandom } from "../physics/random";
+import { KeelOver } from "./keelOver";
 
-export interface LifeOptions { wheels: boolean; sway: boolean; cheer: boolean; nock: boolean; gear: boolean; wear: boolean; faces: boolean; carry: boolean; heads: boolean }
+export interface LifeOptions { wheels: boolean; sway: boolean; cheer: boolean; nock: boolean; gear: boolean; wear: boolean; faces: boolean; carry: boolean; heads: boolean; falls: boolean }
 
 /**
  * The nocked arrow: the flying arrow's make (projectileSystem "arrow"), .slim of its thickness, reaching .past m beyond the bow fist, shown
@@ -92,6 +94,7 @@ export class UnitLife {
   private won: number | null = null;
   private arrows = new Map<RuntimeUnit, InstancedMesh>();
   private arrowOf = new Map<number, Mesh>();
+  readonly keel = new KeelOver((node) => this.keep(node));
 
   constructor(private scene: Scene, private opts: LifeOptions) {
     scene.onBeforeRenderObservable.add(() => this.write());
@@ -157,6 +160,8 @@ export class UnitLife {
       // A blow: health lost since the last frame drawn
       if (unit.currentHealth < life.health - 1e-6) life.struck = this.clock;
       life.health = unit.currentHealth;
+      if (!unit.isDead) this.keel.stands(unit);
+      else if (this.opts.falls && !unit.hasLeft) this.keel.write(unit, this.clock, this.units);
       if (this.opts.gear && !unit.hasLeft) this.lay(unit, life, dt);
       const eyes = !this.opts.faces ? 1 : unit.isDead ? EYES.dead : this.clock - life.struck < EYES.start ? EYES.wide
         : (this.clock + life.phase * 9) % (EYES.every + life.phase * EYES.spread) < EYES.blink ? EYES.shut : 1;

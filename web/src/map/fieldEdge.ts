@@ -1,7 +1,7 @@
 // Where the field ends. The battle knows no edge of its own: its men go for one another, and only walls and hazards stop them, so a unit the player steers
 // (main.ts `steerManual`) could walk off the shore of 21 of the 30 maps and away over the sea (until 2026-12-23). The page holds him to the set's own ground: what
-// can be clicked to set a man down on, in whichever look, where it lies at the height men walk at. It is read from the meshes the first time a unit is held on a
-// set, a little each frame, by the page and for that one man: no other man is held to it, and the battle never hears of it.
+// can be clicked to set a man down on, in whichever look, where it lies at the height men walk at. It is read from the meshes while the field is laid out (render/yards.ts
+// draws where men may stand by it) or a unit is held, a little each frame, by the page and for that one man: no other man is held to it, and the battle never hears of it.
 import type { Scene } from "@babylonjs/core/scene";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -38,34 +38,35 @@ const PRESSED = 1, SQUEEZED = 0.75;
 /** Where less than this share of the zones is such ground (on some maps the old look's cannot be clicked), the field is the box round them and so many metres more */
 const KNOWN = 0.5, ROUND_ZONES = 4;
 
-/** How far every cell lies from the nearest that is `what`: passed on from cell to cell, three thirds to a step across and four to one aslant, once down the plan and once back up */
-function far(cells: Uint8Array, what: number): Uint16Array {
-  const d = new Uint16Array(CELLS);
-  for (let o = 0; o < CELLS; o++) d[o] = cells[o] === what ? 0 : 60000;
-  for (let j = 0, o = 0; j < NZ; j++) for (let i = 0; i < NX; i++, o++) {
+/** How far every cell of a plan lies from the nearest that is `what`, in thirds of a cell: passed on from cell to cell, three to a step across and four to one aslant, once down the plan and once back up */
+export function farFrom(cells: Uint8Array, what: number, nx: number, nz: number): Uint16Array {
+  const count = nx * nz, d = new Uint16Array(count);
+  for (let o = 0; o < count; o++) d[o] = cells[o] === what ? 0 : 60000;
+  for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) {
     let v = d[o];
     if (v === 0) continue;
     if (i > 0) v = Math.min(v, d[o - 1] + 3);
     if (j > 0) {
-      v = Math.min(v, d[o - NX] + 3);
-      if (i > 0) v = Math.min(v, d[o - NX - 1] + 4);
-      if (i < NX - 1) v = Math.min(v, d[o - NX + 1] + 4);
+      v = Math.min(v, d[o - nx] + 3);
+      if (i > 0) v = Math.min(v, d[o - nx - 1] + 4);
+      if (i < nx - 1) v = Math.min(v, d[o - nx + 1] + 4);
     }
     d[o] = v;
   }
-  for (let j = NZ - 1, o = CELLS - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--, o--) {
+  for (let j = nz - 1, o = count - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--, o--) {
     let v = d[o];
     if (v === 0) continue;
-    if (i < NX - 1) v = Math.min(v, d[o + 1] + 3);
-    if (j < NZ - 1) {
-      v = Math.min(v, d[o + NX] + 3);
-      if (i < NX - 1) v = Math.min(v, d[o + NX + 1] + 4);
-      if (i > 0) v = Math.min(v, d[o + NX - 1] + 4);
+    if (i < nx - 1) v = Math.min(v, d[o + 1] + 3);
+    if (j < nz - 1) {
+      v = Math.min(v, d[o + nx] + 3);
+      if (i < nx - 1) v = Math.min(v, d[o + nx + 1] + 4);
+      if (i > 0) v = Math.min(v, d[o + nx - 1] + 4);
     }
     d[o] = v;
   }
   return d;
 }
+const far = (cells: Uint8Array, what: number): Uint16Array => farFrom(cells, what, NX, NZ);
 
 /** The plan with every cell within `r` m of one that is `what` made the same */
 function spread(cells: Uint8Array, what: number, r: number): Uint8Array {
@@ -101,6 +102,8 @@ export class FieldEdge {
   lastBuild = { ms: 0, pieces: 0, box: false };
 
   constructor(private readonly _scene: Scene, private readonly _layout: () => FieldLayout) {}
+
+  get known(): boolean { return this._in !== null; }
 
   /** The set, or what a level stands on it, has changed */
   forget(): void { this._in = this._building = null; }

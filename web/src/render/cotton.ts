@@ -24,10 +24,11 @@ import { surface } from "./surfaces";
  * trample (radius), smoke (size), blast (scale, and 1 for a stone, which has no fire in it), spin (reach), launch (which way, x and z), poof, flame (size), scorch (radius of the ground burnt),
  * wake (size and seconds of a puff behind a ball), muzzle (which way a gun fired, x and z, as long as its smoke is big), splash (reach and seconds).
  * Three are asked for every step while they last: jet (how wide at its end, and a JET; its colour is the way to its end), burn (how tall a man alight
- * is, and how wide), whirl (how wide, and how far it has drawn in: 0 to 1, or WHIRL_END for the burst it ends in). cloud is a storm's (how wide, seconds)
+ * is, and how wide), whirl (how wide, and how far it has drawn in: 0 to 1, or WHIRL_END for the burst it ends in). cloud is a storm's (how wide, seconds);
+ * fume a breath of the smoke that stands over a wreck (size)
  */
 export const BURST = {
-  hit: 0, flecks: 1, chips: 2, kick: 3, trample: 4, smoke: 5, blast: 6, spin: 7, launch: 8, poof: 9, flame: 10, scorch: 11, wake: 12, muzzle: 13, splash: 14, jet: 15, burn: 16, whirl: 17, cloud: 18,
+  hit: 0, flecks: 1, chips: 2, kick: 3, trample: 4, smoke: 5, blast: 6, spin: 7, launch: 8, poof: 9, flame: 10, scorch: 11, wake: 12, muzzle: 13, splash: 14, jet: 15, burn: 16, whirl: 17, cloud: 18, fume: 19,
 } as const;
 /** What a jet is made of */
 export const JET = { fire: 0, blue: 1, frost: 2, ghost: 3 } as const;
@@ -345,6 +346,9 @@ export class Cotton {
       case BURST.jet: this._jet(t, x, y, z, a, JETS[b] ?? JETS[0], r, g, bl); break;
       case BURST.burn: this._burn(t, x, h, z, a, b); break;
       case BURST.whirl: this._whirl(t, x, h, z, a, b); break;
+      case BURST.fume:
+        this._puff(t, (1.5 + rand() * 1.1) * (0.6 + 0.4 * a), x + (rand() - 0.5) * 0.7, h, z + (rand() - 0.5) * 0.7, (rand() - 0.2) * 0.9, 0.5, (rand() - 0.5) * 0.9, 0.7, 1.25 + rand() * 0.6, (0.75 + rand() * 0.6) * Math.sqrt(a), this._dye([r, g, bl], 1), 0, 0.5, 0.45);
+        break;
     }
   }
 

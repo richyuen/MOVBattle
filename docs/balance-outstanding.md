@@ -9,6 +9,7 @@ Margins below come from spend-matched fights against the eight reference units (
 1. **Stage winnability: done (2026-12-17).** On the user's rule (2026-12-16), every stage gives at least 10% over what the best army found needs to barely win, and budgets only go up. `stage-budget.mjs` fights every allowed type alone, the four best paired and the best placed from the back, at the budget less 10% and then up a ladder of budgets, and takes a step as won when the best army's mean over repeat seeds is above 0 (3 seeds; 6 for the stages that failed the recheck). Fantasy Good and Evil now allow their faction plus every secret unit, and all 12 of their stages win as they are. 59 of 70 stages, `pirate.x_marks_the_spot` among them, needed no change. 11 were raised (each with a `// was` comment in its stage file): `dynasty.viking_army` 6000→6600, `introduction.basic_formation` 2100→2350, `introduction.ice_archers_only_almost` 3500→4050, `pirate.you_won_t_make_us_walk_the_plank` 3100→3450, `pirate.a_small_tribe` 2900→6800, `renaissance.renaissance_vs_farmer_1` 500→750, `renaissance.renaissance_vs_dynasty_3` 3650→6700, `spooky.breakout` 4500→5750, `spooky.plunder` 8000→8800, `wild_west.laughing_knights` 2800→3700, `wild_west.spooky_army` 7200→10900. Results in `output/balance/budget30/` and `budget31/`.
 1b. **Refit after the kit audit: done (2026-12-19).** 28 units refitted and 26 stages searched again; 7 budgets raised. Details in `docs/kit-audit.md` (Refit).
 1c. **Recheck after melee was mended on raised ground: done (2026-12-20).** All 70 stages checked again; 10 budgets raised, three from the mend and six from drift since the refit, `spooky.breakout` both. Details in `docs/kit-audit.md` (Melee on raised ground).
+1d. **The second level is easier for a beginner (2026-12-24).** The first campaign's second level went from 1,800 to 2,700: with the plain armies a newcomer would set down, none of seven won at 1,800 and three of seven at 2,700. The other levels keep their budgets.
 2. **`pirate.x_marks_the_spot` budget:** settled by item 1; 25 Bards win at 1545 (its 1700 less 10%), so it keeps 1700.
 
 ## Units
@@ -21,6 +22,7 @@ Margins below come from spend-matched fights against the eight reference units (
    - The Super Peasant dropped from +0.21 to +0.06 solo after giant poise; the cause is unexplained.
    - The Skeleton Giant scores −0.15 behind a front line (+0.21 solo).
    - The Quick Draw, Dynamite Thrower and Bomb Cannon are weak solo but fine behind a front line (accepted).
+   - Seen while making the ready-made battles (2026-12-24), nothing changed: one Wheelbarrow (1,000) with a few farmers beat 22 Skeleton Warriors, 7 archers and a Reaper (5,520 together) every time; one Reaper wiped out a farm army without a Wheelbarrow; a lone Zeus always lost to a Jarl.
 
 ## Tests and tooling
 

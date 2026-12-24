@@ -10,6 +10,17 @@ export interface PlacementZone {
   size: Vector3;
 }
 
+/** Why a man cannot be set down at a place */
+export const PLACE = {
+  outside: "Outside placement zone.",
+  hazard: "Cannot place inside a hazard.",
+  blocked: "Too close to an obstacle.",
+  taken: "Too close to another unit.",
+} as const;
+
+/** How much of his own width a man must stand off a hazard */
+export const HAZARD_ROOM = 0.35;
+
 export class PlacementValidator {
   private _zones: PlacementZone[];
   private _obstacles: readonly Obstacle[];
@@ -39,12 +50,12 @@ export class PlacementValidator {
       );
     });
     if (!insideZone) {
-      return "Outside placement zone.";
+      return PLACE.outside;
     }
 
     for (const hazard of this._hazards) {
-      if (isPointInsideHazard(worldPoint, hazard, collisionRadius * 0.35)) {
-        return "Cannot place inside a hazard.";
+      if (isPointInsideHazard(worldPoint, hazard, collisionRadius * HAZARD_ROOM)) {
+        return PLACE.hazard;
       }
     }
 
@@ -54,7 +65,7 @@ export class PlacementValidator {
         const dx = Math.abs(worldPoint.x - obs.center.x);
         const dz = Math.abs(worldPoint.z - obs.center.z);
         if (dx < obs.halfX + collisionRadius && dz < obs.halfZ + collisionRadius) {
-          return "Too close to an obstacle.";
+          return PLACE.blocked;
         }
       } else {
         const dx = worldPoint.x - obs.center.x;
@@ -62,7 +73,7 @@ export class PlacementValidator {
         const distSq = dx * dx + dz * dz;
         const minDist = obs.radius + collisionRadius;
         if (distSq < minDist * minDist) {
-          return "Too close to an obstacle.";
+          return PLACE.blocked;
         }
       }
     }
@@ -75,7 +86,7 @@ export class PlacementValidator {
       const offset = existing.position.subtract(worldPoint);
       offset.y = 0;
       if (offset.lengthSquared() < minDistSq) {
-        return "Too close to another unit.";
+        return PLACE.taken;
       }
     }
 

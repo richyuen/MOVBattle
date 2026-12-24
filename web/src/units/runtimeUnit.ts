@@ -10,6 +10,7 @@ import { drawApart } from "./drawBatch";
 import { withOwnRandom } from "../physics/random";
 import { boardsBuilt } from "./propBuilder";
 import { balance, stanceScale } from "../physics/balance";
+import { acting } from "../combat/tally";
 
 /*
  * [S] spin while firing (330; card Characteristics "During battle, the machine spins around, launching cannonballs from the cannons"; renaissance.da_vinci_tank.jpg).
@@ -119,6 +120,8 @@ const CHEER = { hold: 1.4, up: 2.5, fore: 0.35, pump: 1.1, hz: 2.5, elbow: 0.15 
 /** Suspended in time (RuntimeUnit.suspendInTime): s after one ends before another can take, s to rise to the held height, and the shell's colour, alpha and self-light */
 /** s a fallen summon's body lies before it is taken off the field in a puff (main.ts removeVanishedSummons) */
 export const SUMMON_VANISH = 2.5;
+/** ...and a beast's or a machine's, which the living have to walk through (a cloud takes it: render/keelOver.ts). A man lies till the battle is over: heroes and giants were gone in eight seconds too */
+const WRECK_LIES = 8;
 
 const SUSPEND = { immune: 1.5, rise: 0.35, color: new Color3(1.0, 0.86, 0.5), alpha: 0.28, glow: 0.55 };
 const ICE_THROW = { fore: 1.5, inward: 0.12, back: 0.45, hold: 0.22, ease: 0.25 };
@@ -429,6 +432,17 @@ export class RuntimeUnit {
   get hasLeft(): boolean { return this.mirrored ? this.mirrored.left : this._left; }
   /** The mount he came off, a man the battle made (SimulationSystem UNHORSE, RIDER_SPLIT): whoever steered it steers him (main.ts steerManual) */
   cameOff: RuntimeUnit | null = null;
+  /** The unit he was set down as or belongs to: himself, or that of his mount, his cart, or the man who raised him. What he does is told of that one (combat/tally.ts) */
+  company: RuntimeUnit = this;
+  /** The harm his company has done in this battle, and the enemy who last struck him */
+  harmDone = 0;
+  struckBy: RuntimeUnit | null = null;
+  /** Whose doing it is, what is done to him now: remembered with him, for the fire or the curse it leaves. A friend turned on him is the doing of whoever turned that friend */
+  noteStriker(): RuntimeUnit | null {
+    const by = acting.unit === this ? null : acting.unit?.team === this.team ? acting.unit.struckBy : acting.unit ?? this.struckBy;
+    if (by) this.struckBy = by;
+    return by;
+  }
   /** A man who steps off a horse keeps the share of its health it had left */
   setHealthShare(share: number): void {
     if (this._isDead) return;
@@ -1292,6 +1306,8 @@ export class RuntimeUnit {
     const healthBefore = this._currentHealth;
     const wasDead = this._isDead;
     const stateBefore = this.battleFeelState;
+    const by = this.noteStriker();
+    if (by) by.company.harmDone += Math.min(damage, healthBefore);
     this._currentHealth -= damage;
 
     if (this._currentHealth <= 0) {
@@ -1940,11 +1956,20 @@ export class RuntimeUnit {
     this._updateHealthBar();
   }
 
+  /**
+   * A horse or a raptor that is an actor of its own dies with its rider and lies by him, till his body is cleared away (render/keelOver.ts draws it down); it went out of
+   * sight the moment he fell. Whatever else is linked to a man or a machine goes with it
+   */
+  private get _liesDead(): boolean {
+    return this._linkedRelation === "mount" && (this.visualConfig.special === "mount_horse" || this.visualConfig.special === "raptor_mount");
+  }
+
   private _updateAnchoredActor(now: number): void {
     const parent = this._linkedParent;
     if (!parent) return;
 
     if (this._isDead) {
+      if (this._liesDead) return;
       this.setBaseBodyVisible(false);
       for (const mesh of this.propMeshes) {
         mesh.isVisible = false;
@@ -1956,12 +1981,16 @@ export class RuntimeUnit {
     if (parent.isDead) {
       this._isDead = true;
       this._currentHealth = 0;
-      this._deathCleanupAt = now;
+      this._deathCleanupAt = this._liesDead ? parent.deathCleanupAt : now;
+      this.setHealthBarVisible(false);
+      if (this._liesDead) {
+        if (this.animator.state !== AnimState.Idle) this.animator.setState(AnimState.Idle);
+        return;
+      }
       this.setBaseBodyVisible(false);
       for (const mesh of this.propMeshes) {
         mesh.isVisible = false;
       }
-      this.setHealthBarVisible(false);
       return;
     }
 
@@ -2005,7 +2034,7 @@ export class RuntimeUnit {
     this._isMoving = false;
     this._deathTime = RuntimeUnit.timeNowSeconds();
     // a summon's body goes SUMMON_VANISH s after he falls (main.ts removeVanishedSummons): a summoner kept at it all battle left hundreds of bodies
-    this._deathCleanupAt = this._deathTime + (this._spawnRole === "summoned" ? SUMMON_VANISH : this._ragdollProfile.cleanupDelaySeconds);
+    this._deathCleanupAt = this._deathTime + (this._spawnRole === "summoned" ? SUMMON_VANISH : isVehicleUnit(this.definition.id) ? WRECK_LIES : this._ragdollProfile.cleanupDelaySeconds);
     this._physicsActive = true;
 
     // Strong launch: scale by impulse and ragdoll profile, inversely by mass
@@ -3009,6 +3038,7 @@ export class RuntimeUnit {
   /** Where a burning man stands, how tall he stands or lies, and how wide */
   static onBurning: ((at: Vector3, tall: number, wide: number) => void) | null = null;
   applyBurn(seconds: number, now = RuntimeUnit.timeNowSeconds()): void {
+    this.noteStriker();
     this._burnUntil = Math.max(this._burnUntil, now + Math.max(0.1, seconds));
     this._applyBurnFlames(now);
   }
@@ -3256,6 +3286,7 @@ export class RuntimeUnit {
   private _loveHearts: TransformNode | null = null;
   applyLove(seconds: number): void {
     if (this._isDead || this._isAnchoredActor) return;
+    this.noteStriker();
     const now = RuntimeUnit.timeNowSeconds();
     this._loveUntil = Math.max(this._loveUntil, now + Math.max(0.1, seconds));
   }
@@ -3314,6 +3345,7 @@ export class RuntimeUnit {
   private _shrooms: TransformNode[] = [];
   applyMushrooms(seconds = SHROOMS.seconds): void {
     if (this._isDead || this._isAnchoredActor) return;
+    this.noteStriker();
     const now = RuntimeUnit.timeNowSeconds();
     this._shroomUntil = Math.max(this._shroomUntil, now + seconds);
     this.poison();

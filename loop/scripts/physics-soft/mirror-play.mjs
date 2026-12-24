@@ -39,7 +39,7 @@ async function run(name) {
     const stats = () => page.evaluate(() => { const m = window.game.mirrorStats(); return { mine: m.mine, frames: m.frames, why: m.why, mismatched: m.mismatched, summons: m.summons ?? 0, warnings: [...new Set(m.scene.warnings)], errors: m.errors.filter((e) => !e.startsWith("progress")), result: m.result ?? null, steps: m.steps, builtMs: m.builtMs, firstFrameMs: m.firstFrameMs }; });
     const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
     const units = () => page.evaluate(() => window.game.listLiveUnits().map((u) => ({ id: u.definition.id, team: u.team, x: +(u.position.x).toFixed(3), z: +(u.position.z).toFixed(3), yaw: +(u.body.root.rotation.y).toFixed(3), hp: u.currentHealth, dead: u.isDead })));
-    // the counters: what is left of the budget, the player's men, what the other side is worth, its men
+    // the counters: what the player's men cost (in a level "320 / 600", of what there is to spend), how many they are, what the other side is worth, its men
     const counters = () => page.evaluate(() => ["budgetAmount", "budgetUnits", "budgetAmountB", "budgetUnitsB"].map((id) => document.getElementById(id).textContent).join(" | "));
     const field = async () => JSON.stringify([await units(), await counters()]);
     const says = () => page.evaluate(() => document.getElementById("statusText").textContent);
@@ -52,7 +52,7 @@ async function run(name) {
     }
     if (name === "hill") await page.evaluate(() => window.game.loadMapForCapture("map.hill"));
     // The mouse: the page's own clicks, on both halves of the field (a level has its enemies already; to be won, it is met with twice as many men)
-    const before0 = (await units()).length, budget = parseInt(await counters());
+    const before0 = (await units()).length, budget = +(await counters()).match(/\/ (\d+)/)?.[1];
     const more = name === "won" ? [[280, 210], [240, 285], [300, 340], [335, 275], [262, 330], [225, 252], [315, 215], [345, 240]] : level ? [] : [[500, 250], [530, 290], [480, 310], [550, 240]];
     for (const [x, y] of [[300, 250], [270, 290], [320, 310], [250, 240], ...more]) { await page.mouse.click(x, y); await page.waitForTimeout(60); }
     const before = await units();
@@ -61,7 +61,7 @@ async function run(name) {
     const back = async (when) => must(await field() === set, `${when}, the units stand as placed, whole${level ? `, and the counters read as before the battle (${await counters()})` : ""}`);
     if (level) {
       const spent = await page.evaluate(() => window.game.listLiveUnits().filter((u) => u.team === 0).reduce((sum, u) => sum + u.definition.cost, 0));
-      must(name === "won" ? (await counters()).startsWith("\u221e") : parseInt(await counters()) === budget - spent, `the player's men are paid for: ${await counters()}`);
+      must((await counters()).startsWith(`${spent} / ${name === "won" ? "\u221e" : budget} |`), `the player's men are paid for: ${await counters()}`);
     }
     await page.screenshot({ path: `loop/out/mirror-play/${name}-placed.png` });
     const begin = async () => { const f0 = (await stats()).frames; await page.keyboard.press("Tab"); await page.waitForFunction((f) => { const m = window.game.mirrorStats(); return m.frames > f + 5 || m.why; }, f0, { polling: 100, timeout: 30000 }); };
@@ -105,7 +105,7 @@ async function run(name) {
       must(!s.mine && after.some((u, i) => Math.hypot(u.x - before[i].x, u.z - before[i].z) > 0.3), "started again, the page fights it");
       if (level) { await page.keyboard.press("Tab"); await page.waitForTimeout(400); await back("stopped"); }
     } else if (name === "won") {
-      await toTheEnd("Victory!", "Replay");
+      await toTheEnd("Victory!", "Fight it again");
     } else {
       await page.waitForTimeout(4000);
       await page.screenshot({ path: `loop/out/mirror-play/${name}-fight.png` });
@@ -150,13 +150,13 @@ async function run(name) {
         await page.screenshot({ path: `loop/out/mirror-play/${name}-stopped.png` });
         if (level) {
           // one of the player's is taken off and another set down; the level's own stay
-          const left = parseInt(await counters());
+          const spent = parseInt(await counters());
           await page.mouse.click(...await spotOf(0), { button: "right" });
-          must(parseInt(await counters()) > left && (await units()).length === before.length - 1, `a right click takes one of the player's off: ${await counters()}`);
+          must(parseInt(await counters()) < spent && (await units()).length === before.length - 1, `a right click takes one of the player's off: ${await counters()}`);
           await page.mouse.click(...await spotOf(1), { button: "right" });
           must((await units()).length === before.length - 1 && /cannot be removed/.test(await says()), `and none of the level's ("${await says()}")`);
           await page.mouse.click(230, 300);
-          must(parseInt(await counters()) === left && (await units()).length === before.length, `another is set down: ${await counters()}`);
+          must(parseInt(await counters()) === spent && (await units()).length === before.length, `another is set down: ${await counters()}`);
           set = await field();
           await page.evaluate(() => { window.__hurry = true; });
           await begin();

@@ -1766,7 +1766,13 @@ export class VisualEffects {
         const f = Math.min(1, age / B.grow);
         flash.scaling.setAll(B.flash * radius * (0.3 + 0.7 * f));
         white.alpha = Math.max(0, 0.5 * (1 - age / (B.grow * 2)));
-        if (remaining < B.sink) root.position.y = 0.02 - (1 - remaining / B.sink) * B.tall * 1.4;
+        if (remaining < B.sink) {
+          const gone = Math.min(1, 1 - remaining / B.sink);
+          root.position.y = 0.02 - gone * B.tall * 1.4;
+          // the spikes go down into the ground; the frost stays on it and melts
+          disc.position.y = 0.02 - root.position.y;
+          frost.alpha = 0.7 * (1 - gone);
+        }
       },
     });
   }

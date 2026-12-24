@@ -1,11 +1,11 @@
 import { WOOD_AT } from "../render/wood";
-import { Bone, Matrix, Mesh, Skeleton, Vector3, VertexBuffer, VertexData, type AbstractMesh, type Material, type Scene, type TransformNode } from "@babylonjs/core";
+import { AbstractMesh, Mesh, Vector3, VertexBuffer, VertexData, type Material, type Scene, type TransformNode } from "@babylonjs/core";
 import { withOwnRandom } from "../physics/random";
-import { boneBuffer, pieceWorld, pinNonUniformScaling, reversed } from "./shadowProxy";
+import { pinNonUniformScaling, reversed, type Box, type Rig, type Seat, type UnitRigs } from "./unitRig";
 
 // A unit is forty-odd pieces in about ten materials, and every pass that draws the scene (the picture itself, the glow layer) drew each piece
 // on its own: the time went on the draw calls, not on the triangles. Here a unit's pieces that share a material are joined into one mesh in that
-// same material. Each piece keeps its own vertices and rides a bone that is given the piece's world matrix every frame, so the joined mesh is
+// same material. Each piece keeps its own vertices and rides a bone that is given the piece's world matrix every frame (unitRig.ts), so the joined mesh is
 // drawn exactly where the pieces would have been, whatever moves them. The pieces themselves stay in the scene, untouched but for the layer
 // they are drawn on: everything the battle reads or sets on them (shown or not, the material, the fade, the metadata, picking) still works,
 // and a piece whose state stops matching its batch (a fade, a swapped material, another rendering group) is drawn as itself again until it matches.
@@ -22,6 +22,7 @@ const JOINED_LAYER = 0x10000000;
  */
 export function restWhileUndrawn(mesh: AbstractMesh): void {
   (mesh as Resting)._restsUndrawn = true;
+  moved?.(mesh);
 }
 type Resting = AbstractMesh & { _restsUndrawn?: boolean };
 
@@ -33,89 +34,100 @@ export function drawApart(copy: TransformNode): void {
   for (const m of [copy, ...copy.getChildMeshes(false)]) if (m instanceof Mesh && (m.layerMask === JOINED_LAYER || m.metadata?.thrownOnly)) m.layerMask = 0x0fffffff;
 }
 
-/** The scene walks only the meshes a camera could draw: every mesh but the ones restWhileUndrawn marked, while they are on an undrawn layer */
+/** Told of a mesh that restWhileUndrawn has just marked, or of a marked one whose layer has changed */
+let moved: ((mesh: Resting) => void) | null = null;
+const LAYER = Object.getOwnPropertyDescriptor(AbstractMesh.prototype, "layerMask")!;
+
+/**
+ * The scene walks only the meshes a camera could draw: every mesh but the ones restWhileUndrawn marked, while they are on an undrawn layer. Two
+ * hundred men are some 36,000 meshes of which 2,000 are drawn, and only to look each of them over took 3 ms a frame, so the list is kept, and put
+ * right as a mesh is made, goes, is marked, or changes layer. It is in the order the meshes were made in, which is the scene's own.
+ */
 export function walkOnlyDrawn(scene: Scene): void {
-  const candidates = { data: [] as AbstractMesh[], length: 0 };
-  scene.getActiveMeshCandidates = () => {
-    const all = scene.meshes, data = candidates.data;
-    let n = 0;
-    for (let i = 0; i < all.length; i++) {
-      const mesh = all[i] as Resting;
-      if (mesh._restsUndrawn && (mesh.layerMask === 0 || mesh.layerMask === JOINED_LAYER)) continue;
-      data[n++] = mesh;
+  const data: AbstractMesh[] = [], candidates = { data, length: 0 };
+  const settle = (mesh: Resting, gone = false): void => {
+    let at = data.length;
+    if (at > 0 && data[at - 1].uniqueId >= mesh.uniqueId) {
+      let low = 0;
+      while (low < at) { const mid = (low + at) >> 1; if (data[mid].uniqueId < mesh.uniqueId) low = mid + 1; else at = mid; }
     }
-    data.length = n;
-    candidates.length = n;
-    return candidates;
+    const there = data[at] === mesh, walked = !gone && !(mesh._restsUndrawn && (mesh.layerMask === 0 || mesh.layerMask === JOINED_LAYER));
+    if (walked === there) return;
+    if (walked) data.splice(at, 0, mesh); else data.splice(at, 1);
+    candidates.length = data.length;
   };
+  const add = scene.addMesh.bind(scene), remove = scene.removeMesh.bind(scene);
+  scene.addMesh = (mesh, recursive) => { const n = scene.meshes.length; add(mesh, recursive); if (scene.meshes.length > n) settle(mesh); };
+  scene.removeMesh = (mesh, recursive) => { settle(mesh, true); return remove(mesh, recursive); };
+  for (const mesh of scene.meshes) settle(mesh);
+  moved = (mesh) => { if (mesh.getScene() === scene && !mesh.isDisposed()) settle(mesh); };
+  Object.defineProperty(AbstractMesh.prototype, "layerMask", { ...LAYER, set(this: Resting, mask: number) { LAYER.set!.call(this, mask); if (this._restsUndrawn) moved?.(this); } });
+  scene.getActiveMeshCandidates = () => candidates;
 }
-const BONES_WITHOUT_TEXTURE = 40;
-const BONES = 240;
 
 interface Piece {
   src: Mesh;
+  seat: Seat;
   /** The layer the piece is drawn on when it draws itself */
   layer: number;
-  /** How far its vertices reach from its own origin */
-  reach: number;
   joined: boolean;
-  shown: boolean;
 }
 
 interface Batch {
   mesh: Mesh;
-  skeleton: Skeleton;
-  bones: { m: Float32Array; send(): void };
+  box: Box;
   material: Material;
   group: number;
   pieces: Piece[];
 }
 
+interface Owned { rig: Rig; batches: Batch[] }
+
 const KINDS = [VertexBuffer.NormalKind, VertexBuffer.ColorKind, VertexBuffer.UVKind, VertexBuffer.UV2Kind] as const;
 
 export class DrawBatches {
-  private readonly _owned = new Map<TransformNode, Batch[]>();
+  private readonly _owned = new Map<TransformNode, Owned>();
   /** Pieces already in a batch: a rider is a child of his mount's root, and is joined under his own */
   private readonly _taken = new WeakSet<AbstractMesh>();
   /** While set, every piece draws itself: the same frame can then be drawn both ways and compared (loop/scripts/perf/batch-diff.mjs) */
   paused = false;
   /** No piece is waiting to change sides (see _sort) */
   settled = true;
-  private readonly _min = new Vector3();
-  private readonly _max = new Vector3();
 
-  constructor(private readonly _scene: Scene) {
+  constructor(private readonly _scene: Scene, private readonly _rigs: UnitRigs) {
     // Which pieces ride their batch is settled before the frame picks what to draw, so a piece that leaves its batch is drawn as itself the
-    // same frame; where they are is read after, when the frame's world matrices are in
+    // same frame; where they are is read after, when the frame's world matrices are in (unitRig.ts)
     _scene.onBeforeActiveMeshesEvaluationObservable.add(() => this._sort());
-    _scene.onAfterActiveMeshesEvaluationObservable.add(() => this._follow());
   }
 
   /** Joins the owner's drawn pieces by material. The owner's disposal takes the batches with it. */
   add(owner: TransformNode, meshes: AbstractMesh[]): void {
     this.release(owner);
-    const batches = withOwnRandom(() => this._build(owner, meshes));
-    if (batches.length === 0) return;
-    this._owned.set(owner, batches);
+    if (!this._rigs.able) return;
+    const rig = this._rigs.open(owner), batches = withOwnRandom(() => this._build(owner, rig, meshes));
+    if (batches.length === 0) { this._rigs.close(owner); return; }
+    this._owned.set(owner, { rig, batches });
     owner.onDisposeObservable.addOnce(() => this.release(owner));
   }
 
   /** Every piece of the owner draws itself again */
   release(owner: TransformNode): void {
-    const batches = this._owned.get(owner);
-    if (!batches) return;
+    const owned = this._owned.get(owner);
+    if (!owned) return;
     this._owned.delete(owner);
-    for (const b of batches) {
+    for (const b of owned.batches) {
       for (const p of b.pieces) {
         this._taken.delete(p.src);
+        p.seat.drawn = -1; p.seat.box = null; p.seat.shown = false;
         if (!p.src.isDisposed() && p.src.layerMask === JOINED_LAYER) p.src.layerMask = p.layer;
       }
       if (!b.mesh.isDisposed()) b.mesh.dispose();
-      b.skeleton.dispose();
+      owned.rig.boxes.splice(owned.rig.boxes.indexOf(b.box), 1);
     }
+    this._rigs.close(owner);
   }
 
-  private _build(owner: TransformNode, meshes: AbstractMesh[]): Batch[] {
+  private _build(owner: TransformNode, rig: Rig, meshes: AbstractMesh[]): Batch[] {
     const glow = this._scene.getGlowLayerByName?.("glow") as unknown as { hasMesh(m: AbstractMesh): boolean; addExcludedMesh(m: Mesh): void } | null;
     const groups = new Map<string, Mesh[]>();
     for (const mesh of new Set(meshes)) {
@@ -133,28 +145,25 @@ export class DrawBatches {
       if (!list) groups.set(key, (list = []));
       list.push(m);
     }
-    const limit = this._scene.getEngine().getCaps().textureFloat ? BONES : BONES_WITHOUT_TEXTURE;
     const batches: Batch[] = [];
-    for (const list of groups.values()) {
-      // One piece alone gains nothing from a bone
-      if (list.length < 2) continue;
-      for (let at = 0; at < list.length; at += limit) batches.push(this._join(owner, list.slice(at, at + limit), glow));
-    }
+    // One piece alone gains nothing from a bone
+    for (const list of groups.values()) if (list.length > 1) batches.push(this._join(owner, rig, list, glow));
     return batches;
   }
 
-  private _join(owner: TransformNode, sources: Mesh[], glow: { hasMesh(m: AbstractMesh): boolean; addExcludedMesh(m: Mesh): void } | null): Batch {
+  private _join(owner: TransformNode, rig: Rig, sources: Mesh[], glow: { hasMesh(m: AbstractMesh): boolean; addExcludedMesh(m: Mesh): void } | null): Batch {
     const first = sources[0], material = first.material!;
     const mesh = new Mesh(`drawBatch:${owner.name}`, this._scene);
-    const skeleton = new Skeleton(mesh.name, mesh.name, this._scene);
+    const box: Box = { mesh, any: false, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 };
     mesh.material = material;
     const turned = reversed(material, mesh);
     const has = KINDS.map((kind) => first.isVerticesDataPresent(kind));
     const positions: number[] = [], normals: number[] = [], colors: number[] = [], uvs: number[] = [], uvs2: number[] = [], indices: number[] = [], bones: number[] = [], weights: number[] = [], logs: number[] = [];
     const cut = sources.some((s) => s.isVerticesDataPresent(WOOD_AT));
     const pieces: Piece[] = [];
-    sources.forEach((src, bone) => {
-      new Bone(`b${bone}`, skeleton, null, Matrix.Identity());
+    sources.forEach((src) => {
+      const bone = rig.bone(), seat = rig.seat(src);
+      seat.drawn = bone * 16; seat.box = box;
       this._taken.add(src);
       src.computeWorldMatrix(true);
       const p = src.getVerticesData(VertexBuffer.PositionKind)!;
@@ -180,7 +189,8 @@ export class DrawBatches {
       for (let i = 0; i < count; i++) { bones.push(bone, 0, 0, 0); weights.push(1, 0, 0, 0); }
       for (const i of tris) indices.push(base + i);
       const sphere = src.getBoundingInfo().boundingSphere;
-      pieces.push({ src, layer: src.layerMask, reach: sphere.center.length() + sphere.radius, joined: false, shown: false });
+      seat.reach = sphere.center.length() + sphere.radius;
+      pieces.push({ src, seat, layer: src.layerMask, joined: false });
     });
     const data = new VertexData();
     data.positions = positions; data.indices = indices; data.matricesIndices = bones; data.matricesWeights = weights;
@@ -190,7 +200,7 @@ export class DrawBatches {
     if (has[3]) data.uvs2 = uvs2;
     data.applyToMesh(mesh);
     if (cut) mesh.setVerticesData(WOOD_AT, logs, false, 3);
-    mesh.skeleton = skeleton;
+    mesh.skeleton = rig.skeleton;
     mesh.numBoneInfluencers = 1;
     mesh.renderingGroupId = first.renderingGroupId;
     mesh.receiveShadows = first.receiveShadows;
@@ -204,18 +214,21 @@ export class DrawBatches {
     const at = owner.getAbsolutePosition();
     mesh.getBoundingInfo().reConstruct(new Vector3(at.x - 50, at.y - 50, at.z - 50), new Vector3(at.x + 50, at.y + 50, at.z + 50));
     if (glow && !glow.hasMesh(first)) glow.addExcludedMesh(mesh);
-    return { mesh, skeleton, bones: boneBuffer(skeleton), material, group: first.renderingGroupId, pieces };
+    rig.boxes.push(box);
+    return { mesh, box, material, group: first.renderingGroupId, pieces };
   }
 
   private _sort(): void {
     this.settled = true;
-    for (const batches of this._owned.values()) {
+    for (const { batches } of this._owned.values()) {
       for (const b of batches) {
         let any = false;
         let batchReady: boolean | undefined;
+        const solid = !b.material.needAlphaBlendingForMesh(b.mesh);
         for (const p of b.pieces) {
-          const src = p.src;
-          if (src.isDisposed()) { p.joined = false; p.shown = false; continue; }
+          const src = p.src, seat = p.seat;
+          seat.solid = solid;
+          if (src.isDisposed()) { p.joined = false; seat.shown = false; continue; }
           // Someone else moved the piece to another layer (a design hiding it, say): that is its own layer from here on
           if (src.layerMask !== (p.joined ? JOINED_LAYER : p.layer)) { p.layer = src.layerMask; }
           const want = !this.paused && src.material === b.material && src.visibility === 1 && src.renderingGroupId === b.group && p.layer !== 0 && p.layer !== JOINED_LAYER
@@ -227,36 +240,12 @@ export class DrawBatches {
             const ready = want ? (batchReady ??= !b.mesh.isDisposed() && b.mesh.isReady(true)) : p.layer === 0 || src.isReady(true);
             if (ready) p.joined = want; else this.settled = false;
           }
-          src.layerMask = p.joined ? JOINED_LAYER : p.layer;
-          p.shown = p.joined && src.isVisible && src.isEnabled();
-          any ||= p.shown;
+          const layer = p.joined ? JOINED_LAYER : p.layer;
+          if (src.layerMask !== layer) src.layerMask = layer;
+          seat.shown = p.joined && src.isVisible && src.isEnabled();
+          any ||= seat.shown;
         }
         if (!b.mesh.isDisposed()) b.mesh.isVisible = any;
-      }
-    }
-  }
-
-  private _follow(): void {
-    const min = this._min, max = this._max, frame = this._scene.getFrameId();
-    for (const batches of this._owned.values()) {
-      for (const b of batches) {
-        if (b.mesh.isDisposed()) continue;
-        const buffer = b.bones.m;
-        let any = false;
-        min.setAll(Infinity); max.setAll(-Infinity);
-        for (let i = 0; i < b.pieces.length; i++) {
-          const p = b.pieces[i];
-          if (!p.shown) { buffer.fill(0, i * 16, i * 16 + 16); continue; }
-          const o = i * 16;
-          pieceWorld(p.src, buffer, o, frame);
-          // Twice the reach covers a piece stretched to double
-          const r = p.reach * 2, x = buffer[o + 12], y = buffer[o + 13], z = buffer[o + 14];
-          min.x = Math.min(min.x, x - r); min.y = Math.min(min.y, y - r); min.z = Math.min(min.z, z - r);
-          max.x = Math.max(max.x, x + r); max.y = Math.max(max.y, y + r); max.z = Math.max(max.z, z + r);
-          any = true;
-        }
-        b.bones.send();
-        if (any) b.mesh.getBoundingInfo().reConstruct(min, max);
       }
     }
   }
