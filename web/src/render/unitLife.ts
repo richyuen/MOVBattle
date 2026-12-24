@@ -109,6 +109,15 @@ export class UnitLife {
     this.won = winner;
   }
 
+  /** Where the dead `unit` lies, or will, with what of it stands where (KeelOver.lying): worked out here and now, whether or not a frame has been drawn since it died */
+  lying(unit: RuntimeUnit, clock: number): ReturnType<KeelOver["lying"]> {
+    if (!this.opts.falls || !this.keel.lying(unit)) return this.keel.lying(unit);
+    const from = this.saved.length;
+    this.keel.measure(unit, clock, this.units);
+    this.restore(from);
+    return this.keel.lying(unit);
+  }
+
   private lifeOf(unit: RuntimeUnit): Life {
     let life = this.lives.get(unit);
     if (life) return life;
@@ -576,9 +585,9 @@ export class UnitLife {
     b.hip.position.y += k * CHEER.hop * Math.abs(Math.sin(beat * 0.5));
   }
 
-  private restore(): void {
-    if (this.saved.length === 0) return;
-    for (let i = this.saved.length - 1; i >= 0; i--) {
+  private restore(from = 0): void {
+    if (this.saved.length <= from) return;
+    for (let i = this.saved.length - 1; i >= from; i--) {
       const s = this.saved[i];
       if (s.node.isDisposed()) continue;
       s.node.rotationQuaternion = s.q;
@@ -586,7 +595,7 @@ export class UnitLife {
       s.node.position.set(s.px, s.py, s.pz);
       s.node.scaling.y = s.sy;
     }
-    this.saved.length = 0;
+    this.saved.length = from;
     // The frame's world matrices hold what was drawn: a new render id, so the battle works out afresh any it asks for (as the ragdolls do)
     this.scene.incrementRenderId();
   }

@@ -15,8 +15,22 @@ import { groundHeightAt } from "../map/terrain";
 import { EYE_ROOM, type Sightlines } from "./sightlines";
 import type { CameraViewState } from "./cameraController";
 
-/** A living body as the camera sees it: where its feet are (on the drawn ground), its height and its girth */
-export interface Body { x: number; y: number; z: number; h: number; r: number; team: number }
+/** A part of something that lies there: `r` round its middle, from `y` up `h` */
+export interface Lump { x: number; z: number; r: number; y: number; h: number }
+/** What lies there as it is, in lumps, none of which reaches farther than `round` from the middle of all of it */
+export interface Heap { round: number; lumps: readonly Lump[] }
+/** A living body as the camera sees it: where its feet are (on the drawn ground), its height and its girth. One that lies dead has a `heap` once it has been looked at */
+export interface Body { x: number; y: number; z: number; h: number; r: number; team: number; heap?: Heap }
+
+/** Whether `o`, which lies there, is in the way of a look `long` metres along (dx, dy, dz), of length 1, from the eye. The end of the way is let be: whoever is looked at stands there */
+export function heapHides(o: { x: number; z: number; heap?: Heap }, ex: number, ey: number, ez: number, dx: number, dy: number, dz: number, long: number): boolean {
+  const flat = dx * dx + dz * dz || 1e-6, round = o.heap?.round ?? 0, by = clamp(((o.x - ex) * dx + (o.z - ez) * dz) / flat, 0, long);
+  if (!o.heap || Math.hypot(ex + dx * by - o.x, ez + dz * by - o.z) > round) return false;
+  return o.heap.lumps.some((l) => {
+    const t = ((l.x - ex) * dx + (l.z - ez) * dz) / flat, y = ey + dy * t;
+    return t > 0 && t < long - 0.4 && y > l.y && y < l.y + l.h && Math.hypot(ex + dx * t - l.x, ez + dz * t - l.z) < l.r;
+  });
+}
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 const ease = (a: number, b: number, v: number): number => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -41,7 +55,8 @@ export class Scout {
     if (!seen.length || Math.abs(ex) > EYE_ROOM.x || Math.abs(ez) > EYE_ROOM.z || ey < groundHeightAt(ex, ez) + 0.35 || sight.dense(ex, ey, ez) > 0.35) return 0;
     const up = Math.tan(fov / 2), across = up * this.aspect;
     const fx = -ca * sinB, fy = -cosB, fz = -sa * sinB, rx = -sa, rz = ca, ux = -ca * cosB, uy = sinB, uz = -sa * cosB;
-    const near = [...bodies, ...this.fallen()].filter((b) => { const d = Math.hypot(b.x - ex, b.z - ez); return d < 2.4 || (d < Math.max(7, b.r + 5) && (b.r > 0.7 || b.h > 2.6)); });
+    const fallen = this.fallen(), heaps = fallen.filter((b) => b.heap);
+    const near = [...bodies, ...fallen].filter((b) => { const d = Math.hypot(b.x - ex, b.z - ez); return !b.heap && (d < 2.4 || (d < Math.max(7, b.r + 5) && (b.r > 0.7 || b.h > 2.6))); });
     /** What the bodies before the lens leave of the sight along a line `long` metres in the direction given */
     const past = (dx: number, dy: number, dz: number, long: number): number => {
       const flat = dx * dx + dz * dz || 1e-6;
@@ -51,7 +66,7 @@ export class Scout {
         const y = ey + dy * t;
         if (y > b.y - 0.2 && y < b.y + b.h) return 0.1;
       }
-      return 1;
+      return heaps.some((b) => heapHides(b, ex, ey, ez, dx, dy, dz, long)) ? 0.1 : 1;
     };
     let shown = 0;
     for (const b of seen) for (const k of [0.45, 0.9]) {

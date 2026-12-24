@@ -11,6 +11,7 @@ import { Quaternion, Vector3 } from "@babylonjs/core";
 import type { AbstractMesh, TransformNode } from "@babylonjs/core";
 import type { RuntimeUnit } from "../units/runtimeUnit";
 import { groundHeightAt, groundRolls } from "../map/terrain";
+import type { Heap, Lump } from "../ui/battleView";
 import { worldNow } from "../units/worldNow";
 
 /** `hips`: a ragdoll has him, and he is held as he died, his hips as he was built. `smokes`: from the top of it */
@@ -37,6 +38,8 @@ const HEAD = { side: 0.2, nod: 0.14 };
 const SMOKE = { every: 0.13, last: 9 };
 /** How many places along it the cloud that takes it away comes from */
 const CLOUD = 5;
+/** How it is told of to a camera that has to see past it: in patches of ground this wide, and steps of height, m */
+const PATCH = 0.6, STEP = 0.4;
 
 interface Fall {
   since: number; way: Way;
@@ -52,6 +55,8 @@ interface Fall {
   /** The turns of his joints as he died, where a ragdoll has them */
   held: { joint: TransformNode; turn: Quaternion }[];
   landed: boolean; smoked: number;
+  /** What of it stands where once it lies, if that has been asked for */
+  heap?: Heap;
 }
 
 const ease = (u: number): number => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
@@ -84,23 +89,37 @@ export class KeelOver {
   }
 
   /** Where the dead `unit` lies, or will in a moment, for a camera to keep out of: its middle, how far it reaches round that and how high. Null for a man, and for what has been cleared away */
-  lying(unit: RuntimeUnit): { x: number; z: number; r: number; h: number } | null {
+  lying(unit: RuntimeUnit): { x: number; z: number; r: number; h: number; heap?: Heap } | null {
     const f = this.falls.get(unit), at = unit.body.root.position;
     if (f?.gone || !this.wayOf(unit)) return null;
     if (!f) { const tall = unit.body.metrics.overallHeight; return { x: at.x, z: at.z, r: Math.max(unit.collisionBodyRadius, tall * 0.6), h: tall * 0.7 }; }
     const [low, high] = reach(f, f.rest), [left, right] = reach(f, f.rest - (f.side * Math.PI) / 2), aside = f.mx + (left + right) / 2, along = (f.length[0] + f.length[1]) / 2;
     const sin = Math.sin(f.yaw), cos = Math.cos(f.yaw);
-    return { x: at.x + sin * along + cos * aside, z: at.z + cos * along - sin * aside, r: (right - left + f.length[1] - f.length[0]) / 4, h: high - low };
+    return { x: at.x + sin * along + cos * aside, z: at.z + cos * along - sin * aside, r: (right - left + f.length[1] - f.length[0]) / 4, h: high - low, heap: f.heap };
   }
 
-  /** The dead `unit` as it goes down or lies, if it is one that falls so */
-  write(unit: RuntimeUnit, clock: number, units: readonly RuntimeUnit[]): void {
+  /**
+   * Finds out what of the dead `unit` will stand where once it lies, for `lying` to tell: it is laid down, looked at, and is to be put back at once, before a frame is drawn. The
+   * winners' shot is chosen as the last of them falls, and a disc about all of a mammoth takes in the men at its flanks, who have just killed it: they counted as in plain sight behind it
+   */
+  measure(unit: RuntimeUnit, clock: number, units: readonly RuntimeUnit[]): void {
+    const root = unit.body.root, at = root.position.clone();
+    this.write(unit, clock, units, true);
+    const f = this.falls.get(unit), lies = f ? this.lying(unit) : null;
+    if (!f || !lies) return;
+    const lumps = patches(piecesOf(root), at.y, groundHeightAt(at.x, at.z));
+    f.heap = { round: Math.max(0, ...lumps.map((l) => Math.hypot(l.x - lies.x, l.z - lies.z) + l.r)), lumps };
+  }
+
+  /** The dead `unit` as it goes down or lies, if it is one that falls so; `settled`, as it will lie in the end, with nothing made of it */
+  write(unit: RuntimeUnit, clock: number, units: readonly RuntimeUnit[], settled = false): void {
     let f = this.falls.get(unit);
     if (f === null || f?.gone) return;
     const way = f?.way ?? this.wayOf(unit), mount = !!unit.linkedParent;
     if (!way) { this.falls.set(unit, null); return; }
     const root = unit.body.root, at = root.position.clone(), yaw = f && way.hips ? f.yaw : root.rotation.y;
     if (f && !f.body.isVisible) {
+      if (settled) return;
       f.gone = true;
       const [low, high] = reach(f, f.rest), sin = Math.sin(yaw), cos = Math.cos(yaw);
       for (let i = 0; i < CLOUD; i++) {
@@ -121,7 +140,7 @@ export class KeelOver {
     }
     // Its shape, taken as it dies, and again if some of it is put out of sight just after (a rider who has got off)
     if (!f || clock - f.since < 0.3) {
-      const pieces = (root.getChildMeshes(false) as AbstractMesh[]).filter((m) => m.isVisible && m.layerMask !== 0 && m.isEnabled() && m.getTotalVertices() > 0 && !/^life(Chip|Nock)/.test(m.name));
+      const pieces = piecesOf(root);
       if (pieces.length === 0) return;
       if (!f || f.pieces !== pieces.length) {
         const side = f?.side ?? this.room(unit, units, yaw), beast = named(root, "m_neck") ?? null;
@@ -129,19 +148,20 @@ export class KeelOver {
         f = { ...restOf(corners, side), length, since: f?.since ?? clock, way, side, yaw, pieces: pieces.length, gone: false, neck: beast,
           body: pieces.reduce((a, b) => (b.getTotalVertices() > a.getTotalVertices() ? b : a)),
           legs: beast ? Object.keys(LEGS).flatMap((name) => { const hip = named(root, name), knee = hip?.getChildren((n) => /_knee$/.test(n.name), true)[0] as TransformNode | undefined; return hip && knee ? [{ hip, knee, by: LEGS[name] }] : []; }) : [],
-          held, landed: false, smoked: clock };
+          held, landed: false, smoked: clock, heap: f?.heap };
         if (way.hips) f.rest = Math.max(f.rest, FACES.flank);
         this.falls.set(unit, f);
       }
     }
     // As high as keeps every corner out of the ground, and lying with the slope once it is down
-    const t = clock - f.since, over = tilt(f, t), [low, high] = reach(f, over), u = Math.min(1, t / f.time), roll = Quaternion.RotationAxis(Vector3.Forward(), -f.side * over);
+    const t = settled ? f.time + 9 : clock - f.since, over = tilt(f, t), [low, high] = reach(f, over), u = Math.min(1, t / f.time), roll = Quaternion.RotationAxis(Vector3.Forward(), -f.side * over);
     const lean = Quaternion.Slerp(Quaternion.Identity(), Quaternion.FromUnitVectorsToRef(Vector3.Up(), slopeAt(at.x, at.z, Math.max(1, f.tall * 0.4)), new Quaternion()), u);
     const turn = lean.multiply(root.rotationQuaternion), all = turn.multiply(roll);
     const middle = new Vector3(f.mx, -low, 0).rotateByQuaternionToRef(turn, new Vector3()).addInPlace(at);
     root.rotationQuaternion = all;
     root.position.copyFrom(middle).subtractInPlace(new Vector3(f.mx, f.my, 0).rotateByQuaternionToRef(all, new Vector3()));
     this.give(f, t);
+    if (settled) return;
     if (!f.landed && u >= 1 && at.y - groundHeightAt(at.x, at.z) < 0.4) { f.landed = true; this.onThud?.(at.x, 0, at.z, f.tall); }
     if (way.smokes && t > f.time * 0.5 && t < SMOKE.last && clock - f.smoked > SMOKE.every) {
       f.smoked = clock;
@@ -174,6 +194,41 @@ export class KeelOver {
     }
     return right > 0 || (right === 0 && Math.sin(p.x * 7.13 + p.z * 3.71) > 0) ? -1 : 1;
   }
+}
+
+/** What of a unit is there to be seen */
+const piecesOf = (root: TransformNode): AbstractMesh[] => (root.getChildMeshes(false) as AbstractMesh[]).filter((m) => m.isVisible && m.layerMask !== 0 && m.isEnabled() && m.getTotalVertices() > 0 && !/^life(Chip|Nock)/.test(m.name));
+
+/** What of `pieces` stands over each patch of ground, from what height to what: they lie on `floor`, and the ground is drawn at `ground` */
+function patches(pieces: AbstractMesh[], floor: number, ground: number): Lump[] {
+  const over = new Map<number, number>(), v = new Vector3(), out: Lump[] = [];
+  let key = -1, bits = 0;
+  const note = (x: number, y: number, z: number): void => {
+    const there = (Math.floor(x / PATCH) + 2048) * 4096 + Math.floor(z / PATCH) + 2048, bit = 1 << Math.min(30, Math.max(0, Math.floor((y - floor) / STEP)));
+    if (there !== key) { key = there; bits = over.get(key) ?? 0; }
+    if (!(bits & bit)) over.set(key, (bits |= bit));
+  };
+  for (const m of pieces) {
+    const p = m.getVerticesData("position"), ix = m.getIndices(), w = worldNow(m);
+    if (!p || !ix) continue;
+    const at = new Float32Array(p.length);
+    for (let i = 0; i + 2 < p.length; i += 3) { Vector3.TransformCoordinatesFromFloatsToRef(p[i], p[i + 1], p[i + 2], w, v); at[i] = v.x; at[i + 1] = v.y; at[i + 2] = v.z; }
+    for (let i = 0; i + 2 < ix.length; i += 3) {
+      const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, x = at[a], y = at[a + 1], z = at[a + 2];
+      const bx = at[b] - x, by = at[b + 1] - y, bz = at[b + 2] - z, cx = at[c] - x, cy = at[c + 1] - y, cz = at[c + 2] - z;
+      const long = Math.max(bx * bx + by * by + bz * bz, cx * cx + cy * cy + cz * cz), n = long < STEP * STEP ? 0 : Math.min(24, Math.ceil(Math.sqrt(long) / STEP)); // (of a small face its corner is enough)
+      for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) { const s = n && i / n, t = n && j / n; note(x + bx * s + cx * t, y + by * s + cy * t, z + bz * s + cz * t); }
+    }
+  }
+  // each run of steps is a lump, with no more than one step of air in it
+  for (const [there, steps] of over) for (let k = 0; k < 31; k++) {
+    if (!((steps >>> k) & 1)) continue;
+    let top = k;
+    while ((steps >>> (top + 1)) & 3) top += (steps >>> (top + 1)) & 1 ? 1 : 2;
+    out.push({ x: (Math.floor(there / 4096) - 2047.5) * PATCH, z: ((there % 4096) - 2047.5) * PATCH, r: PATCH * 0.58, y: ground + k * STEP, h: (top + 1 - k) * STEP });
+    k = top;
+  }
+  return out;
 }
 
 /** Straight off the ground there, as something `wide` m to either side lies on it */

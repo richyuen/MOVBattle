@@ -3368,7 +3368,7 @@ function frameSurvivorsForResult(winner: number | null): void {
   const bodies: NonNullable<typeof box.bodies> = [];
   for (const unit of placedUnits) {
     // a Mammoth on its side is as much in the way as if it stood, and so is a horse by its rider
-    const lies = unit.isDead && !unit.hasLeft ? unitLife?.keel.lying(unit) : null;
+    const lies = unit.isDead && !unit.hasLeft ? unitLife?.lying(unit, worldTimeSeconds) : null;
     if (lies) bodies.push({ ...lies, y: groundHeightAt(lies.x, lies.z), standing: false, survivor: false, giant: false, fx: 0, fz: 1 });
     if (lies || unit.linkedParent || unit.hasLeft || (unit.isDead && unitLife?.keel.gone(unit))) continue;
     const bounds = unit.body.root.getHierarchyBoundingVectors();
@@ -3380,7 +3380,7 @@ function frameSurvivorsForResult(winner: number | null): void {
       x: unit.position.x,
       z: unit.position.z,
       y: ground + Math.max(0, bounds.min.y), // a corpse's folded limbs reach under the ground, where no band can cut them
-      r: unit.isDead || giant ? Math.max(0.4, footprint) : 0.5, // a standing man is his body, not the reach of his spear
+      r: unit.isDead || giant ? Math.max(0.4, footprint) : survivor ? 0.5 : Math.max(0.5, unit.collisionBodyRadius), // a standing man is his body, not the reach of his spear
       h: Math.max(0.3, bounds.max.y - Math.max(0, bounds.min.y)),
       standing: !unit.isDead,
       survivor,
@@ -3417,6 +3417,7 @@ function frameSurvivorsForResult(winner: number | null): void {
     box.group = { x: near.reduce((sum, s) => sum + s.x, 0) / near.length, z: near.reduce((sum, s) => sum + s.z, 0) / near.length };
   }
   box.bodies = bodies;
+  lyingSeen.frame = -1; // (the scout is to be told of them as they have just been measured)
   camCtrl.frameSurvivors(box, resultCovers());
 }
 
