@@ -82,6 +82,8 @@ export class SoundEffects {
 
   get muted(): boolean { return this._muted; }
   get volume(): number { return this._volume; }
+  /** Where the music plays (music.ts): the effects' own context, there from the first gesture on, past their volume and their silences */
+  get output(): { ctx: AudioContext; into: AudioNode } | null { return this._ctx && this._compressor ? { ctx: this._ctx, into: this._compressor } : null; }
   private get _gain(): number { return this._muted ? 0 : LOUDEST * this._volume * this._volume; }
 
   setVolume(volume: number): void {
@@ -95,11 +97,6 @@ export class SoundEffects {
     this.stats.muted = muted;
     try { localStorage.setItem(STORAGE_KEY, muted ? "1" : "0"); } catch { /* storage blocked */ }
     if (this._master && this._ctx) this._master.gain.setTargetAtTime(this._gain, this._ctx.currentTime, 0.02);
-  }
-
-  toggleMuted(): boolean {
-    this.setMuted(!this._muted);
-    return this._muted;
   }
 
   // ─── Placement ───

@@ -883,6 +883,12 @@
       <label><input type="radio" name="sound" value="off" /> Off</label>
       <input type="range" name="volume" min="5" max="100" step="5" value="100" aria-label="Volume" title="Volume" />
     </fieldset>
+    <fieldset class="settings-row">
+      <legend>Music</legend>
+      <label><input type="radio" name="music" value="on" /> On</label>
+      <label><input type="radio" name="music" value="off" /> Off</label>
+      <input type="range" name="musicVolume" min="5" max="100" step="5" value="60" aria-label="Music volume" title="Music volume" />
+    </fieldset>
     <fieldset class="for-keys">
       <legend>Controlling a unit (click one in the battle)</legend>
       <label><input type="radio" name="manualView" value="first" /> First-person</label>
@@ -902,7 +908,7 @@
       <p>Click or drag to place units, right-click one to take it off. N and B step through the units, R clears the field, Ctrl+Z undoes.</p>
       <p>WASD or a right drag moves the view, Q and E or a middle drag turns it, Z and C lower and raise it, the wheel zooms.</p>
       <p>Tab starts and stops the battle, Space pauses it, 1 to 4 set its speed. Click a unit in the battle to fight as him, Tab to let him go.</p>
-      <p>H shows health bars, M turns the sound off, Home shows the whole field again.</p>
+      <p>H shows health bars, M silences everything, Home shows the whole field again.</p>
     </div>
     <div class="settings-foot">
       <button class="btn" id="btnFirstSteps" type="button">Show the hints</button>

@@ -96,6 +96,7 @@ import { balance } from "./physics/balance";
 import { impact } from "./physics/impact";
 import { seededRandom, withOwnRandom } from "./physics/random";
 import { SoundEffects } from "./audio/sfx";
+import { Music } from "./audio/music";
 import { HealthBars } from "./ui/healthBars";
 import { loadTypeface } from "./ui/typeface";
 import { CAMPAIGN_SPOTS, CampaignRelief, cordThrough } from "./ui/campaignMap";
@@ -556,6 +557,8 @@ projectileSystem.onShake = (intensity) => {
 // Sound effects (audio/sfx.ts): battle sounds play only while the render loop runs its own tick, never under advanceTime or a scenario check
 const sfx = new SoundEffects(scene);
 sfx.massOf = (id) => getUnit(id)?.mass ?? 1;
+// Music (audio/music.ts), for people: a page a script drives has it only with ?music=1. It is told once a frame what the game is about (syncMusic)
+const music = mirrorRole === "worker" || headless || (navigator.webdriver && mirrorParams.get("music") !== "1") ? null : new Music(() => sfx.output, battleHeat);
 projectileSystem.onLaunch = (shape, origin) => {
   if (mirrorRole === "worker") mirrorCues.push({ k: "launch", shape, at: { x: origin.x, y: origin.y, z: origin.z } });
   else sfx.launch(shape, origin);
@@ -725,6 +728,35 @@ function showSettings(open: boolean): void {
 function syncSoundSwitch(): void {
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=sound]")) input.checked = (input.value === "off") === sfx.muted;
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=volume]")) { input.value = String(Math.round(sfx.volume * 100)); input.classList.toggle("off", sfx.muted); }
+  if (!music) return;
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=music]")) input.checked = (input.value === "on") === music.on;
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=musicVolume]")) { input.value = String(Math.round(music.volume * 100)); input.classList.toggle("off", !music.on); }
+}
+
+/** M: everything off, or what it turned off on again (kept, so that a page opened anew still knows which of the two that was) */
+const HUSHED_KEY = "movbattle.hushed";
+function toggleSound(): void {
+  const on = !sfx.muted || Boolean(music?.on);
+  let was = on ? `${sfx.muted ? "" : "sound"}${music?.on ? "music" : ""}` : "soundmusic";
+  try { if (on) localStorage.setItem(HUSHED_KEY, was); else was = localStorage.getItem(HUSHED_KEY) || was; } catch { /* storage blocked */ }
+  sfx.setMuted(on || !was.includes("sound"));
+  music?.setOn(!on && was.includes("music"));
+  showStatus(on ? "Sound off (M)" : "Sound on (M)");
+  syncSoundSwitch();
+}
+
+/** How hot the battle is, 0 to 1, for its music: by how much of either side has fallen, or by how long it has gone on. A replay shows the best of it */
+let fielded = [0, 0];
+function battleHeat(): number {
+  if (director.active) return 0.9;
+  // (a battle in the worker has no clock until its first frame has come, seconds after the start if it is a big one)
+  const at = (mirrored ? playout.at : simulation.battleDuration) || 0;
+  return Math.min(1, Math.max(at / 65, ...fielded.map((had, team) => (had ? 1 - simulation.getLivingCount(team) / had : 0))));
+}
+
+function syncMusic(): void {
+  const state = stateMachine.currentState, shot = Boolean(galleryCaptureSession) || bodyEl.classList.contains("capture-mode");
+  music?.sync(shot ? null : state === GameState.Countdown ? "countdown" : state === GameState.Simulation ? (director.active ? "replay" : "battle") : state === GameState.Result ? "result" : "setup", battlePaused);
 }
 
 /** Whoever has never fought a battle here is told what to do next (ui/firstSteps.ts); made below, with what is kept of earlier visits */
@@ -1014,6 +1046,13 @@ if (mirrorRole !== "worker") {
     input.addEventListener("input", () => { sfx.setVolume(Number(input.value) / 100); if (sfx.muted) sfx.setMuted(false); syncSoundSwitch(); });
     // (let go, it is heard as loud as it now is)
     input.addEventListener("change", () => sfx.place(camCtrl.camera.target, 4));
+  }
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=music]")) {
+    input.addEventListener("change", () => { if (input.checked) { music?.setOn(input.value === "on"); syncSoundSwitch(); } });
+  }
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=musicVolume]")) {
+    input.addEventListener("input", () => { music?.setVolume(Number(input.value) / 100); music?.setOn(true); syncSoundSwitch(); });
+    input.addEventListener("change", () => music?.soundOut());
   }
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=healthBars]")) {
     input.addEventListener("change", () => { if (input.checked) setHealthBarsShown(input.value === "on"); });
@@ -2823,6 +2862,7 @@ function enterSimulation(): void {
   simulation.beginSimulation(worldTimeSeconds);
   stateMachine.setState(GameState.Simulation);
   sfx.resetBattle(simulation);
+  fielded = [0, 1].map((team) => simulation.getLivingCount(team));
   bodyEl.classList.add("in-battle");
   showGuides(false);
   // the last battle fought is kept (ui/keptBattles.ts): one of the player's own, not a replay of it, nor what a script or a scenario set up
@@ -5713,8 +5753,8 @@ window.addEventListener("keydown", (e) => {
     else showSettings(false);
     return;
   }
-  // The game's keys are for the field, not for one that a page hides: Space would begin its battle, R clear it
-  if (closePage) return;
+  // The game's keys are for the field, not for one that a page hides: Space would begin its battle, R clear it. The music plays there too, and M with it
+  if (closePage && e.code !== "KeyM") return;
   // (with Ctrl held a key is the browser's, but for undo and redo)
   if (e.ctrlKey || e.metaKey) {
     if (isTextEntryTarget(e.target) || (e.code !== "KeyZ" && e.code !== "KeyY")) return;
@@ -5774,8 +5814,7 @@ window.addEventListener("keydown", (e) => {
       break;
     case "KeyM":
       if (isTextEntryTarget(e.target)) return;
-      showStatus(sfx.toggleMuted() ? "Sound off (M)" : "Sound on (M)");
-      syncSoundSwitch();
+      toggleSound();
       break;
   }
 });
@@ -5794,6 +5833,7 @@ window.addEventListener("blur", () => {
 // Expose to HTML onclick handlers
 const gameApi = {
   get sfxStats() { return sfx.stats; },
+  get musicStats() { return music?.report() ?? null; },
   setMuted: (muted: boolean) => sfx.setMuted(muted),
   setHealthBarsShown,
   /** Plays a battle-end sting on its own, to hear one without fighting for it (a draw is rare). */
@@ -6469,6 +6509,7 @@ else engine.runRenderLoop(() => {
   stepTitleIntro(real);
   updateManualHud();
   countOut();
+  syncMusic();
   syncFirstSteps();
   openLinked();
   if (coveredFor(real) > 0.3) { pace?.rest(); return; }
