@@ -120,6 +120,7 @@ import {
 import { TABS_MAPS } from "./map/tabsMaps";
 import type { Obstacle } from "./map/obstacles";
 import { isPointInsideHazard } from "./map/hazards";
+import { FieldEdge } from "./map/fieldEdge";
 import { PlacementValidator } from "./map/placementValidator";
 import { UnitLife } from "./render/unitLife";
 import { groundHeightAt, installTerrainLift, setActiveHeightField, setShutGround } from "./map/terrain";
@@ -588,6 +589,17 @@ const director = new Director(camCtrl.camera);
 director.onCut = () => camCtrl.endSwoop();
 /** Finds where a fight can be seen from (ui/battleView.ts), for the battle's camera, the replay's and the result's */
 const scout = polishOn("scout") ? new Scout(new Sightlines(scene), camCtrl.camera) : null;
+/** Where the field ends, for the man the player steers (map/fieldEdge.ts) */
+const fieldEdge = new FieldEdge(scene, () => ({
+  zones: activeMapInstance.placementZones ?? activeMapInstance.zones,
+  hazards: activeMapInstance.hazards,
+  obstacles: RuntimeUnit.obstacles,
+}));
+/** What stands on the field has changed, and what was worked out of its meshes no longer holds */
+function forgetField(): void {
+  scout?.sight.forget();
+  fieldEdge.forget();
+}
 /** The living as the camera sees them, on the drawn ground */
 function bodiesToSee(): Body[] {
   const out: Body[] = [];
@@ -650,6 +662,8 @@ const MANUAL_LOOK = 0.0025, MANUAL_TURN = 2.4;
 const MANUAL_EYE_FOV = 1.15;
 /** How long a click waits for the held man to be ready to swing, ms */
 const MANUAL_CLICK_WAIT_MS = 1500;
+/** How long before he comes to the edge of the field he begins to slow, s */
+const MANUAL_EDGE_SLOW = 0.4;
 
 function setManualView(view: ManualView): void {
   manualView = view;
@@ -776,6 +790,9 @@ function steerManual(dt: number): void {
   let moveX = fx * fwd + fz * side, moveZ = fz * fwd - fx * side;
   const l = Math.hypot(moveX, moveZ);
   if (l > 1) { moveX /= l; moveZ /= l; }
+  // the shore stops him, as nothing in the battle does; and he slows to it, since the battle is a few frames ahead of where the page sees him
+  fieldEdge.work(Math.max(3, dt * 300));
+  if (l > 0) [moveX, moveZ] = fieldEdge.keep(u.position, moveX, moveZ, u.definition.collisionRadius, u.definition.moveSpeed * MANUAL_EDGE_SLOW);
   // a queued click holds the button down until his swing has started and finished
   const now = performance.now();
   if (manual.queued) {
@@ -1339,7 +1356,7 @@ function clearPendingCampaignResolution(): void {
 }
 
 function loadMapById(mapId: BattleMapId): void {
-  if (clearStagePresentation()) scout?.sight.forget();
+  if (clearStagePresentation()) forgetField();
   if (activeMapInstance.id === mapId) return;
   putUpMap(mapId);
 }
@@ -1349,7 +1366,7 @@ function putUpMap(mapId: BattleMapId): void {
   activeMapInstance = loadBattleMap(scene, mapId);
   setActiveHeightField(activeMapInstance.height ?? null);
   setShutGround(activeMapInstance.hazards, activeMapInstance.obstacles);
-  scout?.sight.forget();
+  forgetField();
   RuntimeUnit.obstacles = buildRuntimeObstacles(activeMapInstance);
   ragdolls.setObstacles(RuntimeUnit.obstacles);
   RuntimeUnit.hazards = activeMapInstance.hazards;
@@ -3147,7 +3164,7 @@ function loadCampaignScenario(statusMessage?: string): void {
     BATTLE_CONFIG.maxUnitsPerTeam,
   );
   applyCampaignPlacements(activeScenario.placements);
-  if (applyStagePresentation(scene, activeScenario.id, placedUnits, activeMapInstance.height ?? null)) scout?.sight.forget();
+  if (applyStagePresentation(scene, activeScenario.id, placedUnits, activeMapInstance.height ?? null)) forgetField();
   buildUnitPanel();
   updateBudgetDisplay();
   updateSelectedUnitDisplay();
@@ -5435,6 +5452,8 @@ const gameApi = {
     manual.attack = !!input.attack;
     return { id: unit.definition.id, team: unit.team, yaw: manual.yaw };
   },
+  /** Where the field ends for a held unit, worked out (loop/scripts/physics-soft/manual-edge.mjs) */
+  fieldEdge: () => { fieldEdge.work(Infinity); return fieldEdge; },
   /** The drawn ground's height at a spot (loop/scripts/probes/touch-check.mjs) */
   groundHeight: (x: number, z: number) => groundHeightAt(x, z),
   setBattlePaused: (paused: boolean) => setBattlePaused(paused),
