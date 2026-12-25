@@ -715,9 +715,9 @@ export class CameraController {
     this.markOwn();
   }
 
-  /** The view of a battlefield as it is first seen (openingView.ts), whatever the player last made of another's */
-  lookFromOpening(spots: readonly Spot[], frame: Frame): void {
-    this.restoreViewState((this._opening = openingView(spots, frame, this.camera.fov)));
+  /** The view of a battlefield as it is first seen (openingView.ts), whatever the player last made of another's; `blue`: he has that side */
+  lookFromOpening(spots: readonly Spot[], frame: Frame, blue = false): void {
+    this.restoreViewState((this._opening = openingView(spots, frame, this.camera.fov, blue)));
   }
 
   get opening(): CameraViewState | null { return this._opening; }

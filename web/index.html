@@ -68,8 +68,11 @@
       align-items: flex-start;
       width: 100%;
     }
+    /* (clear of what hangs from Start on either side: the plain look says how far that comes) */
+    .hud-side.left { padding-right: var(--clear, 0px); }
     .hud-side.right {
       justify-content: flex-end;
+      padding-left: var(--undo, 0px);
     }
     .hud-center {
       display: flex;
@@ -204,7 +207,7 @@
       padding: 10px 2px 0; font-size: 13px; letter-spacing: 0.03em; white-space: nowrap;
       background: none; border: none; color: inherit; font-family: inherit; cursor: pointer;
     }
-    #mapName::after { content: "  \25BE"; opacity: 0.7; }
+    #mapName::after { content: "\00a0\25BE"; opacity: 0.7; }
     #mapName:hover { color: #fff0b0; }
     #mapName:disabled { cursor: default; color: inherit; }
     #mapName:disabled::after { content: ""; }
@@ -314,8 +317,11 @@
     }
     /* and Undo off its right, the same turned about */
     .btn-undo { right: auto; left: 100%; margin: 0 0 0 -2px; border-left: none; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+    .hud-side .btn-corner { min-width: min-content; }
+    #btnUnlimited, #btnHealthBars { flex-basis: auto; }
+    #btnHealthBars { white-space: nowrap; }
     .btn-corner {
-      min-width: 108px;
+      flex: 0 1 var(--tab, auto);
       padding-bottom: 12px;
       /* Square-cornered tabs like Clear, the end toward the middle of the bar cut on the same slant: not rounded pills */
       border-radius: 0;
@@ -429,6 +435,41 @@
     .kept-link { margin: 0 10px 10px; padding: 6px 8px; }
     @media (max-width: 480px) { .kept .map-picker-thumb { aspect-ratio: 2.3; } } /* (one to a row: lower, so that two are in view) */
     .kept-head { grid-column: 1 / -1; margin: 10px 0 0; color: #fff; font-size: 15px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; }
+    /* a challenge to a friend (ui/challengeBoard.ts): the way to it over the cards, and the board it is made on, a photograph with the army beside what is asked of him */
+    .kept-challenge { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px 20px; padding: 12px 16px; background: rgba(8,14,20,0.82); border: 1px solid rgba(255,255,255,0.25); color: #fff; font: 14px/1.35 system-ui, sans-serif; }
+    .kept-challenge p { flex: 1; margin: 0; }
+    .kept-challenge b { margin-right: 6px; font-size: 16px; }
+    .kept-challenge .btn, .challenge-board .btn { flex: none; min-width: 0; min-height: 0; padding: 9px 14px; border: 1px solid rgba(255,255,255,0.6); border-radius: 7px; font-size: 13px; }
+    .kept-side.coins b { display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .kept-side.coins b::after { content: ""; flex: none; width: 0.85em; height: 0.85em; border: 0.14em solid #ffe9a8; border-radius: 50%; background: #d9a02c; box-shadow: 0 0 0 1px rgba(70,34,0,0.7); }
+    .challenge-board { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 22px; max-width: 900px; margin: 10px auto 0; padding: 12px; background: rgba(8,14,20,0.82); border: 1px solid rgba(255,255,255,0.25); color: #fff; font: 14px/1.35 system-ui, sans-serif; }
+    .challenge-board[hidden], .ch-row[hidden], #btnLeaveChallenge[hidden], #btnResultWords[hidden], #btnResultLeave[hidden] { display: none; }
+    .challenge-board .map-picker-thumb { height: 100%; } /* (as tall as what stands beside it, so that the plates lie on it) */
+    #btnLeaveChallenge:not([hidden]) + #btnUnlimited { display: none; } /* (it has its place) */
+    .ch-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .ch-head { margin: 0; font-size: 20px; font-weight: 600; }
+    .ch-row { display: flex; align-items: center; gap: 8px; }
+    .ch-label { flex: 1 0 96px; }
+    .ch-row input { box-sizing: border-box; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid rgba(255,255,255,0.45); border-radius: 6px; background: rgba(255,255,255,0.1); color: inherit; font: inherit; font-size: 16px; }
+    .ch-name { flex: 0 1 240px; }
+    .ch-purse { display: flex; flex: 0 1 240px; gap: 6px; }
+    .ch-row .ch-figure { flex: 1; width: 0; padding: 0 4px; text-align: center; }
+    .ch-armies .btn { flex: 0 1 117px; }
+    .ch-armies .btn[aria-pressed="true"] { border-color: #ffd54f; color: #ffd54f; }
+    .ch-said { margin: -4px 0 0; min-height: 1.35em; text-align: right; opacity: 0.8; }
+    .ch-ways { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+    .ch-form .kept-link { margin: 0; }
+    .result-words { box-sizing: border-box; width: min(620px, calc(100vw - 24px)); margin: 0 0 12px; padding: 8px 10px; font: 14px/1.35 system-ui, sans-serif; resize: none; }
+    #campaignStatus b { margin-right: 0.5em; font-weight: inherit; color: #ffd98a; }
+    @media (max-width: 640px) {
+      .kept-challenge { flex-wrap: wrap; }
+      .kept-challenge p { flex-basis: 100%; }
+      .kept-challenge b { display: block; margin-bottom: 3px; }
+      #campaignStatus b { display: block; margin: 0; }
+    }
+    @media (max-aspect-ratio: 1/1) { .challenge-board { grid-template-columns: minmax(0, 1fr); gap: 14px; } .challenge-board .map-picker-thumb { aspect-ratio: 2.1; } }
+    /* (a small phone held sideways: more of it for the coins, which had no room to be read) */
+    @media (max-width: 760px) and (min-aspect-ratio: 1/1) { .challenge-board { grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr); } .challenge-board .kept-sides { grid-template-columns: minmax(0, 1fr); } }
 
     #unitPanel {
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
@@ -589,6 +630,8 @@
       font-size: clamp(15px, 2.4vh, 24px); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
     }
     .result-actions .btn:hover { color: #ffd54f; }
+    :where(body:not(.skin-wood):has(#btnLeaveChallenge:not([hidden]))) .result-actions { gap: 4px 22px; } /* (a challenge's has more ways on) */
+    body:has(#btnLeaveChallenge:not([hidden])) .result-actions { flex-wrap: wrap; }
 
     #touchCameraControls {
       position: absolute;
@@ -721,17 +764,31 @@
       body.touch-device.replaying #touchStick, body.touch-device.replaying #touchCameraControls.enabled { display: none; }
     }
 
-    /* (a small screen has them in the Settings, and Undo in their room) */
+    /* The tabs beside Start have the room Clear and Undo leave them, and no more: as the window narrows they stand closer (skin.css), and then one after another
+       goes to where else it is had. loop/scripts/probes/tabs-check.mjs looks at every width: run it after changing a tab or what one says */
+    @media (max-width: 968px), (max-height: 520px) { #btnHealthBars { display: none; } } /* (the Settings have them) */
+    @media (max-width: 540px) { #btnBattles { display: none; } } /* (they are on the maps' page) */
+    @media (max-width: 480px) {
+      #btnUndo { display: none; }
+      #btnUndoTouch { display: inline-flex; }
+    }
+    /* The plain look's are all of one width where there is room for it, and else share what there is (a long name, and Unlimited: Off, then stand in two lines) */
+    :where(body:not(.skin-wood)) .hud-topbar { --tab: 108px; --clear: 68px; --undo: 68px; }
+    :where(body:not(.skin-wood)) #mapName { white-space: normal; text-align: left; }
+    :where(body:not(.skin-wood)) #btnUnlimited:disabled { display: none; }
+    @media (max-width: 1010px) { :where(.hud-side.right) .btn-corner { padding-inline: 12px; } }
     @media (max-width: 760px), (max-height: 520px) {
-      #btnHealthBars { display: none; }
-      /* (the plain look's tabs are too wide to leave Undo any room there) */
+      /* (too wide to leave Undo any room there) */
+      :where(body:not(.skin-wood)) .hud-topbar { --undo: 0px; }
       :where(body:not(.skin-wood)) #btnUndo { display: none; }
       :where(body:not(.skin-wood)) #btnUndoTouch { display: inline-flex; }
     }
-    @media (max-width: 480px) {
-      #btnBattles { display: none; } /* (they are on the maps' page) */
-      #btnUndo { display: none; }
-      #btnUndoTouch { display: inline-flex; }
+    @media (max-width: 600px) { :where(body:not(.skin-wood)) .hud-topbar { --tab: 90px; --clear: 56px; } }
+    @media (max-width: 400px) { :where(body:not(.skin-wood)) .hud-topbar { --tab: 74px; } }
+    @media (max-width: 350px) {
+      :where(body:not(.skin-wood)) .hud-topbar { --clear: 42px; }
+      :where(body:not(.skin-wood)) #hud .btn-clear { min-width: 0; }
+      :where(body:not(.skin-wood)) .hud-side .btn { padding-inline: 7px; }
     }
 
     /* ─── Mobile ─── */
@@ -739,7 +796,6 @@
       #hud { padding: 0 6px 0; }
       .hud-topbar {
         grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-        gap: 6px;
       }
       .hud-start-group { gap: 6px; }
       .budget-label { font-size: 20px; }
@@ -759,10 +815,6 @@
         padding: 6px 10px 10px;
         font-size: 11px;
       }
-      .btn-corner {
-        min-width: 90px;
-      }
-
       #selectedUnit { font-size: 12px; }
       #statusText { font-size: 12px; }
       #hudInfo {
@@ -797,7 +849,6 @@
     @media (max-width: 400px) {
       .btn { padding: 8px 8px; font-size: 11px; }
       .btn-start { min-width: 82px; font-size: 20px; padding: 10px 14px; }
-      .btn-corner { min-width: 74px; }
       .budget-label { font-size: 18px; }
       #touchCameraControls {
         right: 8px;
@@ -830,6 +881,7 @@
     <div class="hud-topbar">
       <div class="hud-side left">
         <button type="button" id="mapName" title="Choose a map"></button>
+        <button class="btn btn-corner" id="btnLeaveChallenge" type="button" title="Leave the challenge" hidden>Leave</button>
         <button class="btn btn-corner" id="btnUnlimited" title="In a level: any unit, at no price. A level won this way is not ticked off." disabled>Unlimited: Off</button>
       </div>
       <div class="hud-center">
@@ -841,7 +893,7 @@
       </div>
       <div class="hud-side right">
         <button class="btn btn-corner" id="btnCampaign">Levels</button>
-        <button class="btn btn-corner" id="btnBattles" type="button" title="Save this battle, or lay out one you kept">Battles</button>
+        <button class="btn btn-corner" id="btnBattles" type="button" title="Save this battle, challenge a friend with it, or lay out one you kept">Battles</button>
         <button class="btn btn-corner" id="btnHealthBars" type="button" title="Show unit health bars (H)">HP Bars: Off</button>
         <button class="btn btn-corner" id="btnSettings" type="button" title="Settings">Settings</button>
       </div>
@@ -927,6 +979,8 @@
       <div class="result-actions">
         <button class="btn" id="btnResultPrimary">Continue</button>
         <button class="btn" id="btnResultSecondary">Reset</button>
+        <button class="btn" id="btnResultWords" type="button" hidden>Copy the result</button>
+        <button class="btn" id="btnResultLeave" type="button" hidden>Sandbox</button>
         <button class="btn" id="btnResultHighlights" type="button" style="display:none">Watch highlights</button>
       </div>
     </div>
@@ -969,6 +1023,7 @@
       <div class="map-picker-note" id="mapPickerNote" role="status"></div>
       <div class="map-picker-grid" id="mapPickerGrid"></div>
       <div class="map-picker-grid kept-grid" id="keptGrid" hidden></div>
+      <div class="challenge-board" id="challengeBoard" hidden></div>
       <div class="campaign-actions">
         <button class="btn" id="btnCloseMapPicker">Close</button>
       </div>

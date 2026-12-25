@@ -28,8 +28,10 @@ import { Title } from "./render/title";
 import { CASCADES } from "./render/shadowLookup";
 import { lampSide } from "./render/surfaces";
 import { FirstSteps, type Half } from "./ui/firstSteps";
-import { KeptBattles, showBattles, type BattleHost } from "./ui/keptBattles";
-import { battleCode, LINK, readBattle, type Battle } from "./core/battleCode";
+import { KeptBattles, showBattles } from "./ui/keptBattles";
+import { resultWords, showMaker, type MakerHost } from "./ui/challengeBoard";
+import { handOn, saysCopied, sends } from "./ui/handOn";
+import { battleCode, CHALLENGE_LINK, challengeCode, LINK, readBattle, readChallenge, type Battle, type Challenge } from "./core/battleCode";
 import { READY_BATTLES } from "./data/readyBattles";
 import { BattleMarks } from "./render/battleMarks";
 import { Yards } from "./render/yards";
@@ -195,6 +197,9 @@ const mapPickerNoteEl = document.getElementById("mapPickerNote")!;
 const btnCloseMapPickerEl = document.getElementById("btnCloseMapPicker") as HTMLButtonElement | null;
 const btnResultPrimaryEl = document.getElementById("btnResultPrimary") as HTMLButtonElement | null;
 const btnResultHighlightsEl = document.getElementById("btnResultHighlights") as HTMLButtonElement | null;
+const btnResultWordsEl = document.getElementById("btnResultWords") as HTMLButtonElement | null;
+const btnResultLeaveEl = document.getElementById("btnResultLeave") as HTMLButtonElement | null;
+const btnLeaveChallengeEl = document.getElementById("btnLeaveChallenge") as HTMLButtonElement | null;
 const btnResultSecondaryEl = document.getElementById("btnResultSecondary") as HTMLButtonElement | null;
 const btnLeaveCampaignEl = document.getElementById("btnLeaveCampaign") as HTMLButtonElement | null;
 const btnCloseCampaignEl = document.getElementById("btnCloseCampaign") as HTMLButtonElement | null;
@@ -767,8 +772,9 @@ function halvesNow(): Half[] {
   const { alpha } = camCtrl.camera, aside = Math.sin(alpha), on = Math.cos(alpha);
   return [1, -1].map((k) => (Math.abs(aside) >= Math.abs(on) ? (k * aside < 0 ? "left" : "right") : k * on < 0 ? "near" : "far"));
 }
-/** In a level: whether what is left to spend buys no one any more */
+/** In a level or a challenge: whether what is left to spend buys no one any more */
 function buysNoOne(): boolean {
+  if (challenge) return budgetSystem.getRemaining(challenge.mine) < keptBattles.known.coins.least;
   if (!campaignSession || campaignSession.unlimited) return false;
   return !getActiveCampaignScenarioDefinition()?.restrictions.allowedUnitIds.some((id) => budgetSystem.canAfford(0, getUnit(id)?.cost ?? Infinity));
 }
@@ -779,7 +785,7 @@ function syncFirstSteps(): void {
   else if (firstBattle && state !== GameState.Countdown) { firstBattle = false; firstSteps.over(); return; }
   const here = state === GameState.Placement && !openPage() && !setCover && !bodyEl.classList.contains("title-showing") && !bodyEl.classList.contains("capture-mode");
   const count = (team: number): number => placedUnits.reduce((n, unit) => n + (unit.team === team && !unit.linkedParent ? 1 : 0), 0);
-  firstSteps.sync(here ? { red: count(0), blue: count(1), level: campaignSession ? { budget: campaignSession.unlimited ? null : budgetSystem.getRemaining(0), broke: buysNoOne() } : null, touch: camCtrl.isTouchDevice, halves: halvesNow() } : null);
+  firstSteps.sync(here ? { red: count(0), blue: count(1), level: inLevel() ? { side: mySide(), dared: challenge !== null, budget: campaignSession?.unlimited ? null : budgetSystem.getRemaining(mySide()), broke: buysNoOne() } : null, touch: camCtrl.isTouchDevice, halves: halvesNow() } : null);
   const at = firstSteps.points();
   if (at) yards?.ask(at.seconds, at.team, true);
 }
@@ -1123,7 +1129,7 @@ function syncPolish(): void {
   const shot = bodyEl.classList.contains("capture-mode");
   unitLife?.sync(placedUnits, worldTimeSeconds, shot || stateMachine.currentState !== GameState.Result ? null : lifeWinner());
   teamBases?.sync(shot ? NO_UNITS : placedUnits, seatOf);
-  yards?.sync(engine.getDeltaTime() / 1000, guidesOn && !shot && stateMachine.currentState === GameState.Placement, { red: true, blue: !campaignSession }, getUnit(selectedUnitId)?.collisionRadius ?? 0.5);
+  yards?.sync(engine.getDeltaTime() / 1000, guidesOn && !shot && stateMachine.currentState === GameState.Placement, { red: !inLevel() || mySide() === 0, blue: !inLevel() || mySide() === 1 }, getUnit(selectedUnitId)?.collisionRadius ?? 0.5);
   if (battleMarks) battleMarks.hazards = activeMapInstance.hazards;
   battleMarks?.sync(placedUnits, stateMachine.currentState === GameState.Simulation || stateMachine.currentState === GameState.Result, !shot);
   grass?.sync(worldTimeSeconds, battleMarks?.texture ?? null);
@@ -1225,6 +1231,15 @@ let removeMode = false;
 let worldTimeSeconds = 0;
 let activeScenario: ScenarioSpec | null = null;
 let campaignSession: CampaignSessionState | null = null;
+/**
+ * Someone's challenge on the field (core/battleCode.ts): his army stands locked, and the player has the other side and so many coins to beat it with. All that holds in a
+ * level holds here, but that every unit may be bought and that the player may be blue. `made`: it is his own, tried out from the board it was made on, and this was the field
+ */
+let challenge: { it: Challenge; mine: number; made: Battle | null; words: string } | null = null;
+/** Whether the field is not all the player's: a level's, or a challenge */
+const inLevel = (): boolean => campaignSession !== null || challenge !== null;
+/** Which side he has there */
+const mySide = (): number => challenge?.mine ?? 0;
 let selectedCampaignId: CampaignId | null = null;
 let selectedCampaignScenarioId: string | null = null;
 const lockedCampaignRootIds = new Set<number>();
@@ -1523,7 +1538,7 @@ simulation.spawnUnitById = spawnRuntimeUnit;
 // ─── Undo ───
 // Ctrl+Z and the Undo tab take back what was last done to the player's men in placement, Ctrl+Y brings it back (ui/fieldEdits.ts)
 const sandboxEdits = new FieldEdits(true), levelEdits = new FieldEdits(false);
-const edits = (): FieldEdits => (campaignSession ? levelEdits : sandboxEdits);
+const edits = (): FieldEdits => (inLevel() ? levelEdits : sandboxEdits);
 /** A row being painted (the paint stroke, below): one step, however many men */
 let paintStroke: { lastX: number; lastZ: number; team: number | null } | null = null;
 /** An undo is moving men about, or a level is setting its own down: no step of the player's */
@@ -1543,7 +1558,7 @@ function manOf(unit: RuntimeUnit): Man {
 function noteField(): void {
   if (mirrorRole === "worker" || headless || settingMen || paintStroke || stateMachine.currentState !== GameState.Placement) return;
   keepLink();
-  edits().note(campaignSession ? `${campaignSession.scenarioId}${campaignSession.unlimited ? " unlimited" : ""}` : activeMapInstance.id, playersMen().map(manOf));
+  edits().note(challenge ? challengeCode(challenge.it) : campaignSession ? `${campaignSession.scenarioId}${campaignSession.unlimited ? " unlimited" : ""}` : activeMapInstance.id, playersMen().map(manOf));
   syncUndo();
 }
 
@@ -1582,7 +1597,7 @@ function undoEdit(back = true): void {
   if (!field) { showStatus(back ? "Nothing to undo." : "Nothing to redo."); return; }
   lookAway();
   unitBoard.hide();
-  if (campaignSession || field.place === activeMapInstance.id) { setMen(field.men); return; }
+  if (inLevel() || field.place === activeMapInstance.id) { setMen(field.men); return; }
   // (from before another map was laid out)
   const map = field.place as BattleMapId;
   changeSet(map, mapTitle(map), () => { standOn(map, field.men); });
@@ -1591,19 +1606,19 @@ function undoEdit(back = true): void {
 // ─── HUD ───
 function updateBudgetDisplay(): void {
   // Both sides show at once, the first on the left and the second on the right: how many men, and by the coin what they cost. In a level the player's own cost stands against what there is to spend.
-  const campaign = isCampaignModeActive();
+  const level = inLevel(), mine = mySide();
   const roots = placedUnits.filter((unit) => !unit.linkedParent);
   const worth = (team: number): number => roots.reduce((sum, unit) => sum + (unit.team === team ? unit.definition.cost : 0), 0);
   const count = (team: number): number => roots.filter((unit) => unit.team === team).length;
-  if (campaign) {
-    const spent = document.createElement("span"), of = document.createElement("i");
-    of.textContent = ` / ${campaignSession?.unlimited ? "∞" : worth(0) + budgetSystem.getRemaining(0)}`;
-    spent.append(String(worth(0)), of);
-    budgetAmountEl.replaceChildren(spent);
-  } else budgetAmountEl.textContent = String(BATTLE_CONFIG.teamABudget - budgetSystem.getRemaining(0));
-  budgetUnitsEl.textContent = String(count(0));
-  budgetAmountBEl.textContent = String(campaign ? worth(1) : BATTLE_CONFIG.teamBBudget - budgetSystem.getRemaining(1));
-  budgetUnitsBEl.textContent = String(count(1));
+  for (const [team, amountEl, unitsEl, all] of [[0, budgetAmountEl, budgetUnitsEl, BATTLE_CONFIG.teamABudget], [1, budgetAmountBEl, budgetUnitsBEl, BATTLE_CONFIG.teamBBudget]] as const) {
+    if (level && team === mine) {
+      const spent = document.createElement("span"), of = document.createElement("i");
+      of.textContent = ` / ${campaignSession?.unlimited ? "∞" : worth(team) + budgetSystem.getRemaining(team)}`;
+      spent.append(String(worth(team)), of);
+      amountEl.replaceChildren(spent);
+    } else amountEl.textContent = String(level ? worth(team) : all - budgetSystem.getRemaining(team));
+    unitsEl.textContent = String(count(team));
+  }
   updateCampaignStatusDisplay();
   markTooDear();
   noteField();
@@ -1611,10 +1626,10 @@ function updateBudgetDisplay(): void {
 
 /** In a level, the cards of what the money left cannot buy */
 function markTooDear(): void {
-  const bound = campaignSession && !campaignSession.unlimited;
+  const bound = inLevel() && !campaignSession?.unlimited;
   for (const card of unitGridEl.children as HTMLCollectionOf<HTMLElement>) {
     const def = getUnit(card.dataset.id ?? "");
-    card.classList.toggle("too-dear", Boolean(bound && def && !budgetSystem.canAfford(0, def.cost)));
+    card.classList.toggle("too-dear", Boolean(bound && def && !budgetSystem.canAfford(mySide(), def.cost)));
   }
 }
 
@@ -1697,10 +1712,6 @@ function getActiveCampaignDefinition(): CampaignDefinition | null {
   return getCurrentCampaignDefinition(campaignSession);
 }
 
-function isCampaignModeActive(): boolean {
-  return campaignSession !== null;
-}
-
 function isCampaignUnitLocked(unit: RuntimeUnit): boolean {
   return lockedCampaignRootIds.has(getCompositeRoot(unit).runtimeId);
 }
@@ -1748,10 +1759,17 @@ function updateCampaignStatusDisplay(): void {
     btnUnlimitedEl.disabled = !campaignSession;
     btnUnlimitedEl.textContent = campaignSession?.unlimited ? "Unlimited: On" : "Unlimited: Off";
   }
-  if (mapNameEl) mapNameEl.textContent = campaignSession ? "" : activeMapInstance.displayName;
-  document.getElementById("btnBattles")?.toggleAttribute("hidden", Boolean(campaignSession));
+  if (mapNameEl) mapNameEl.textContent = inLevel() ? "" : activeMapInstance.displayName;
+  document.getElementById("btnBattles")?.toggleAttribute("hidden", inLevel());
+  btnLeaveChallengeEl?.toggleAttribute("hidden", !challenge);
   // Leaving a campaign mid-stage: only offered while a stage is loaded, and it returns to the sandbox map picked before it
   if (btnLeaveCampaignEl) btnLeaveCampaignEl.hidden = !campaignSession;
+  if (challenge) {
+    const { name, coins } = challenge.it, what = document.createElement("b");
+    what.textContent = name || A_CHALLENGE;
+    campaignStatusEl.replaceChildren(what, ` Beat this army with ${money(coins)} coins`);
+    return;
+  }
   if (!activeCampaign || !activeScenario) {
     campaignStatusEl.textContent = "";
     return;
@@ -1922,25 +1940,30 @@ function populateMapPicker(): void {
   }
 }
 
-/** The page has two signs: the maps, and the battles kept (ui/keptBattles.ts) */
-function showPageOf(what: "maps" | "battles"): void {
+/** The page has two signs: the maps, and the battles kept (ui/keptBattles.ts), in whose place the board stands on which one is made a challenge (ui/challengeBoard.ts; `made`: one it was before) */
+type PageOf = "maps" | "battles" | "challenge";
+function showPageOf(what: PageOf, made?: Challenge): void {
+  const field = what === "challenge" ? battleNow() : null;
+  if (what === "challenge" && !field) what = "battles";
   mapPickerGridEl.hidden = what !== "maps";
   keptGridEl.hidden = what !== "battles";
+  challengeBoardEl.hidden = what !== "challenge";
   document.getElementById("signMaps")?.setAttribute("aria-pressed", String(what === "maps"));
-  document.getElementById("signBattles")?.setAttribute("aria-pressed", String(what === "battles"));
+  document.getElementById("signBattles")?.setAttribute("aria-pressed", String(what !== "maps"));
   mapOverlayEl.scrollTop = 0;
   if (what === "maps") populateMapPicker();
+  else if (field) showMaker(challengeBoardEl, field, battleHost, made);
   else showBattles(keptGridEl, keptBattles, READY_BATTLES, battleHost);
 }
 
-function toggleMapPicker(visible: boolean, what: "maps" | "battles" = "maps"): void {
+function toggleMapPicker(visible: boolean, what: PageOf = "maps", made?: Challenge): void {
   if (visible) {
-    if (campaignSession) return;
+    if (inLevel()) return;
     if (stateMachine.currentState !== GameState.Placement) {
       showStatus("The map can be changed before the battle starts.");
       return;
     }
-    showPageOf(what);
+    showPageOf(what, made);
     showSettings(false);
   }
   mapOverlayEl.classList.toggle("visible", visible);
@@ -1949,7 +1972,7 @@ function toggleMapPicker(visible: boolean, what: "maps" | "battles" = "maps"): v
 
 function pickSandboxMap(mapId: BattleMapId): void {
   toggleMapPicker(false);
-  if (campaignSession) return;
+  if (inLevel()) return;
   sandboxMapId = mapId;
   if (activeMapInstance.id === mapId) return;
   // Each map has its own placement zones, so the field is cleared before the switch (Undo goes back to the map and the men)
@@ -1958,18 +1981,21 @@ function pickSandboxMap(mapId: BattleMapId): void {
 }
 
 // ─── Battles kept ───
-const keptGridEl = document.getElementById("keptGrid")!;
+const keptGridEl = document.getElementById("keptGrid")!, challengeBoardEl = document.getElementById("challengeBoard")!;
+const prices = ALL_UNITS.filter((def) => !def.hidden).map((def) => def.cost);
 const keptBattles = new KeptBattles({
   map: (id) => SANDBOX_MAP_CHOICES.some((choice) => choice.id === id),
   unit: (id) => { const def = getUnit(id); return Boolean(def && !def.hidden); },
   most: BATTLE_CONFIG.maxUnitsPerTeam,
+  coins: { least: Math.min(...prices), most: Math.max(...prices) * BATTLE_CONFIG.maxUnitsPerTeam },
 });
+const A_CHALLENGE = "A challenge";
 const mapTitle = (id: string): string => SANDBOX_MAP_CHOICES.find((choice) => choice.id === id)?.title ?? "";
 
 /** What stands on the sandbox's field, named after whoever each side has most of */
 function battleNow(): Battle | null {
   const men = playersMen().map(manOf);
-  if (campaignSession || men.length === 0) return null;
+  if (inLevel() || men.length === 0) return null;
   const most = [0, 1].map((team) => {
     const worth = new Map<string, number>();
     for (const m of men) if (m.team === team) worth.set(m.id, (worth.get(m.id) ?? 0) + (getUnit(m.id)?.cost ?? 0));
@@ -1978,7 +2004,7 @@ function battleNow(): Battle | null {
   return { map: activeMapInstance.id, name: most[0] && most[1] ? `${most[0]} vs ${most[1]}` : `${most[0] ?? most[1]}`, men };
 }
 
-const battleHost: BattleHost = {
+const battleHost: MakerHost = {
   now: battleNow,
   lay: (battle) => changeSet(battle.map as BattleMapId, battle.name, () => layBattle(battle)),
   photo: (map) => mapPhoto(map as BattleMapId),
@@ -1987,6 +2013,16 @@ const battleHost: BattleHost = {
   face: portraitOf,
   say: (line) => { mapPickerNoteEl.textContent = line; },
   touch: camCtrl.isTouchDevice,
+  makeChallenge: (made) => {
+    if (!made) { showPageOf("challenge"); return; }
+    changeSet(made.map as BattleMapId, made.name, () => { layBattle(made); toggleMapPicker(true, "challenge", made); });
+  },
+  openChallenge: (it) => changeSet(it.map as BattleMapId, it.name || A_CHALLENGE, () => beginChallenge(it)),
+  known: keptBattles.known,
+  cost: (id) => getUnit(id)?.cost ?? 0,
+  tryOut: (it) => beginChallenge(it, battleNow()),
+  sent: (it) => keptBattles.noteChallenge(it, true),
+  back: () => showPageOf("battles"),
 };
 
 /** Has the sandbox's field be `map`, with `men` on it and no one else: one step for Undo. Returns how many of them could not be set down */
@@ -1995,7 +2031,7 @@ function standOn(map: BattleMapId, men: readonly Man[]): number {
   sandboxMapId = map;
   let left: number;
   try {
-    if (campaignSession) leaveCampaignMode();
+    if (inLevel()) leaveCampaignMode();
     else resetBattle({ suppressStatus: true });
     loadMapById(map);
     // (a battle that came by a link may ask for men where no one can stand)
@@ -2025,13 +2061,106 @@ function stayOut(m: { id: string; x: number; z: number; team: number }): boolean
   return ![[0, 0], [hair, 0], [-hair, 0], [0, hair], [0, -hair]].some(([dx, dz]) => placementValidator.validate(m.team, new Vector3(m.x + dx, 0, m.z + dz), r, []) === null);
 }
 
-// A link that holds a battle opens the game on it, once the title has run; so does one pasted over the address of a page that is open
-let linkWaits = mirrorRole !== "worker" && location.hash.startsWith(LINK), pageStands = false;
-window.addEventListener("hashchange", () => { linkWaits = location.hash.startsWith(LINK); });
+// ─── A challenge ───
+const NO_CHALLENGE = "That link holds no challenge this game knows.";
+/** Lays a challenge out: its army, locked, and the player against it with its coins. `lost`: how many of the army were left out as its link was read */
+function beginChallenge(it: Challenge, made: Battle | null = null, lost = 0): void {
+  toggleMapPicker(false);
+  toggleCampaignOverlay(false);
+  campaignSession = null;
+  selectedCampaignId = null;
+  selectedCampaignScenarioId = null;
+  challenge = { it, mine: 1 - it.army, made, words: "" };
+  const left = loadChallenge();
+  if (left === it.men.length) { leaveCampaignMode(); showStatus(NO_CHALLENGE); return; }
+  // (the address holds it as long as it is on, so that the page opened anew has it again)
+  if (!location.hash.startsWith(CHALLENGE_LINK)) history.replaceState(null, "", `${location.pathname}${location.search}${CHALLENGE_LINK}${challengeCode(it)}`);
+  lookFromOpening();
+  showStatus(left + lost > 0 ? `${left + lost} of its units could not be set down here.` : "");
+  if (!made) keptBattles.noteChallenge(it, false);
+}
+
+/** The challenge as it was opened, and after Clear: its army alone, and all of its coins. Returns how many of the army could not be set down */
+function loadChallenge(): number {
+  const { it, mine } = challenge!;
+  resetBattle({ preserveCampaignSession: true, suppressStatus: true });
+  loadMapById(it.map as BattleMapId);
+  budgetSystem = new BudgetSystem(mine === 0 ? it.coins : 0, mine === 1 ? it.coins : 0, BATTLE_CONFIG.maxUnitsPerTeam);
+  // (a link may ask for men where no one can stand)
+  const fit = it.men.filter((m) => !stayOut(m));
+  applyCampaignPlacements(fit.map((m) => ({ unitId: m.id, team: it.army as 0 | 1, position: { x: m.x, z: m.z }, locked: true })));
+  buildUnitPanel();
+  updateBudgetDisplay();
+  updateSelectedUnitDisplay();
+  return it.men.length - fit.length;
+}
+
+/** The field is a challenge's no more, nor is the address */
+function endChallenge(): void {
+  if (!challenge) return;
+  challenge = null;
+  if (location.hash.startsWith(CHALLENGE_LINK)) ownAddress();
+}
+
+/** Back to the sandbox, as from a level; or, from his own that the player has tried out, to his army and the board he made it on */
+function leaveChallenge(): void {
+  if (!challenge) return;
+  const { it, mine, made } = challenge;
+  if (!made) {
+    leaveCampaignBySet();
+    if (mine === 1 && !setCover) lookFromOpening(); // (in an upright window it was seen from behind blue)
+    return;
+  }
+  standOn(made.map as BattleMapId, made.men);
+  lookFromOpening();
+  toggleMapPicker(true, "challenge", it);
+}
+
+/** The army he has just fought a challenge with goes on the sandbox's field, to be sent back as one of his own */
+function challengeBack(): void {
+  if (!challenge) return;
+  playAgain();
+  const { map } = challenge.it, men = playersMen().map(manOf);
+  standOn(map as BattleMapId, men);
+  lookFromOpening();
+  showStatus("");
+  toggleMapPicker(true, "challenge");
+}
+
+/** How it went, to be sent back in words (ui/challengeBoard.ts) */
+async function sendWords(by: HTMLButtonElement): Promise<void> {
+  const words = challenge?.words;
+  if (!words) return;
+  const how = await handOn({ text: words }, camCtrl.isTouchDevice);
+  if (how === "copied") saysCopied(by);
+  else if (how === "by hand") {
+    const box = document.createElement("textarea");
+    box.className = "result-words";
+    box.readOnly = true;
+    box.rows = 3;
+    box.value = words;
+    clearWords();
+    by.parentElement!.before(box);
+    box.select();
+  }
+}
+function clearWords(): void { document.querySelector(".result-words")?.remove(); }
+
+// A link that holds a battle or a challenge opens the game on it, once the title has run; so does one pasted over the address of a page that is open
+const holdsLink = (): boolean => location.hash.startsWith(LINK) || location.hash.startsWith(CHALLENGE_LINK);
+let linkWaits = mirrorRole !== "worker" && holdsLink(), pageStands = false;
+window.addEventListener("hashchange", () => { linkWaits = holdsLink(); });
 function openLinked(): void {
   if (!linkWaits || !pageStands || titleIntro || setCover) return;
   linkWaits = false;
   linked = null;
+  if (location.hash.startsWith(CHALLENGE_LINK)) {
+    const got = readChallenge(location.hash.slice(CHALLENGE_LINK.length), keptBattles.known);
+    if (!got) { ownAddress(); showStatus(NO_CHALLENGE); return; }
+    const { challenge: it, lost } = got;
+    changeSet(it.map as BattleMapId, it.name || A_CHALLENGE, () => beginChallenge(it, null, lost));
+    return;
+  }
   const got = readBattle(location.hash.slice(LINK.length), keptBattles.known);
   if (!got || got.battle.men.length === 0) { ownAddress(); showStatus("That link holds no battle this game knows."); return; }
   const { battle, lost } = got;
@@ -2062,7 +2191,7 @@ function worthSeeing(wide: number): Spot[] {
   const spots = men.flatMap((u) => { const s = at(u.position.x, u.position.z); return [s, { ...s, y: s.y + u.body.metrics.overallHeight }]; }), p = new Vector3();
   for (const team of [0, 1]) {
     // (in a level the enemy's side is his own, and the player's may already hold men the level lent him)
-    if (isCampaignModeActive() ? team === 1 : men.some((u) => u.team === team)) continue;
+    if (inLevel() ? team !== mySide() : men.some((u) => u.team === team)) continue;
     const ground: Spot[] = [];
     for (const { center, size } of (activeMapInstance.placementZones ?? activeMapInstance.zones).filter((zone) => zone.team === team)) {
       for (let x = center.x - size.x / 2; x <= center.x + size.x / 2; x += 2) for (let z = center.z - size.z / 2; z <= center.z + size.z / 2; z += 2) {
@@ -2075,12 +2204,12 @@ function worthSeeing(wide: number): Spot[] {
   return spots;
 }
 
-/** On a phone held upright, how far down what is said under Start reaches over the far side, which it speaks of, px: the hint with a line under it, a level's name, and a battle's as it is laid out */
-const SAID = { hint: 186, level: 100, battle: 120 };
+/** On a phone held upright, how far down what is said under Start reaches over the far side, which it speaks of, px: the hint with a line under it, a level's name, a challenge's with the hint under it or a line, and a battle's as it is laid out. Held sideways, a challenge's name over the army it speaks of */
+const SAID = { hint: 186, level: 100, dared: 214, challenge: 150, battle: 120, aside: 92 };
 /** The window, and what the interface's boards cover of it: the tabs, the tray, and a finger's buttons, which stand over the tray on a phone held upright and beside the field on one held sideways */
 function openPart(): Frame {
   const width = window.innerWidth || 1600, height = window.innerHeight || 900, box = (id: string): DOMRect | undefined => document.getElementById(id)?.getBoundingClientRect?.();
-  const phone = width < 600, said = !isUpright({ width, height }) ? 56 : phone && firstSteps?.on ? SAID.hint : campaignSession ? SAID.level : phone && placedUnits.length > 0 ? SAID.battle : 56;
+  const phone = width < 600, said = !isUpright({ width, height }) ? (challenge && height < 480 ? SAID.aside : 56) : phone && firstSteps?.on ? (challenge ? SAID.dared : SAID.hint) : phone && challenge ? SAID.challenge : inLevel() ? SAID.level : phone && placedUnits.length > 0 ? SAID.battle : 56;
   const frame = { width, height, top: said, foot: (document.getElementById("unitPanel")?.offsetHeight || 150) + 12, left: 24, right: 24 };
   const own = camCtrl.isTouchDevice ? box("btnRemove") : undefined, turn = camCtrl.isTouchDevice ? box("touchCameraControls") : undefined;
   if (!own?.width || !turn?.width) return frame;
@@ -2091,7 +2220,7 @@ function openPart(): Frame {
 
 function lookFromOpening(): void {
   const frame = openPart();
-  camCtrl.lookFromOpening(worthSeeing(isUpright(frame) ? FRONT.upright : FRONT.wide), frame);
+  camCtrl.lookFromOpening(worthSeeing(isUpright(frame) ? FRONT.upright : FRONT.wide), frame, mySide() === 1);
 }
 
 // ─── Another battlefield laid out ───
@@ -2483,6 +2612,7 @@ btnUnlimitedEl?.addEventListener("click", () => {
   setCampaignUnlimited(!campaignSession.unlimited);
 });
 btnResultPrimaryEl?.addEventListener("click", () => {
+  if (challengeActs) { challengeActs[0](); return; }
   if (campaignSession && pendingCampaignResultAction === "advance") {
     clearPendingCampaignResolution();
     const next = getCurrentCampaignScenario(advanceCampaignSession(campaignSession));
@@ -2492,6 +2622,7 @@ btnResultPrimaryEl?.addEventListener("click", () => {
   playAgain();
 });
 btnResultSecondaryEl?.addEventListener("click", () => {
+  if (challengeActs) { challengeActs[1](); return; }
   if (campaignSession) {
     if (pendingCampaignResultAction === "advance") {
       playAgain();
@@ -2504,6 +2635,9 @@ btnResultSecondaryEl?.addEventListener("click", () => {
 });
 btnResultHighlightsEl?.addEventListener("click", () => watchHighlights());
 btnLeaveCampaignEl?.addEventListener("click", leaveCampaignBySet);
+btnLeaveChallengeEl?.addEventListener("click", leaveChallenge);
+btnResultWordsEl?.addEventListener("click", () => void sendWords(btnResultWordsEl));
+btnResultLeaveEl?.addEventListener("click", leaveChallenge);
 btnCloseCampaignEl?.addEventListener("click", () => toggleCampaignOverlay(false));
 btnResetProgressEl?.addEventListener("click", () => {
   if (clearedScenarioCount() === 0 && !loadCampaignProgress().last) return;
@@ -2574,8 +2708,8 @@ function tryPlaceUnit(screenX: number, screenY: number, opts: { quiet?: boolean;
   // Auto-detect team from placement position: left half = Team A (0), right half = Team B (1)
   const team = worldPoint.x < 0 ? 0 : 1;
   if (opts.team !== undefined && opts.team !== team) return false;
-  if (campaignSession && team === 1) {
-    if (!opts.quiet) refusePlace("That side is the enemy's. Yours is marked in red.", 0);
+  if (inLevel() && team !== mySide()) {
+    if (!opts.quiet) refusePlace(`That side is the enemy's. Yours is marked in ${mySide() === 0 ? "red" : "blue"}.`, mySide());
     return false;
   }
 
@@ -2690,8 +2824,8 @@ function tryRemoveUnit(screenX: number, screenY: number, finger = false): void {
   if (!unit) return;
   const root = getCompositeRoot(unit);
   if (root.isDead) return;
-  if (campaignSession && isCampaignUnitLocked(root)) {
-    showStatus("The level's own units cannot be removed.");
+  if (inLevel() && isCampaignUnitLocked(root)) {
+    showStatus(challenge ? "The army you were sent stays as it is." : "The level's own units cannot be removed.");
     return;
   }
 
@@ -2738,7 +2872,7 @@ function clearPlacementGhost(): void {
 function showPlacementGhost(groundPoint: Vector3 | null): void {
   const def = stateMachine.currentState === GameState.Placement && !removeMode ? getUnit(selectedUnitId) : undefined;
   const team = groundPoint && groundPoint.x >= 0 ? 1 : 0;
-  if (!def || !groundPoint || (campaignSession && team === 1)) {
+  if (!def || !groundPoint || (inLevel() && team !== mySide())) {
     clearPlacementGhost();
     return;
   }
@@ -2754,7 +2888,7 @@ function showPlacementGhost(groundPoint: Vector3 | null): void {
   }
   const ghost = placementGhost.unit;
   ghost.position.copyFrom(point);
-  const blocked = Boolean((campaignSession && !campaignSession.unlimited && !budgetSystem.canAfford(team, def.cost)) || whyNotThere(team, point, def.collisionRadius));
+  const blocked = Boolean((inLevel() && !campaignSession?.unlimited && !budgetSystem.canAfford(team, def.cost)) || whyNotThere(team, point, def.collisionRadius));
   for (const mesh of ghost.body.root.getChildMeshes(false)) {
     mesh.visibility = blocked ? GHOST_BLOCKED_ALPHA : GHOST_ALPHA;
     mesh.isPickable = false;
@@ -2778,7 +2912,7 @@ function startBattle(immediate = false): void {
   const teamBCount = simulation.getLivingCount(1);
   if (teamACount === 0 || teamBCount === 0) {
     const bare = teamACount === 0 ? 0 : 1;
-    showStatus(campaignSession ? "Set some units of your own down first." : teamACount + teamBCount === 0 ? "Set some units down on each side first." : `Set some units down for ${bare === 0 ? "red" : "blue"} first.`);
+    showStatus(inLevel() ? "Set some units of your own down first." : teamACount + teamBCount === 0 ? "Set some units down on each side first." : `Set some units down for ${bare === 0 ? "red" : "blue"} first.`);
     yards?.ask(1.6, teamACount + teamBCount === 0 ? undefined : bare);
     return;
   }
@@ -2822,7 +2956,7 @@ function stopBattle(): void {
   }
   if (stateMachine.currentState !== GameState.Simulation) return;
   simulation.endSimulation(worldTimeSeconds);
-  if (replay && campaignSession) {
+  if (replay && inLevel()) {
     // a level's replay: back to the result it was watched from, which has the way on to the next level, over the field as the replay leaves it
     if (handed) battleWorker?.postMessage({ type: "stop", id: handed.id });
     replayBroken = true;
@@ -3322,6 +3456,11 @@ function resetBattle(options: {
     reloadCurrentCampaignScenario("Level cleared.");
     return;
   }
+  if (challenge && !options.preserveCampaignSession) {
+    loadChallenge();
+    showStatus("Your units are cleared.");
+    return;
+  }
   if (countdownTimer) {
     clearTimeout(countdownTimer);
     countdownTimer = null;
@@ -3600,12 +3739,14 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
   lastBattleRecap = recap ?? buildBattleRecap(result);
   // offered again by a worker battle that has moments to show (offerHighlights)
   if (btnResultHighlightsEl) btnResultHighlightsEl.style.display = "none";
-  if (btnResultPrimaryEl) {
+  const won = !result.isDraw && result.winner === mySide();
+  showChallengeActs(result, won);
+  if (btnResultPrimaryEl && !challenge) {
     btnResultPrimaryEl.textContent = campaignSession
       ? (!result.isDraw && result.winner === 0 ? "Play the next level" : "Retry")
       : "Continue";
   }
-  if (btnResultSecondaryEl) {
+  if (btnResultSecondaryEl && !challenge) {
     btnResultSecondaryEl.textContent = campaignSession
       ? (!result.isDraw && result.winner === 0 ? "Fight it again" : "Sandbox")
       : "Reset";
@@ -3614,15 +3755,18 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
   }
   // Who has won: in a level the player or not, in the sandbox, where both sides are his, which of them
   resultOverlayEl.dataset.winner = result.isDraw ? "draw" : String(result.winner);
-  resultTitleEl.textContent = result.isDraw ? "Draw" : campaignSession ? (result.winner === 0 ? "Victory!" : "Defeat!") : (result.winner === 0 ? "Red wins!" : "Blue wins!");
+  resultTitleEl.textContent = result.isDraw ? "Draw" : inLevel() ? (won ? "Victory!" : "Defeat!") : (result.winner === 0 ? "Red wins!" : "Blue wins!");
   const { best, sides, timedOut } = lastBattleRecap;
-  showTally(document.getElementById("resultTally")!, { sides, best, seconds: result.durationSeconds }, best && portraitOf(best.unitId, "unit-portrait"),
+  const notes = [
     timedOut ? (result.isDraw ? "Time ran out with as many left on both sides." : `Time ran out, and ${result.winner === 0 ? "red" : "blue"} had more left.`)
-      : campaignSession?.unlimited && !result.isDraw && result.winner === 0 ? "Won with Unlimited on, so the level is not ticked off." : "");
+      : campaignSession?.unlimited && !result.isDraw && result.winner === 0 ? "Won with Unlimited on, so the level is not ticked off." : "",
+    challenge ? `You spent ${money(challenge.it.coins - budgetSystem.getRemaining(challenge.mine))} of ${money(challenge.it.coins)} coins.` : "",
+  ];
+  showTally(document.getElementById("resultTally")!, { sides, best, seconds: result.durationSeconds }, best && portraitOf(best.unitId, "unit-portrait"), notes.filter(Boolean).join(" "));
   resultDetailEl.textContent = lastBattleRecap.summaryLines.join("\n");
   resultOverlayEl.classList.add("visible");
   // Only a battle the render loop played out gets its sting (live), not one a scenario check ran
-  if (sfx.live && !galleryCaptureSession) sfx.result(result.isDraw ? "draw" : (campaignSession && result.winner !== 0 ? "defeat" : "victory"));
+  if (sfx.live && !galleryCaptureSession) sfx.result(result.isDraw ? "draw" : (inLevel() && !won ? "defeat" : "victory"));
   if (campaignSession) {
     const isPlayerVictory = !result.isDraw && result.winner === 0;
     pendingCampaignResultAction = isPlayerVictory ? "advance" : "retry";
@@ -3636,13 +3780,34 @@ function showResult(result: BattleResult, recap?: BattleRecap): void {
   }
 }
 
+/** A challenge's ways on from its result, for the first two buttons (Tab is the first); null outside one */
+let challengeActs: [() => void, () => void] | null = null;
+function showChallengeActs(result: BattleResult, won: boolean): void {
+  clearWords();
+  const own = Boolean(challenge?.made);
+  challengeActs = null;
+  btnResultWordsEl?.toggleAttribute("hidden", !challenge || own);
+  btnResultLeaveEl?.toggleAttribute("hidden", !challenge || own);
+  if (!challenge || !btnResultPrimaryEl || !btnResultSecondaryEl) return;
+  // (from his own, tried out, the way back is to the board he made it on)
+  const again: [string, () => void] = [won ? "Fight it again" : "Retry", playAgain], on: [string, () => void] = own ? ["Back to the challenge", leaveChallenge] : ["Challenge them back", challengeBack];
+  const [first, second] = won ? [on, again] : [again, on];
+  challengeActs = [first[1], second[1]];
+  btnResultPrimaryEl.textContent = first[0];
+  btnResultSecondaryEl.textContent = second[0];
+  btnResultSecondaryEl.style.display = "";
+  if (btnResultWordsEl) btnResultWordsEl.textContent = btnResultWordsEl.dataset.name = sends(camCtrl.isTouchDevice) ? "Send the result" : "Copy the result";
+  const { it, mine } = challenge, { sides } = lastBattleRecap!;
+  challenge.words = resultWords(it, { won: result.isDraw ? null : won, mine: sides[mine], theirs: sides[1 - mine], seconds: result.durationSeconds, spent: it.coins - budgetSystem.getRemaining(mine), men: playersMen().map((u) => u.definition) }, (id) => getUnit(id)?.displayName ?? id);
+}
+
 /**
  * Another go at the battle just fought, or called off: everyone back where he was set down, to be changed and sent in again. In a level that is its own men
  * and the player's, what the level stands on its map and what is left of the budget (no battle spends any): the bare level is `resetBattle`'s
  */
 function playAgain(): void {
   standAsPlaced();
-  if (!campaignSession) {
+  if (!inLevel()) {
     // Rebuild budget from scratch, then subtract placed unit costs
     budgetSystem = new BudgetSystem(
       BATTLE_CONFIG.teamABudget, BATTLE_CONFIG.teamBBudget, BATTLE_CONFIG.maxUnitsPerTeam,
@@ -3704,6 +3869,7 @@ function loadCampaignScenario(statusMessage?: string): void {
   const activeCampaign = getActiveCampaignDefinition();
   const activeScenario = getActiveCampaignScenarioDefinition();
   if (!campaignSession || !activeCampaign || !activeScenario) return;
+  endChallenge();
   lastBattleRecap = null;
   selectedCampaignId = activeCampaign.id;
   selectedCampaignScenarioId = activeScenario.id;
@@ -3768,6 +3934,7 @@ function leaveCampaignMode(): void {
   clearPendingCampaignResolution();
   toggleCampaignOverlay(false);
   campaignSession = null;
+  endChallenge();
   clearLockedCampaignUnits();
   selectedCampaignId = null;
   selectedCampaignScenarioId = null;
@@ -4028,7 +4195,7 @@ function spawnHarnessUnit(
   if (stateMachine.currentState !== GameState.Placement) return null;
   const unit = spawnRuntimeUnit(unitId, team, new Vector3(position.x, position.y ?? 0, position.z), options);
   // A sandbox unit spawned here is paid for like one placed by hand, so the counter shows what the side on the field cost; a campaign scenario's own units are not bought.
-  if (unit && !isCampaignModeActive()) budgetSystem.trySpend(team, unit.definition.cost);
+  if (unit && !inLevel()) budgetSystem.trySpend(team, unit.definition.cost);
   updateBudgetDisplay();
   return unit;
 }
@@ -4106,6 +4273,7 @@ function applyScenarioActions(scenario: ScenarioSpec): void {
 }
 
 function hydrateScenario(scenario: ScenarioSpec, options: { preserveGallerySession?: boolean } = {}): void {
+  endChallenge();
   resetBattle(options);
   clearPendingCampaignResolution();
   campaignSession = null;
@@ -4257,6 +4425,7 @@ function buildGameStatePayload() {
       unlimited: campaignSession.unlimited,
       mapId: activeMapInstance.id,
     } : null,
+    ...(challenge ? { challenge: { name: challenge.it.name, coins: challenge.it.coins, army: challenge.it.army, side: challenge.mine, own: challenge.made !== null, words: challenge.words } } : {}),
     activeFaction: FACTION_NAMES[activeFaction],
     campaignProgress: {
       clearedCount: clearedScenarioCount(),
@@ -5909,7 +6078,7 @@ const gameApi = {
     return { x: point.x, z: point.z, team, why: whyNotThere(team, point, def.collisionRadius), radius: def.collisionRadius, marked: yards?.at(point.x, point.z) ?? null };
   },
   loadMapForCapture: (mapId: string) => {
-    if (campaignSession) leaveCampaignMode();
+    if (inLevel()) leaveCampaignMode();
     resetBattle();
     loadMapById(mapId as BattleMapId);
     const zones = activeMapInstance.placementZones ?? activeMapInstance.zones;

@@ -331,6 +331,36 @@ body.skin-wood .kept-foot .btn { margin: 0; padding: 0.55rem 0.85rem 0.5rem; bor
 body.skin-wood .kept-foot .btn.first, body.skin-wood .kept-foot .btn.sure { color: var(--cream); text-shadow: 0 1px 2px rgba(70, 6, 0, 0.8); background: var(--sheen) padding-box, var(--red) padding-box, var(--brass) border-box; }
 body.skin-wood .kept-head { margin: 0.6rem 0 -0.5rem; color: var(--cream); font: 800 1.15rem/1 var(--face); letter-spacing: 0.02em; text-shadow: 0 2px 3px rgba(10, 2, 0, 0.8); }
 body.skin-wood .kept-link { margin: 0 0 0.7rem; padding: 0.4rem 0.5rem; border: 1px solid rgba(98, 52, 14, 0.5); border-radius: 0.35rem; background: #fff8e6; font: 500 0.8rem/1.2 var(--plain); }
+/* a challenge to a friend: the way to it is a strip of walnut over the cards; it is made on a board of birch, the photograph on the left with the army's plate and the friend's coins */
+body.skin-wood .kept-challenge {
+  gap: 0.8rem 1.6rem; padding: 0.75rem 0.85rem 0.75rem 1.3rem; border: 3px solid transparent; border-radius: 0.9rem; font: 600 1.05rem/1.35 var(--plain); color: var(--cream); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  background: var(--lit-dark) padding-box, var(--walnut) padding-box, var(--brass) border-box; box-shadow: var(--ply-dark), var(--fall);
+}
+body.skin-wood .kept-challenge b { margin-right: 0.7rem; font: 800 1.2rem/1.2 var(--face); letter-spacing: 0.02em; }
+body.skin-wood .kept-challenge .btn, body.skin-wood .challenge-board .btn { padding: 0.75rem 1.1rem 0.68rem; border: 2px solid transparent; border-radius: 0.7rem; font: 700 0.95rem/1 var(--face); }
+body.skin-wood .kept-challenge .btn.first, body.skin-wood .ch-ways .btn.first { color: var(--cream); text-shadow: 0 1px 2px rgba(70, 6, 0, 0.8); background: var(--sheen) padding-box, var(--red) padding-box, var(--brass) border-box; }
+body.skin-wood .challenge-board {
+  gap: 1.6rem; max-width: 66rem; margin-top: 0.6rem; padding: 0.9rem; border: 0; border-radius: 0.7rem; color: var(--ink); font: 600 1.05rem/1.35 var(--plain); text-shadow: var(--burnt);
+  background: var(--lit), var(--birch); box-shadow: var(--cut), 0 1px 0 #b98d58, 0 2px 0 #9c7140, 0 3px 0 #7f582c, 0 0.7rem 1.2rem rgba(8, 2, 0, 0.55); animation: sign-in 0.3s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+body.skin-wood .ch-form { gap: 0.95rem; padding: 0.3rem 0.4rem 0.2rem 0; }
+body.skin-wood .ch-head { margin-bottom: 0.2rem; font: 800 1.75rem/1 var(--face); letter-spacing: 0.01em; }
+body.skin-wood .ch-label { flex-basis: 7.7rem; font: 700 0.92rem/1.1 var(--face); letter-spacing: 0.02em; color: #7a4214; }
+body.skin-wood .ch-row input { height: 2.7rem; border: 1px solid rgba(98, 52, 14, 0.5); border-radius: 0.5rem; background: #fff8e6; color: var(--ink); box-shadow: inset 0 1px 3px rgba(80, 40, 8, 0.35); font: 700 1.15rem/1 var(--plain); }
+body.skin-wood .ch-row input:focus-visible { outline: 3px solid #e2a93c; outline-offset: 1px; }
+body.skin-wood .ch-row .ch-figure { font: 800 1.35rem/1 var(--face); }
+body.skin-wood .ch-name, body.skin-wood .ch-purse { flex-basis: 17rem; }
+body.skin-wood .ch-purse { gap: 0.4rem; }
+body.skin-wood .ch-purse .btn { width: 2.9rem; padding: 0; font-size: 1.5rem; }
+body.skin-wood .ch-armies .btn { flex-basis: 8.3rem; color: var(--cream); text-shadow: 0 1px 2px rgba(40, 0, 0, 0.75); opacity: 0.5; }
+body.skin-wood .ch-armies .btn[aria-pressed="true"] { opacity: 1; }
+body.skin-wood .ch-armies .btn.red { background: var(--sheen) padding-box, var(--red) padding-box, var(--brass) border-box; }
+body.skin-wood .ch-armies .btn.blue { background: var(--sheen) padding-box, var(--blue) padding-box, var(--brass) border-box; }
+body.skin-wood .ch-said { margin-top: -0.45rem; font: 600 0.98rem/1.35 var(--plain); opacity: 0.9; }
+body.skin-wood .ch-ways { gap: 0.7rem; padding-top: 0.4rem; }
+body.skin-wood .ch-ways .btn { padding: 0.95rem 1.2rem 0.88rem; font-size: 1.02rem; }
+body.skin-wood .result-words { border: 1px solid rgba(98, 52, 14, 0.5); border-radius: 0.5rem; background: #fff8e6; color: var(--ink); font: 500 1rem/1.35 var(--plain); }
+body.skin-wood #campaignStatus b { color: #ffd88c; font-weight: 800; }
 body.skin-wood .map-picker-note { position: absolute; left: 25.5rem; right: 12rem; top: 1.55rem; margin: 0; font: 500 0.98rem/1.3 var(--face); letter-spacing: 0.02em; color: #f1d7a6; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
 body.skin-wood .map-picker-grid { grid-template-columns: repeat(auto-fill, minmax(16.6rem, 1fr)); gap: 1.7rem 1.5rem; }
 body.skin-wood .map-picker-item {
@@ -450,6 +480,9 @@ body.skin-wood.in-battle .touch-arrow-btn::before { border-left-width: 13px; bor
 body.skin-wood.in-battle .touch-arrow-btn.down::before { border-top-width: 18px; }
 
 /* ---- small screens ---- */
+@media (max-width: 1060px) {
+  body.skin-wood .hud-side .btn, body.skin-wood #mapName { padding-inline: 0.7rem; }
+}
 @media (max-width: 968px) {
   body.skin-wood .budget-label, body.skin-wood .budget-label.team-b { min-width: 0; bottom: calc(var(--tray-h, 110px) + 0.5rem); padding: 0.55rem 0.8rem 0.5rem; border: 2px solid transparent; border-radius: 0.9rem; font-size: 1.05rem; }
   body.skin-wood .budget-label { left: 0.5rem; }
@@ -491,6 +524,7 @@ body.skin-wood.in-battle .touch-arrow-btn.down::before { border-top-width: 18px;
   body.skin-wood #resultTally .note { font-size: 1.05rem; }
   body.skin-wood .result-actions { flex-wrap: wrap; gap: 0.6rem; }
   body.skin-wood .result-actions .btn { font-size: 1rem; padding: 0.8rem 1.1rem 0.72rem; }
+  body.skin-wood:has(#btnLeaveChallenge:not([hidden])) .result-actions #btnResultSecondary { font-size: 1rem; } /* (a longer word there than Reset) */
   body.skin-wood .map-picker { padding: 6.8rem 1rem 2rem; }
   body.skin-wood .page-signs { left: 1rem; gap: 0.4rem; }
   body.skin-wood .page-signs .campaign-map-title[aria-pressed="false"] { padding: 1.25rem 0.95rem 0.7rem; font-size: 1.1rem; }
@@ -498,6 +532,11 @@ body.skin-wood.in-battle .touch-arrow-btn.down::before { border-top-width: 18px;
   body.skin-wood .map-picker-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1rem 0.9rem; }
   body.skin-wood .campaign-map-title { left: 1rem; padding: 1.4rem 1.2rem 0.8rem; font-size: 1.4rem; }
   body.skin-wood .map-picker > .campaign-actions { right: 1rem; }
+  body.skin-wood .challenge-board { gap: 0.9rem; margin-top: 0; padding: 0.7rem; }
+  body.skin-wood .ch-form { gap: 0.7rem; padding: 0; }
+  body.skin-wood .ch-head { display: none; } /* (its name is on the strip that led here) */
+  body.skin-wood .ch-ways { gap: 0.6rem; }
+  body.skin-wood .ch-ways .btn { padding: 0.95rem 0.85rem 0.88rem; }
 }
 /* upright: the relief above, its card below */
 @media (max-aspect-ratio: 1/1) {
@@ -532,6 +571,16 @@ body.skin-wood.in-battle .touch-arrow-btn.down::before { border-top-width: 18px;
   body.skin-wood #unitBoard:not(.floats) .ub-line { margin: 0.25rem 0 0; }
   body.skin-wood #unitBoard:not(.floats) .ub-facts { padding: 0 0 0 0.9rem; border-top: 0; border-left: 1px solid rgba(226, 180, 92, 0.42); }
 }
+@media (max-width: 760px) and (min-aspect-ratio: 1/1) {
+  body.skin-wood .ch-ways .btn { padding-inline: 0.65rem; } /* (all three in one row) */
+}
+@media (max-width: 372px) {
+  body.skin-wood #btnUnlimited:enabled { width: min-content; } /* (in two lines) */
+}
+@media (max-width: 340px) {
+  body.skin-wood #btnUnlimited:enabled { padding-inline: 0.25rem; }
+  body.skin-wood .hud-topbar:has(#btnUnlimited:enabled) .btn-clear { padding-left: 0.4rem; }
+}
 @media (prefers-reduced-motion: reduce) {
-  #firstSteps.new, body.skin-wood #resultOverlay.visible .result-band-top, body.skin-wood #statusText:not(:empty), body.skin-wood #mapOverlay.visible, body.skin-wood #campaignOverlay.visible { animation: none; }
+  #firstSteps.new, body.skin-wood #resultOverlay.visible .result-band-top, body.skin-wood #statusText:not(:empty), body.skin-wood #mapOverlay.visible, body.skin-wood #campaignOverlay.visible, body.skin-wood .challenge-board { animation: none; }
 }

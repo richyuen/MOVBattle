@@ -3,11 +3,13 @@
 // (render/yards.ts). When the first battle has been fought it is over, and the browser remembers it. A page that a script drives has none unless its address asks
 // for them (?guide=1).
 
+import { money } from "./unitBoard";
+
 const KEY = "movbattle.firstSteps";
 /** How long the ground a line speaks of is washed, s, and how long after a battle begins it is said that a man can be taken by hand, s */
 const POINT = 4.5, TAKE = 9;
 
-export interface Stands { red: number; blue: number; /** in a level: what the player has to spend, null with no price on anyone, and whether what is left of it buys no one any more */ level: { budget: number | null; broke: boolean } | null; touch: boolean; /** where red's half and blue's lie as the field is seen now */ halves: Half[] }
+export interface Stands { red: number; blue: number; /** in a level or a challenge (`dared`): which side is the player's, what he has to spend, null with no price on anyone, and whether what is left of it buys no one any more */ level: { side: number; dared: boolean; budget: number | null; broke: boolean } | null; touch: boolean; /** where red's half and blue's lie as the field is seen now */ halves: Half[] }
 export type Half = "left" | "right" | "near" | "far";
 
 export class FirstSteps {
@@ -57,8 +59,8 @@ export class FirstSteps {
     if (!this._on || !field) { this._say(""); return; }
     const { red, blue, level, touch, halves } = field, click = touch ? "tap" : "click", on = halves.map((h) => (h === "left" || h === "right" ? `on the ${h}` : `on the ${h} side`));
     if (level) {
-      if (red > 0) this._say(level.broke ? "That is all your coins can buy. Press Start when you are ready." : "More of them make it easier. Press Start when you are ready.");
-      else this._say(`Pick a unit below and ${click} the ${halves[0]} half to set it down.${level.budget ? ` You have ${level.budget} to spend.` : ""}`, 0);
+      if ((level.side === 0 ? red : blue) > 0) this._say(level.broke ? "That is all your coins can buy. Press Start when you are ready." : "More of them make it easier. Press Start when you are ready.");
+      else this._say(`Pick a unit below and ${click} the ${halves[level.side]} half to set it down.${level.budget ? ` You have ${level.dared ? `${money(level.budget)} coins to beat this army with` : `${level.budget} to spend`}.` : ""}`, level.side);
     } else if (red > 0 && blue > 0) this._say("Add as many as you like, then press Start.");
     else if (red > 0) this._say(`Now someone to fight them: ${click} blue's half, ${on[1]}.`, 1);
     else if (blue > 0) this._say(`Now someone to fight them: ${click} red's half, ${on[0]}.`, 0);

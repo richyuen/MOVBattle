@@ -1,6 +1,7 @@
 // How a battlefield is first seen: halfway between above and level, and as near as keeps in sight what the player has come for, which is everyone who stands there
 // already and the front of the ground that is still to be built on. Every field was once opened from 88 m and nearly from above: the whole island was in the picture,
-// and a man on it was a dot. It is seen from the south, red's side on the left; in an upright window, too narrow for both sides, from behind red's, blue's beyond it.
+// and a man on it was a dot. It is seen from the south, red's side on the left; in an upright window, too narrow for both sides, from behind red's, blue's beyond it
+// (from behind blue's where the player is blue: a challenge, against an army that stands as red).
 // Arithmetic alone; main.ts says what is worth seeing (`worthSeeing`) and what of the window is open (`openPart`).
 
 import type { CameraViewState } from "./cameraController";
@@ -18,14 +19,14 @@ export const OPENING = { alpha: -Math.PI / 2, beta: 0.74, half: 44, near: 46, mo
 /** A window too narrow to have the two sides beside each other */
 export const isUpright = (frame: { width: number; height: number }): boolean => frame.width < 0.8 * frame.height;
 
-export function openingView(spots: readonly Spot[], frame: Frame, fov: number): CameraViewState {
-  const { alpha, beta, half, near, most, far } = OPENING, sin = Math.sin(beta), cos = Math.cos(beta), upright = isUpright(frame);
+export function openingView(spots: readonly Spot[], frame: Frame, fov: number, blue = false): CameraViewState {
+  const { alpha, beta, half, near, most, far } = OPENING, sin = Math.sin(beta), cos = Math.cos(beta), upright = isUpright(frame), way = blue ? -1 : 1;
   const tall = Math.tan(fov / 2), wide = tall * (frame.width / frame.height);
   let top = 1 - (2 * frame.top) / frame.height, foot = -1 + (2 * frame.foot) / frame.height;
   if (top - foot < 0.3) { top = 0.8; foot = 0; }
   const left = -1 + (2 * frame.left) / frame.width, right = 1 - (2 * frame.right) / frame.width;
   // each spot by how far it lies across the picture and how far on into it
-  const seen = (spots.length ? spots : [{ x: 0, y: 0, z: 0 }]).map((s) => (upright ? { across: -s.z, on: s.x, y: s.y } : { across: s.x, on: s.z, y: s.y }));
+  const seen = (spots.length ? spots : [{ x: 0, y: 0, z: 0 }]).map((s) => (upright ? { across: -s.z * way, on: s.x * way, y: s.y } : { across: s.x, on: s.z, y: s.y }));
   const lift = (cos * seen.reduce((sum, s) => sum + s.y, 0)) / seen.length;
   for (let r = lift + Math.min(most, Math.max(near, half / wide)); ; r += 1) {
     // `on`, how far on the lens looks: until what is seen lies in the middle of what is open
@@ -43,6 +44,6 @@ export function openingView(spots: readonly Spot[], frame: Frame, fov: number): 
     for (const s of seen) { const d = wide * deep(s, on); from = Math.max(from, s.across - right * d); to = Math.min(to, s.across - left * d); }
     if (r < far && (high > top || low < foot || from > to)) continue;
     const across = from > to ? (from + to) / 2 : Math.min(to, Math.max(from, 0));
-    return { alpha: upright ? alpha - Math.PI / 2 : alpha, beta, radius: r, target: upright ? { x: on, y: 0, z: -across } : { x: across, y: 0, z: on } };
+    return { alpha: upright ? alpha - (way * Math.PI) / 2 : alpha, beta, radius: r, target: upright ? { x: on * way, y: 0, z: -across * way } : { x: across, y: 0, z: on } };
   }
 }

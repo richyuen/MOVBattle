@@ -1,27 +1,33 @@
 // Battles kept: the ones the player saves, and by itself the last one fought in the sandbox, to be laid out again on another visit or sent to someone as a link
 // (core/battleCode.ts). They lie in this browser alone. The page of the maps has a second sign, Battles, and under it a card for each: the map's photograph with
-// both armies on it, which a click lays out, its name, and what else can be done with it.
+// both armies on it, which a click lays out, its name, and what else can be done with it. At the head of them the way to a challenge (ui/challengeBoard.ts), and the last
+// one there was: whoever left one would have to find its link again.
 
-import { battleCode, LINK, NAME_LENGTH, readBattle, tidyName, type Battle, type Known } from "../core/battleCode";
+import { battleCode, CHALLENGE_LINK, challengeCode, LINK, NAME_LENGTH, readBattle, readChallenge, tidyName, type Battle, type Challenge, type Known } from "../core/battleCode";
+import { handOn, saysCopied } from "./handOn";
+import { money } from "./unitBoard";
 
 const KEY = "movbattle.battles", MOST = 60;
 
 interface Entry { id: number; at: number; code: string }
+/** The last challenge that was opened here, or (`own`) made here and sent */
+interface Dare extends Entry { own: boolean }
+interface All { kept: Entry[]; last: Entry | null; challenge?: Dare }
 export interface KeptBattle extends Battle { id: number; at: number }
 
 export class KeptBattles {
   constructor(readonly known: Known) {}
 
   /** Read afresh each time: another tab may have saved one meanwhile */
-  private _read(): { kept: Entry[]; last: Entry | null } {
+  private _read(): All {
     const entry = (e: unknown): e is Entry => { const o = e as Entry | null; return typeof o === "object" && o !== null && Number.isFinite(o.id) && Number.isFinite(o.at) && typeof o.code === "string"; };
     try {
-      const all = JSON.parse(localStorage.getItem(KEY) ?? "null") as { kept?: unknown; last?: unknown } | null;
-      return { kept: Array.isArray(all?.kept) ? all.kept.filter(entry) : [], last: entry(all?.last) ? all.last : null };
+      const all = JSON.parse(localStorage.getItem(KEY) ?? "null") as { kept?: unknown; last?: unknown; challenge?: unknown } | null, dare = all?.challenge;
+      return { kept: Array.isArray(all?.kept) ? all.kept.filter(entry) : [], last: entry(all?.last) ? all.last : null, ...(entry(dare) ? { challenge: { ...dare, own: (dare as Dare).own === true } } : {}) };
     } catch { return { kept: [], last: null }; }
   }
 
-  private _write(all: { kept: Entry[]; last: Entry | null }): boolean {
+  private _write(all: All): boolean {
     try { localStorage.setItem(KEY, JSON.stringify(all)); return true; } catch { return false; }
   }
 
@@ -57,11 +63,22 @@ export class KeptBattles {
   }
 
   noteLast(battle: Battle): void { this._write({ ...this._read(), last: { id: 0, at: Date.now(), code: battleCode(battle) } }); }
+
+  /** The last challenge opened here, or made here and sent on */
+  get challenge(): { it: Challenge; at: number; own: boolean } | null {
+    const e = this._read().challenge, got = e && readChallenge(e.code, this.known);
+    return e && got ? { it: got.challenge, at: e.at, own: e.own } : null;
+  }
+
+  noteChallenge(challenge: Challenge, own: boolean): void { this._write({ ...this._read(), challenge: { id: 0, at: Date.now(), code: challengeCode(challenge), own } }); }
 }
 
 /** An address that opens the game on this battle */
 export function battleLink(battle: Battle): string {
   return `${location.origin}${location.pathname}${LINK}${battleCode(battle)}`;
+}
+export function challengeLink(challenge: Challenge): string {
+  return `${location.origin}${location.pathname}${CHALLENGE_LINK}${challengeCode(challenge)}`;
 }
 
 /** What the cards ask of the game */
@@ -76,6 +93,9 @@ export interface BattleHost {
   /** A line at the head of the page */
   say(line: string): void;
   touch: boolean;
+  /** The board where the army on the field is made into a challenge; or that of one already made, its army back on the field */
+  makeChallenge(made?: Challenge): void;
+  openChallenge(challenge: Challenge): void;
 }
 
 const SAID = {
@@ -85,13 +105,13 @@ const SAID = {
 };
 const sameField = (a: Battle, b: Battle): boolean => battleCode({ ...a, name: "" }) === battleCode({ ...b, name: "" });
 
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] => {
+export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (className) e.className = className;
   if (text) e.textContent = text;
   return e;
 };
-const button = (text: string, act: (b: HTMLButtonElement) => void): HTMLButtonElement => {
+export const button = (text: string, act: (b: HTMLButtonElement) => void): HTMLButtonElement => {
   const b = make("button", "btn", text);
   b.type = "button";
   b.addEventListener("click", () => act(b));
@@ -116,6 +136,11 @@ export function showBattles(grid: HTMLElement, kept: KeptBattles, ready: Battle[
   if (last && !(now && sameField(now, last)) && !all.some((b) => sameField(b, last)) && !isReady(last)) {
     cards.push(card(last, host, { heading: "The last battle", when: last.at, open: () => host.lay(last), foot: [button("Save", () => save(last)), button("Share", (b) => share(b, last, host))] }));
   }
+  const own = cards.length, dare = kept.challenge;
+  if (dare) {
+    const { it, at } = dare, heading = [dare.own ? "Your challenge" : "The last challenge", it.name].filter(Boolean).join(": ");
+    cards.push(card(it, host, { heading, against: it, when: at, open: () => (dare.own ? host.makeChallenge(it) : host.openChallenge(it)), foot: [button("Share", (b) => void shareLink(b, b.closest(".kept"), { title: it.name, url: challengeLink(it) }, host, "this army to beat"))] }));
+  }
   for (const battle of all) {
     const sure = button("Delete", (b) => {
       if (b.classList.contains("sure")) { kept.drop(battle.id); again(); return; }
@@ -128,37 +153,58 @@ export function showBattles(grid: HTMLElement, kept: KeptBattles, ready: Battle[
     c.classList.toggle("fresh", battle.id === fresh);
     cards.push(c);
   }
-  const said = all.length || cards.length > 1 ? SAID.some : now ? SAID.now : SAID.none;
+  const said = all.length || own > 1 ? SAID.some : now ? SAID.now : SAID.none;
   host.say(host.touch ? said.replace("Click", "Tap") : said);
-  if (cards.length) cards.push(make("h2", "kept-head", "Ready to fight"));
+  cards.push(make("h2", "kept-head", "Ready to fight"));
   for (const battle of ready) {
     const c = card(battle, host, { heading: battle.name, open: () => host.lay(battle), foot: [button("Share", (b) => share(b, battle, host))] });
     c.classList.toggle("active", Boolean(now && sameField(battle, now)));
     cards.push(c);
   }
-  grid.replaceChildren(...cards);
+  grid.replaceChildren(challengeStrip(now, host), ...cards);
   // (just saved: its name is there to be typed over, but a finger would have the keyboard come up over it)
   if (fresh && !host.touch) grid.querySelector<HTMLInputElement>(".kept.fresh input")?.select();
 }
 
-interface CardParts { heading?: string; rename?: (name: string) => void; when?: number; open?: () => void; foot: HTMLElement[] }
+/** The way to a challenge, across the head of the page; with no one on the field, what it wants first */
+function challengeStrip(now: Battle | null, host: BattleHost): HTMLElement {
+  const strip = make("div", "kept-challenge"), say = make("p", ""), go = button("Make a challenge", () => host.makeChallenge());
+  say.append(make("b", "", "Challenge a friend"), ` ${now ? "Send your army as a link, with as many coins as you like to beat it." : "Set an army down on the field first. Then it can be sent as a link, with as many coins as you like to beat it."}`);
+  strip.append(say);
+  if (now) { go.classList.add("first"); strip.append(go); }
+  return strip;
+}
+
+/** `against`: it is a challenge, whose other side is so many coins and no one yet */
+interface CardParts { heading?: string; rename?: (name: string) => void; when?: number; against?: Challenge; open?: () => void; foot: HTMLElement[] }
+
+/** One side's plate: how many it has, and whom it has most of */
+export function sidePlate(men: readonly { id: string }[], team: number, host: BattleHost): HTMLElement {
+  const kinds = new Map<string, number>(), side = make("span", `kept-side ${team === 0 ? "red" : "blue"}`);
+  for (const m of men) kinds.set(m.id, (kinds.get(m.id) ?? 0) + 1);
+  const most = [...kinds].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  side.append(make("b", "", String(men.length)), ...most.slice(0, 3).map(([id]) => host.face(id, "kept-face")).filter((f): f is HTMLElement => f !== null));
+  side.title = most.map(([id, n]) => `${n} ${host.unitTitle(id)}`).join(", ") || "No one yet";
+  return side;
+}
+
+/** The plate of the side whoever takes a challenge up has: what he may spend */
+export function coinPlate(coins: number, team: number): HTMLElement {
+  const side = make("span", `kept-side coins ${team === 0 ? "red" : "blue"}`);
+  side.append(make("b", "", money(coins)));
+  side.title = `${money(coins)} coins to beat it with`;
+  return side;
+}
 
 function card(battle: Battle, host: BattleHost, parts: CardParts): HTMLElement {
   const c = make("div", "kept"), view = parts.open ? make("button", "kept-view") : make("div", "kept-view"), photo = make("img", "map-picker-thumb"), sides = make("span", "kept-sides");
   photo.alt = "";
   photo.src = host.photo(battle.map);
-  for (const team of [0, 1]) {
-    const men = battle.men.filter((m) => m.team === team), kinds = new Map<string, number>(), side = make("span", `kept-side ${team === 0 ? "red" : "blue"}`);
-    for (const m of men) kinds.set(m.id, (kinds.get(m.id) ?? 0) + 1);
-    const most = [...kinds].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-    side.append(make("b", "", String(men.length)), ...most.slice(0, 3).map(([id]) => host.face(id, "kept-face")).filter((f): f is HTMLElement => f !== null));
-    side.title = most.map(([id, n]) => `${n} ${host.unitTitle(id)}`).join(", ") || "No one yet";
-    sides.append(side);
-  }
+  for (const team of [0, 1]) sides.append(parts.against && team !== parts.against.army ? coinPlate(parts.against.coins, team) : sidePlate(battle.men.filter((m) => m.team === team), team, host));
   view.append(photo, sides);
   if (parts.open) {
-    view.title = "Lay it out";
-    view.setAttribute("aria-label", `Lay out ${battle.name}`);
+    view.title = parts.against ? "Open it" : "Lay it out";
+    view.setAttribute("aria-label", `${parts.against ? "Open" : "Lay out"} ${battle.name || "the challenge"}`);
     // (all of the card is the button, but for what else can be done with it)
     c.classList.add("opens");
     c.addEventListener("click", (e) => { const on = (e.target as Element).closest("button, input"); if (!on || on === view) parts.open!(); });
@@ -182,32 +228,24 @@ function card(battle: Battle, host: BattleHost, parts: CardParts): HTMLElement {
 
 /** Hands the battle's link on: to whatever a phone sends things with, else onto the clipboard, else to be copied by hand from under the card */
 async function share(by: HTMLButtonElement, battle: Battle, host: BattleHost): Promise<void> {
-  const link = battleLink(battle);
-  if (host.touch && navigator.share) {
-    try { await navigator.share({ title: battle.name, url: link }); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
-  }
-  if (await copied(link)) {
-    by.textContent = "Copied";
-    setTimeout(() => { by.textContent = "Share"; }, 2200);
-    host.say("The link is copied. Whoever opens it has this battle on their table.");
-    return;
+  await shareLink(by, by.closest(".kept"), { title: battle.name, url: battleLink(battle) }, host, "this battle on their table");
+}
+
+/** The same for any link: `by` says for a moment that it is copied, and where it cannot be it stands in a line at the foot of `under`. `has`: what whoever opens it finds. Whether it has gone on its way */
+export async function shareLink(by: HTMLButtonElement, under: Element | null, what: { title: string; url: string }, host: BattleHost, has: string, where = "under the battle"): Promise<boolean> {
+  const how = await handOn(what, host.touch);
+  if (how === "sent" || how === "called off") return how === "sent";
+  if (how === "copied") {
+    saysCopied(by);
+    host.say(`The link is copied. Whoever opens it has ${has}.`);
+    return true;
   }
   const by_hand = make("input", "kept-link");
   by_hand.readOnly = true;
-  by_hand.value = link;
-  by.closest(".kept")?.querySelector(".kept-link")?.remove();
-  by.closest(".kept")?.append(by_hand);
+  by_hand.value = what.url;
+  under?.querySelector(".kept-link")?.remove();
+  under?.append(by_hand);
   by_hand.select();
-  host.say("Copy the link under the battle. Whoever opens it has this battle on their table.");
-}
-
-async function copied(text: string): Promise<boolean> {
-  // (a page that is not served over https has no clipboard but the old one)
-  if (navigator.clipboard) try { await navigator.clipboard.writeText(text); return true; } catch { /* the old way */ }
-  const area = make("textarea", "");
-  area.value = text;
-  area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-  document.body.append(area);
-  area.select();
-  try { return document.execCommand("copy"); } catch { return false; } finally { area.remove(); }
+  host.say(`Copy the link ${where}. Whoever opens it has ${has}.`);
+  return true;
 }
