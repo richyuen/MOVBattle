@@ -1,7 +1,7 @@
 // Writes fitted prices and stats (fit.mjs output) into web/src/data/rosterManifest.ts.
 //   node loop/scripts/balance/apply.mjs <fit jsonl>... [--dry] [--keep id,id] [--note "<text>"]
 // For each fit: the row's price becomes the fit's price; damageMultiplier becomes the fitted one; healthMultiplier is set so maxHealth at the
-// new price is the fitted maxHealth (maxHealth is cost-based: (cost * healthScale + healthBase) * size * healthMultiplier, unitDefinitions.ts).
+// new price is the fitted maxHealth; a --rate-only fit writes cooldownMultiplier instead (maxHealth is cost-based: (cost * healthScale + healthBase) * size * healthMultiplier, unitDefinitions.ts).
 // Each unit written is added to loop/scripts/balance/own.json, which stats.mjs no longer gates against the wiki.
 // --keep: units that take the new price but keep their current health and damage (the health multiplier still moves to hold their maxHealth).
 import fs from "node:fs";
@@ -34,15 +34,18 @@ for (const fit of fits) {
   const { hs, hb } = scale[archetype];
   const hm0 = +(body.match(/healthMultiplier: ([\d.]+)/)?.[1] ?? 1);
   const dm0 = +(body.match(/damageMultiplier: ([\d.]+)/)?.[1] ?? 1);
-  const f = keep.has(fit.id) ? 1 : fit.f;
+  // a fit of the rate alone (fit.mjs --rate-only) leaves health and damage as they are and writes cooldownMultiplier
+  const held = keep.has(fit.id) || fit.rateOnly, f = held ? 1 : fit.f;
   const hm1 = +(hm0 * f * (c0 * hs + hb) / (c1 * hs + hb)).toPrecision(3);
   // a health-only fit (fit.mjs --health-only) records its unchanged damageMultiplier: take it as it is
-  const dm1 = keep.has(fit.id) ? dm0 : fit.healthOnly || (fit.base && fit.damageMultiplier === fit.base.damageMultiplier) ? fit.damageMultiplier : +(dm0 * f).toPrecision(3);
+  const dm1 = held ? dm0 : fit.healthOnly || (fit.base && fit.damageMultiplier === fit.base.damageMultiplier) ? fit.damageMultiplier : +(dm0 * f).toPrecision(3);
   let nb = body;
   nb = /healthMultiplier: /.test(nb) ? nb.replace(/healthMultiplier: [\d.]+/, `healthMultiplier: ${hm1}`) : `${nb.replace(/\s*$/, "")}, healthMultiplier: ${hm1} `;
   nb = /damageMultiplier: /.test(nb) ? nb.replace(/damageMultiplier: [\d.]+/, `damageMultiplier: ${dm1}`) : `${nb.replace(/\s*$/, "")}, damageMultiplier: ${dm1} `;
+  const cd0 = +(body.match(/cooldownMultiplier: ([\d.]+)/)?.[1] ?? 1), cd1 = fit.rateOnly && !keep.has(fit.id) ? fit.cooldownMultiplier : cd0;
+  if (cd1 !== cd0) nb = /cooldownMultiplier: /.test(nb) ? nb.replace(/cooldownMultiplier: [\d.]+/, `cooldownMultiplier: ${cd1}`) : `${nb.replace(/\s*$/, "")}, cooldownMultiplier: ${cd1} `;
   const next = `${head}${c1}${mid}${nb}${tail}`;
-  console.log(`${fit.id}: cost ${c0} -> ${c1}, healthMultiplier ${hm0} -> ${hm1}, damageMultiplier ${dm0} -> ${dm1} (f ${f})`);
+  console.log(`${fit.id}: cost ${c0} -> ${c1}, healthMultiplier ${hm0} -> ${hm1}, damageMultiplier ${dm0} -> ${dm1}${cd1 !== cd0 ? `, cooldownMultiplier ${cd0} -> ${cd1}` : ""} (f ${fit.rateOnly ? fit.f : f})`);
   src = src.slice(0, row.index) + next + src.slice(row.index + whole.length);
 }
 if (!dry) {

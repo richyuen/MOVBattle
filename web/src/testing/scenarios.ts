@@ -1717,7 +1717,11 @@ const GALLERY_SCENARIOS: Record<string, ScenarioSpec> = {
         radius: 11,
         target: { x: 2, y: 1.2, z: 0 },
       },
-      extraUnits: [-1, 0, 1].flatMap((z) => [1.6, 2.4].map((x) => ({ unitId: "medieval.squire", team: 1, position: { x, z } }))),
+      // The strike fells all six since the squires were refitted (2026-12-24): a seventh, clear of it and out of the shot, keeps the battle going.
+      extraUnits: [
+        ...[-1, 0, 1].flatMap((z) => [1.6, 2.4].map((x) => ({ unitId: "medieval.squire", team: 1, position: { x, z } }))),
+        { unitId: "medieval.squire", team: 1, position: { x: 16, z: 0 } },
+      ],
       focus: "A magic strike's area should read as one whole solid one-colour dome over the men it hits.",
     },
   ),

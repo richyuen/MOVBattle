@@ -1287,7 +1287,7 @@ export class RuntimeUnit {
 
   /**
    * A boss (boss_melee, 1000 and up) has poise against blows: a melee hit does not break off his attack. A push still does (RuntimeUnit.blastBlow).
-   * (user, 2026-12-16: the Captain, attacking every 0.4 s, broke off every stroke of the Pirate Queen and the Monkey King; the Chieftain at 400 is
+   * (user, 2026-12-16: the Captain, attacking every 0.4 s, broke off every stroke of the Pirate Queen and the Monkey King; the Chieftain at 800 is
    * no boss for this)
    */
   get hasMeleePoise(): boolean {

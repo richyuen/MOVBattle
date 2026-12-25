@@ -768,7 +768,7 @@ const MAMMOTH_CHARGE = { from: 2, reach: 14, speed: 2.2, seconds: 2.5, overrun: 
  * over its own man does not stop it: it drives on to .overrun metres past where he stood, then turns; .cooldown s between runs, so it keeps ramming
  * back through the fight. Logged "trample" at each man run over (not "charge" at the start).
  */
-const WHEELBARROW_RAM = { from: 0.6, reach: 16, speed: 1.7, seconds: 3, overrun: 4, contact: 0.35, damage: 6, fling: 4.5, lift: 4, cooldown: 2.2, through: true, log: false };
+const WHEELBARROW_RAM = { from: 0.6, reach: 16, speed: 1.7, seconds: 3, overrun: 4, contact: 0.35, damage: 6, fling: 4.5, lift: 4, cooldown: 2.2, through: true, log: false, scaled: true };
 /*
  * [S] Knight Charge (351; card Weapons "Knight Charge: damage 20; cooldown 5 s; range 2.5; force 2000", Characteristics "Upon at close range, the Knight
  * will charge in and attack"): the mammoth's charge, short. An enemy KNIGHT_CHARGE.from to .reach metres past his reach sets the knight dashing at him at
@@ -1769,6 +1769,7 @@ export class SimulationSystem {
         fight = { throwAt: -99, thrown: true, appleAt: null, stabAt: -99, stabbed: true, stabOn: null };
         this._crewFights.set(unit, fight);
       }
+      const power = unit.definition.damageMultiplier ?? 1; // the riders are the unit's strength, so its damage number is theirs
       const throwSpan = F.cock + F.whip + F.hold + F.back;
       const stabSpan = F.draw + F.drive + F.stabHold + F.stabBack;
       if (unit.isDead) {
@@ -1820,7 +1821,7 @@ export class SimulationSystem {
           const push = man.position.subtract(unit.position);
           push.y = 0;
           this.projectileSystem.spawnProjectile(
-            "stone", apple.getAbsolutePosition().clone(), man, C.appleDamage, push.normalize().scale(C.applePush), 0, unit.team, this._units, undefined, 0,
+            "stone", apple.getAbsolutePosition().clone(), man, C.appleDamage * power, push.normalize().scale(C.applePush), 0, unit.team, this._units, undefined, 0,
             { originLift: 0, heldProp: apple },
           );
           apple.setEnabled(false);
@@ -1833,7 +1834,7 @@ export class SimulationSystem {
         if (man && !man.isDead && Math.hypot(man.position.x - seat.x, man.position.z - seat.z) < C.stabReach + 0.6) {
           const push = man.position.subtract(seat);
           push.y = 0;
-          man.applyDamage(C.stabDamage, push.normalize().scale(C.stabPush));
+          man.applyDamage(C.stabDamage * power, push.normalize().scale(C.stabPush));
           man.animator.triggerFlinch();
           this._logAbility(unit, "stab", now, man.position);
         }

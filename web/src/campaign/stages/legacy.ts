@@ -94,7 +94,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Thor's Battle",
     tabsLevel: 12,
     mapId: "map.legacy",
-    budget: 5500, // was 5000: 10% over the best army found to win (stage-budget.mjs, 20 Dec 2026, needed from unit changes before then; the same with or without the mend of melee on raised ground)
+    budget: 6050, // was 5500: 10% over the best army found to win (stage-budget.mjs, 24 Dec 2026; until then five Wheelbarrows won it, and they went from 1,000 to 1,700)
     playerUnits: { factions: ["tribal","farmer","medieval","ancient","viking","dynasty","renaissance","pirate","spooky","wild_west"] },
     enemy: [
       // Peasants forward and widely spaced, level with Thor (x 6..7), the nearest two just off his shoulders, a clear

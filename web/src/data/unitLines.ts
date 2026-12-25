@@ -18,7 +18,7 @@ export const UNIT_LINES: Record<string, string> = {
   "farmer.scarecrow": "Sends a flock of crows at the enemy from afar.",
 
   "medieval.bard": "Plays a tune and leads the enemy round in circles. Hits only when cornered.",
-  "medieval.squire": "A sword and a helmet. Simple, solid, good value.",
+  "medieval.squire": "A sword and a helmet. Simple and solid.",
   "medieval.archer": "Shoots from far off. Needs someone standing in front.",
   "medieval.healer": "Mends the wounded, one after another. Cannot fight.",
   "medieval.knight": "Charges in behind a shield and is hard to bring down.",

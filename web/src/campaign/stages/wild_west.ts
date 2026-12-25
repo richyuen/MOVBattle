@@ -105,7 +105,7 @@ export const STAGES: TabsStageDef[] = [
     title: "Laughing Knights",
     tabsLevel: 21,
     mapId: "map.medieval_1",
-    budget: 3700, // was 2800: 10% over the best army found to win (stage-budget.mjs, Dec 2026)
+    budget: 4550, // was 3700: 10% over the best army found to win (stage-budget.mjs, 24 Dec 2026, the Ball 'n' Chain, its best man, became a third weaker)
     playerUnits: { units: ["secret.ball_n_chain","secret.bank_robbers","secret.gatling_gun"] },
     enemy: [
       // One column on the land bridge (x -5..5, axis z 1) beside the ruins: the Jester diamond at the player end,

@@ -1,13 +1,16 @@
 // Systematic balance: every unit in spend-matched fights against a fixed set of reference units, scored on the health share each side has left.
-//   node loop/scripts/balance/score.mjs <shard> <of> [--out <file>] [--units <ids, comma>] [--seeds N] [--scale X] [--cost C] [--url <base>]
+//   node loop/scripts/balance/score.mjs <shard> <of> [--out <file>] [--units <ids, comma>] [--seeds N] [--first-seed N] [--scale X] [--cost C] [--url <base>]
 // Serve a frozen build first (a tuning edit must not reload a running shard):
 //   npm run build (in web/), copy web/dist to output/balance/dist, then: npx vite preview --outDir ../output/balance/dist --port 4173 --strictPort
 //
+// - Nothing is drawn (?headless=1): a drawn page paints a frame in software after every second of battle, ten times the battle's own work, and the
+//   fights are the same to the last digit, but for the first on a page with some units, which is another deal of the same fight: what the first
+//   drawn frame makes takes a few of the battle's random numbers (2026-12-24, 154 of 158 fights the same; a unit in 12 to 42 s, not 3 to 8 minutes).
 // - Each unit gets a fresh page: the phase 4e sweep found results carried over from the units run before on the same page.
 // - Spend is matched: the unit's count n and the reference's count m are picked so n*cost and m*refCost are within SPEND_TOL of each other,
 //   with at least MIN_SPEND a side (or one unit, if it costs more) and at most MAX_HEADS a side. --scale X gives the reference side X times
 //   the unit's spend (the break-even search). A pairing that cannot be matched inside those limits is skipped and listed.
-// - Each pairing is fought from both sides, seeded by unit|reference|side|seed. 60 s at most; then the health shares left decide it.
+// - Each pairing is fought from both sides, seeded by unit|reference|side|seed (0 up; --first-seed N starts at N: a fit is checked on fights it was not fitted on). 60 s at most; then the health shares left decide it.
 // - A fight's margin is (unit's share of its starting health left) - (the reference side's); the score is the mean margin, and wins are
 //   counted too (a win 1, an even share 0.5). Summons and riders (linked units) are not counted on either side.
 // - --escort <id>:<count> (the mixed-army score): both sides also field the same escort, in a line ESCORT_X m out from the middle, in front of
@@ -23,7 +26,7 @@ const args = process.argv.slice(2);
 const opt = (n, f) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : f; };
 const [shard = "0", of = "1"] = args.filter((a, i) => !a.startsWith("--") && !(args[i - 1] ?? "").startsWith("--"));
 const BASE = opt("--url", "http://localhost:4173/MOVBattle/");
-const seeds = +opt("--seeds", "1");
+const seeds = +opt("--seeds", "1"), firstSeed = +opt("--first-seed", "0");
 const scale = +opt("--scale", "1");
 // --cost C: fight as if the unit cost C (the break-even search, breakeven.mjs): its count and the reference side are matched to that price
 const costOverride = opt("--cost", null);
@@ -71,7 +74,7 @@ async function freshPage() {
   page.on("pageerror", (e) => console.error("PAGE ERROR", e.message));
   page.on("console", (m) => { if (m.text().startsWith("trace ")) console.error(new Date().toISOString().slice(11, 19), m.text()); });
   await page.routeWebSocket(/.*/, () => {});
-  await page.goto(`${BASE}?art=wood&mapart=wood`, { waitUntil: "load", timeout: 600000 });
+  await page.goto(`${BASE}?headless=1&art=wood&mapart=wood`, { waitUntil: "load", timeout: 600000 });
   await page.waitForFunction(() => window.game && window.artReady !== undefined, undefined, { polling: 100, timeout: 600000 });
   await page.evaluate(async () => { await window.artReady; window.game.skipTitleIntro(); });
   await page.evaluate((t) => { for (const [id, patch] of Object.entries(t)) if (!window.game.tuneUnit(id, patch)) throw new Error("no unit " + id); }, tune);
@@ -101,7 +104,7 @@ for (const u of units) {
   for (const ref of REFERENCES) {
     const counts = match(u.cost, costOf[ref], scale);
     if (!counts) { skipped.push(ref); continue; }
-    for (let side = 0; side < 2; side++) for (let s = 0; s < seeds; s++) pairings.push({ ref, side, seed: s, ...counts });
+    for (let side = 0; side < 2; side++) for (let s = firstSeed; s < firstSeed + seeds; s++) pairings.push({ ref, side, seed: s, ...counts });
   }
   const fights = [];
   for (const pairing of pairings) {
@@ -142,7 +145,9 @@ for (const u of units) {
       const s0 = hp(us) / Math.max(1, m0), s1 = hp(them) / Math.max(1, m1);
       return { ref: p.ref, side: p.side, seed: p.seed, n: p.n, m: p.m, spend: p.spend, refSpend: p.refSpend, margin: +(s0 - s1).toFixed(3), secs: secs + 1, ...(timedOut ? { timedOut: true } : {}) };
     }, [u.id, pairing, !!process.env.BALANCE_TRACE, WALL_CAP, escort ? { id: escort[0], count: +escort[1] } : null, ESCORT_X]);
-    const result = await Promise.race([fight, new Promise((res) => setTimeout(() => res(null), HANG_MS))]);
+    let hang;
+    const result = await Promise.race([fight, new Promise((res) => { hang = setTimeout(() => res(null), HANG_MS); })]);
+    clearTimeout(hang); // left running, it kept the process (and fit.mjs, which waits for it) HANG_MS longer than its last fight
     if (result) { fights.push(result); continue; }
     // The page did not come back: say where its script is stuck, count the fight as hung (no score), and go on with a fresh page
     const where = await stackOf(page);
