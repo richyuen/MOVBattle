@@ -1,3 +1,4 @@
+// The first way of pricing supports (16 December 2026), kept for the files support-score.mjs wrote until 24 December; since then that script says itself what a support is worth.
 // Prices for supports from support-score.mjs, calibrated by the ordinary units scored with them.
 //   node loop/scripts/balance/support-price.mjs <support-score jsonl>... --controls ancient.hoplite,dynasty.samurai,viking.berserker [--out <file>]
 // Added to an army, an ordinary unit fitted to 0 on its own comes out worth more than its price (1.3 to 2.6 times, December 2026), so a

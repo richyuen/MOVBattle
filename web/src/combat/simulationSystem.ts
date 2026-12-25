@@ -6506,6 +6506,7 @@ export class SimulationSystem {
         role: "summoned", linkedParent: c.attacker, linkedRelation: "spawned-child", expireAfterSeconds: c.attacker.definition.summonLifetimeSeconds,
       });
       if (!unit) continue;
+      unit.underCover = true;
       for (const m of [...unit.body.allMeshes, ...unit.propMeshes]) { m.isVisible = false; m.setEnabled(false); }
       clamCritter(unit.body.root.getScene(), unit.body.root);
       this._logAbility(c.attacker, "summon", now, c.to);
@@ -6711,6 +6712,7 @@ export class SimulationSystem {
         summoned = true;
         // [S] 520 a CLAMS' summon is a biting clam (secretDress clamCritter): the small man's own body and props are hidden under it
         if (attacker.definition.id === "secret.clams") {
+          unit.underCover = true;
           for (const m of [...unit.body.allMeshes, ...unit.propMeshes]) { m.isVisible = false; m.setEnabled(false); }
           clamCritter(unit.body.root.getScene(), unit.body.root);
         }

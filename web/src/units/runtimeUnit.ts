@@ -852,6 +852,11 @@ export class RuntimeUnit {
   rateBoost = 1;
   paceBoost = 1;
   invulnerableUntil = -Infinity;
+  /**
+   * Another shape stands where his own body is, and that body is switched off (the clam a CLAMS throws is a Halfling under a shell): he is there to be hit all the same
+   * (physics/hits.ts). From 14 to 24 December 2026, a swing landing only on what it meets, swords, spears and clubs went through the clams.
+   */
+  underCover = false;
   /** When a missile last struck him (the Minotaur charges at it) */
   lastMissileAt = -Infinity;
 

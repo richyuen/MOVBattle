@@ -30,6 +30,7 @@ interface Placed {
 
 /** A unit's shapes resolved to its own nodes, with room to place them */
 interface Body {
+  unit: RuntimeUnit;
   root: TransformNode;
   shapes: readonly PartShape[];
   frames: (TransformNode | null)[];
@@ -441,6 +442,7 @@ export class PartHits {
         return n && "getWorldMatrix" in n ? (n as TransformNode) : null;
       };
       body = {
+        unit,
         root,
         shapes,
         frames: shapes.map((s) => node(s.bone)),
@@ -482,7 +484,7 @@ export class PartHits {
     const s = body.shapes[i];
     const joint = body.frames[i];
     // (swings body: a weapon thrown away, its mesh off the body and lying on the ground, is no longer his to strike with)
-    if (!joint || !isLive(body.srcs[i]) || swings.mode === "body" && s.part === "weapon" && !body.srcs[i]!.isDescendantOf(body.root)) {
+    if (!joint || !(body.unit.underCover || isLive(body.srcs[i])) || swings.mode === "body" && s.part === "weapon" && !body.srcs[i]!.isDescendantOf(body.root)) {
       out.r = -1;
       return false;
     }

@@ -247,14 +247,14 @@ const farmer = makeFaction(FactionId.Farmer, "farmer", [
   ["potion_seller", "Potion Seller", 340, "thrower", { weaponHint: "potion", projectileHint: "bomb", healthMultiplier: 0.25, damageMultiplier: 0.04, cooldownMultiplier: 1.59 }],
   ["harvester", "Harvester", 500, "heavy_melee", { weaponHint: "scythe", healthMultiplier: 0.79, damageMultiplier: 0.403 }],
   ["wheelbarrow", "Wheelbarrow", 1700, "charge_melee", { specialHint: "cart", size: "large", abilities: ["charge_impact"], healthMultiplier: 0.49, collisionScale: 2, damageMultiplier: 0.772 }],
-  ["scarecrow", "Scarecrow", 280, "summoner", { abilities: ["volley_fire"], projectileHint: "crow", specialHint: "scarecrow", visualPreset: "iconic_scarecrow", behaviorPreset: "iconic_scarecrow", volleyCount: 8, healthMultiplier: 0.403, damageMultiplier: 2.72, cooldownMultiplier: 5 }],
+  ["scarecrow", "Scarecrow", 200, "summoner", { abilities: ["volley_fire"], projectileHint: "crow", specialHint: "scarecrow", visualPreset: "iconic_scarecrow", behaviorPreset: "iconic_scarecrow", volleyCount: 8, healthMultiplier: 0.525, damageMultiplier: 2.72, cooldownMultiplier: 5 }],
 ]);
 
 const medieval = makeFaction(FactionId.Medieval, "medieval", [
   ["bard", "Bard", 60, "light_melee", { weaponHint: "lute", healthMultiplier: 2.76, damageMultiplier: 2.03 }],
   ["squire", "Squire", 100, "light_melee", { weaponHint: "sword", hatHint: "great_helm", healthMultiplier: 0.935, damageMultiplier: 0.987 }],
   ["archer", "Archer", 100, "archer", { weaponHint: "bow", healthMultiplier: 0.51, damageMultiplier: 1.94, cooldownMultiplier: 3.64 }],
-  ["healer", "Healer", 170, "support_heal", { weaponHint: "staff", healthMultiplier: 0.199, damageMultiplier: 1 }],
+  ["healer", "Healer", 120, "support_heal", { weaponHint: "staff", healthMultiplier: 0.261, damageMultiplier: 1 }],
   ["knight", "Knight", 790, "heavy_melee", { weaponHint: "sword", hatHint: "plume_helmet", shieldHint: "kite", healthMultiplier: 0.648, damageMultiplier: 0.4, cooldownMultiplier: 0.42 }],
   ["catapult", "Catapult", 1000, "artillery", { size: "large", projectileHint: "stone", specialHint: "catapult", healthMultiplier: 1.37, damageMultiplier: 0.383, cooldownMultiplier: 1.67 }],
   ["king", "King", 2600, "boss_melee", { weaponHint: "greatsword", hatHint: "crown", healthMultiplier: 0.453, cooldownMultiplier: 0.54, damageMultiplier: 0.737 }],
@@ -339,7 +339,7 @@ const legacy = makeFaction(FactionId.Legacy, "legacy", [
   ["pike", "Pike", 300, "polearm_melee", { weaponHint: "spear", engageRangeOverride: 3.1, healthMultiplier: 0.387, damageMultiplier: 2.25 }],
   ["barrel_roller", "Barrel Roller", 200, "thrower", { weaponHint: "bomb", projectileHint: "barrel", engageRangeOverride: 1.6, size: "large", healthMultiplier: 0.271, damageMultiplier: 3.7, cooldownMultiplier: 0.34 }],
   ["boxer", "Boxer", 450, "tiny_melee", { size: "tiny", healthMultiplier: 3.33, cooldownMultiplier: 0.6, damageMultiplier: 2.44 }],
-  ["flag_bearer", "Flag Bearer", 110, "polearm_melee", { weaponHint: "staff", healthMultiplier: 0.641, damageMultiplier: 0.63, cooldownMultiplier: 2.31 }],
+  ["flag_bearer", "Flag Bearer", 70, "polearm_melee", { weaponHint: "staff", healthMultiplier: 0.895, damageMultiplier: 0.63, cooldownMultiplier: 2.31 }],
   // kit audit (user 2026-12-18): TABS's melee Pharaoh, sickle and flail, his kneel on its own clock (simulationSystem PHARAOH_KNEEL); refitted at 750
   ["pharaoh", "Pharaoh", 750, "heavy_melee", { hatHint: "pharaoh", weaponHint: "mace", healthMultiplier: 0.717, damageMultiplier: 1.43 }],
   // The Wizard (kit audit, user 2026-12-18: the Custom Wizard of that day takes his place): a grey-bearded wizard in a pointed cap with a sword in
@@ -428,7 +428,7 @@ const secret = makeFaction(FactionId.Secret, "secret", [
   // damageMultiplier 0.1 -> 0.08 by hand (2026-12-10, docs/physics-phase4.md "Balance after the finer run"): under ?physics=full it won 10 of 12
   // cost-matched fights against 7 under off; at 0.08 it wins 8. A stats.mjs rerun would put the wiki ratio back
   ["mace_spinner", "Mace Spinner", 500, "heavy_melee", { abilities: ["spin_move"], weaponHint: "mace", visualPreset: "secret_mace_spinner", behaviorPreset: "secret_mace_spinner", controlStrength: 1.35, healthMultiplier: 1.18, damageMultiplier: 0.08, cooldownMultiplier: 0.28 }],
-  ["clams", "CLAMS", 95, "summoner", { abilities: ["summon"], summonUnitIds: ["farmer.halfling"], summonCount: 3, specialHint: "cannon", size: "large", visualPreset: "secret_clams", behaviorPreset: "secret_clams", cooldownMultiplier: 3.33, healthMultiplier: 0.427, damageMultiplier: 0.71, compositionParts: [{ relation: "attachment", label: "clam shell" }, { relation: "crew", label: "bomb diver" }] }],
+  ["clams", "CLAMS", 380, "summoner", { abilities: ["summon"], summonUnitIds: ["farmer.halfling"], summonCount: 3, specialHint: "cannon", size: "large", visualPreset: "secret_clams", behaviorPreset: "secret_clams", cooldownMultiplier: 3.33, healthMultiplier: 0.154, damageMultiplier: 0.71, compositionParts: [{ relation: "attachment", label: "clam shell" }, { relation: "crew", label: "bomb diver" }] }],
   ["present_elf", "Present Elf", 220, "summoner", { abilities: ["summon"], summonUnitIds: ["legacy.peasant", "farmer.halfling", "medieval.squire"], summonCount: 2, weaponHint: "staff", visualPreset: "secret_present_elf", behaviorPreset: "secret_present_spawn", cooldownMultiplier: 4.17, healthMultiplier: 0.22, damageMultiplier: 1 }],
   ["ice_mage", "Ice Mage", 650, "special_magic", { abilities: ["freeze"], weaponHint: "staff", projectileHint: "bolt", visualPreset: "secret_ice_mage", behaviorPreset: "secret_freeze_caster", statusDurationSeconds: 3.4, healthMultiplier: 0.265, damageMultiplier: 0.422, cooldownMultiplier: 0.28 }],
   ["infernal_whip", "Infernal Whip", 800, "special_magic", { abilities: ["fire_dot"], weaponHint: "torch", visualPreset: "secret_infernal_whip", behaviorPreset: "secret_fire_whip", statusDurationSeconds: 2.8, healthMultiplier: 0.349, damageMultiplier: 0.28 }],
