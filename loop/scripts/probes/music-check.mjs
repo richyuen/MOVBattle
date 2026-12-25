@@ -166,7 +166,7 @@ function judge(who, tape, least) {
 
 const CHUNK = 12800;
 /** Put into the page before anything of the game's: records what goes into the effects' compressor and out to the speakers, and notes every long sound begun or stopped.
- *  Beside them it records a counter, a sound whose samples are 1, 2, 3 and so on: where that breaks off, the browser itself let a block fall */
+ *  Beside them it records a counter, a sound whose samples are 1, 2, 3 and so on, from 1 again each second: where that breaks off, the browser itself let a block fall */
 function recorder(CHUNK) {
   const tape = (window.__tape = { chunks: [], started: [], rate: 0 }), connect = AudioNode.prototype.connect, disconnect = AudioNode.prototype.disconnect, node = new WeakMap(), ids = new WeakMap();
   const start = AudioBufferSourceNode.prototype.start, stop = AudioBufferSourceNode.prototype.stop;
@@ -191,9 +191,10 @@ function recorder(CHUNK) {
       const t = new AudioWorkletNode(ctx, "tap", { numberOfInputs: 4, numberOfOutputs: 1, channelCount: 2, channelCountMode: "explicit" });
       t.port.onmessage = (e) => tape.chunks.push(e.data);
       connect.call(t, ctx.destination);
-      const count = ctx.createBuffer(1, ctx.sampleRate * 300, ctx.sampleRate), counter = ctx.createBufferSource();
+      const count = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), counter = ctx.createBufferSource();
       count.getChannelData(0).forEach((_, i, x) => { x[i] = i + 1; });
       counter.buffer = count;
+      counter.loop = true;
       connect.call(counter, t, 0, 3);
       start.call(counter);
       node.set(ctx, t);
@@ -257,11 +258,12 @@ async function open(browser, url) {
     const clock = await page.evaluate(() => window.__tape.started.map((s) => ({ ...s, stop: Number.isFinite(s.stop) ? s.stop : null }))), last = await stats();
     await page.close();
     const from = took.chunks[0][0], size = took.chunks[took.chunks.length - 1][0] + CHUNK - from, tapes = [0, 1, 2].map(() => [new Float32Array(size), new Float32Array(size)]), count = new Float32Array(size);
-    let lost = 0, want = from;
-    for (const [at, data] of took.chunks) { lost += at - want; want = at + CHUNK; for (let k = 0; k < 3; k++) for (let c = 0; c < 2; c++) tapes[k][c].set(data.subarray((k * 2 + c) * CHUNK, (k * 2 + c + 1) * CHUNK), at - from); count.set(data.subarray(6 * CHUNK), at - from); }
+    const lost = [];
+    let want = from;
+    for (const [at, data] of took.chunks) { if (at > want) lost.push([at / took.rate, at - want]); want = at + CHUNK; for (let k = 0; k < 3; k++) for (let c = 0; c < 2; c++) tapes[k][c].set(data.subarray((k * 2 + c) * CHUNK, (k * 2 + c + 1) * CHUNK), at - from); count.set(data.subarray(6 * CHUNK), at - from); }
     // where the browser let a block fall: the counter there does not go on by one
     const fell = [];
-    for (let i = 128; i < size; i += 128) if (count[i - 1] && count[i] !== count[i - 1] + 1) fell.push(i);
+    for (let i = 128; i < size; i += 128) if (count[i - 1] && count[i] !== (count[i - 1] % took.rate) + 1) fell.push(i);
     return { music: tapes[0], effects: tapes[1], out: tapes[2], sr: took.rate, zero: from / took.rate, clock: clock.map((s) => ({ ...s, stop: s.stop ?? Infinity })), notes: took.notes, last, lost, fell };
   };
   return { page, stats, note, listen, pull, finish };
@@ -276,7 +278,9 @@ function judgeTake(name, take) {
     writeWav(path.join(outDir, `${name}-out.wav`), out, sr); writeWav(path.join(outDir, `${name}-music.wav`), music, sr, 3);
     fs.writeFileSync(path.join(outDir, `${name}.json`), JSON.stringify({ zero, notes, clock, last }, null, 1));
   }
-  must(take.lost < 0.05 * sr, "the recording is whole", `${one(music[0].length / sr)} s${take.lost ? `, but for ${(take.lost / sr * 1000).toFixed(0)} ms the browser let fall` : ""}`);
+  // (what falls out as the recording begins, with the page busy at its first click, is before any music)
+  const lost = take.lost.filter(([t]) => t > clock[0].when).reduce((sum, [, n]) => sum + n, 0), early = take.lost.filter(([t]) => t <= clock[0].when).reduce((sum, [, n]) => sum + n, 0), ms = (n) => `${(n / sr * 1000).toFixed(0)} ms`;
+  must(lost < 0.05 * sr, "the recording is whole", `${one(music[0].length / sr)} s${lost ? `, but for ${ms(lost)} the browser let fall` : ""}${early ? ` (and ${ms(early)} before the first note)` : ""}`);
   must(!last.failed && last.late === 0, "no phrase came too late for its beat", `${last.phrases} phrases, ${last.decks} decks${last.failed ? `, ${last.failed}` : ""}`);
   must(db(peak(out)) < -0.3, "nothing clips", `the speakers' peak ${one(db(peak(out)))} dBFS; the music's ${one(db(peak(music)))}`);
   const found = music.map((x) => clicks(x, sr)).flat().filter((c) => !take.fell.some((i) => Math.abs(c.i - i) < 0.012 * sr));
@@ -355,7 +359,7 @@ async function setup(browser) {
   const end = await g.note("end"), take = await g.finish();
   judgeTake("setup", take);
   for (const [what, a, b] of [["hidden", hid + 0.4, seen], ["M", m1 + 0.4, m2 + 0.2], ["turned off", s1 + 0.4, s2 + 0.2]]) { const q = quietBetween(take, a, b); must(q < -80, `silent while ${what}`, `${one(q)} dBFS`); }
-  const held = take.clock.filter((s) => s.offset > 0);
+  const held = take.clock.filter((s) => s.offset > 0.001); // (a phrase begun late can be a rounding into itself)
   must(held.length > 0 && held.every((s) => Math.abs(s.when - seen) < 0.4), "after it the music goes on inside the phrase it was in", held.map((s) => `${s.offset.toFixed(2)} s into it`).join(", "));
   weigh(take, first.at, map, "setting men down");
   const loud = weigh(take, s2 + 1.5, end, "with the slider all the way up");
@@ -409,7 +413,7 @@ async function fight(browser) {
   const { sr, zero, clock } = take, firstOf = (a) => clock.filter((s) => s.when > a).sort((x, y) => x.when - y.when)[0]?.when ?? Infinity;
   must(quietBetween(take, start + 1.35, horn + 0.3) < -70, "the countdown has its drums to itself, and the horn is heard before the box is wound", `the first of it ${(firstOf(horn - 0.2) - horn).toFixed(2)} s after the horn`);
   must(quietBetween(take, p1 + 0.45, p2) < -80, "silent while the battle is paused");
-  const after = clock.filter((s) => Math.abs(s.when - p2) < 0.4 && s.offset > 0);
+  const after = clock.filter((s) => Math.abs(s.when - p2) < 0.4 && s.offset > 0.001);
   must(after.length > 0, "and it goes on from there", after.map((s) => `${s.offset.toFixed(2)} s into its phrase`).join(", "));
   // the end: the result's tune alone, then the Workbench again
   const music = cutOf(take.music, sr, zero, over - 1, over + 9), gaps = silences(music, sr, 2);
